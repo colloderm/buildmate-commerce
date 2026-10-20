@@ -16,3 +16,14 @@ application/logs/*
 !application/logs/index.html
 !application/logs/.htaccess
 /vendor/
+
+# 비밀 정보 (DB 비밀번호, AWS 키 등) - 절대 커밋 금지
+.env
+.env.*
+!.env.example
+
+# 에디터 / OS 자동 생성 파일
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
