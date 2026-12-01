@@ -2,6 +2,8 @@
 
 namespace Config;
 
+use BuildMate\Shared\Db;
+use BuildMate\Shared\SharedAuth;
 use CodeIgniter\Config\BaseService;
 
 /**
@@ -29,4 +31,22 @@ class Services extends BaseService
      *     return new \CodeIgniter\Example();
      * }
      */
+
+    /**
+     * 레거시와 함께 쓰는 공유 로그인 판단 객체 (1단계 Task 4). 사용: service('sharedAuth')
+     *
+     * 왜 서비스로 등록하나: CI4 어디서든 같은 방법으로 꺼내 쓰고, 요청 하나에서 여러 번 불러도
+     * 공유 인스턴스라 DB(PDO) 연결을 한 번만 만든다.
+     * 테스트 중(ENVIRONMENT === 'testing')에는 테스트 DB에 연결해 개발 데이터를 건드리지 않는다.
+     */
+    public static function sharedAuth(bool $getShared = true): SharedAuth
+    {
+        if ($getShared) {
+            return static::getSharedInstance('sharedAuth');
+        }
+
+        $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
+
+        return new SharedAuth(Db::connect($database));
+    }
 }
