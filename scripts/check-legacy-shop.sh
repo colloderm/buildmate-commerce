@@ -29,8 +29,21 @@ fail() {
 }
 next() { STEP=$((STEP + 1)); }
 
-# GET 요청. 결과: $STATUS, $HDR, $BODY
-get() { STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' "${BASE}$1"); }
+# GET 요청. 결과: $STATUS, $HDR, $BODY  (-g: 주소의 [ ]를 curl 패턴으로 해석하지 않음, page[]=1 같은 공격 흉내용)
+get() { STATUS=$(curl -s -g -o "$BODY" -D "$HDR" -w '%{http_code}' "${BASE}$1"); }
+
+# 검색어처럼 한글·공백·특수문자가 든 값을 URL 인코딩해서 GET. 사용: getq /products 'q=삼성 990' 'sort=name'
+getq() {
+    local path=$1 args=()
+    shift
+    for kv in "$@"; do args+=(--data-urlencode "$kv"); done
+    STATUS=$(curl -s -G -o "$BODY" -D "$HDR" -w '%{http_code}' "${args[@]}" "${BASE}${path}")
+}
+
+# 상품 목록 화면의 상품 줄 수, 첫 줄 상품명, "상품 N개"의 N
+rows()      { grep -c 'class="row"' "$BODY"; }
+first_row() { grep -oE '<a class="name" href="/products/[0-9]+">[^<]+' "$BODY" | head -n 1 | sed 's/.*>//'; }
+total()     { grep -oE '<span class="total">상품 [0-9]+개' "$BODY" | sed 's/[^0-9]//g'; }
 
 # 본문에서 정규식에 맞는 부분을 순서대로 꺼내 쉼표로 잇는다
 pick() { grep -oE "$1" "$BODY" | sed -E "$2" | paste -sd, -; }
@@ -87,5 +100,83 @@ next; get /login.php
 [ "$STATUS" = 200 ] && grep -q 'class="site-head"' "$BODY" || fail "로그인 화면에 공통 머리글이 없음"
 grep -qE 'name="_csrf" value="[0-9a-f]{64}"' "$BODY" && grep -q 'name="email"' "$BODY" && grep -q 'name="password"' "$BODY" || fail "로그인 폼(_csrf, email, password)이 없음"
 pass "로그인 화면 레이아웃·폼"
+
+# ===== Task 3: 상품 목록·검색 (/products) =====
+
+# 11. 전체 상품: 판매 중 38개, 한 페이지 20개
+next; get /products
+[ "$STATUS" = 200 ] || fail "/products가 200이어야 함"
+[ "$(total)" = 38 ] && [ "$(rows)" -eq 20 ] || fail "전체 38개·1페이지 20줄이어야 함: total=$(total) rows=$(rows)"
+pass "전체 상품 38개, 1페이지 20줄"
+
+# 12. 2페이지에는 나머지 18개, 페이지 링크는 정렬을 유지한다
+next; get '/products?page=2'
+[ "$(rows)" -eq 18 ] || fail "2페이지는 18줄이어야 함: $(rows)"
+getq /products sort=price_desc
+grep -q 'href="/products?sort=price_desc&amp;page=2"' "$BODY" || fail "페이지 링크가 정렬(price_desc)을 유지하지 않음"
+pass "2페이지 18줄, 페이지 링크가 정렬 유지"
+
+# 13. 카테고리 필터: 그래픽카드 6개, 메뉴에서 강조, 신상품순 첫 줄
+next; get '/products?category=gpu'
+[ "$(total)" = 6 ] && [ "$(rows)" -eq 6 ] || fail "그래픽카드 6개여야 함: $(total)"
+grep -q 'href="/products?category=gpu" aria-current="page"' "$BODY" || fail "카테고리 메뉴에 그래픽카드 강조가 없음"
+[ "$(first_row)" = "지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB" ] || fail "그래픽카드 신상품순 첫 줄이 다름: $(first_row)"
+# 화면 안의 경로 표시·정렬 링크도 같은 카테고리를 유지해야 한다
+# (머리글 include가 페이지 변수를 덮어써서 "케이스"로 바뀌던 버그를 막는 확인)
+grep -q '&gt; 그래픽카드</div>' "$BODY" || fail "경로 표시가 '홈 > 그래픽카드'가 아님"
+grep -q 'href="/products?category=gpu&amp;sort=price_asc"' "$BODY" || fail "정렬 링크가 그래픽카드 카테고리를 유지하지 않음"
+pass "카테고리 필터 (그래픽카드 6개, 메뉴 강조, 신상품순, 경로·정렬 링크 유지)"
+
+# 14. 숨김 상품은 목록에서도 빠진다 (파워 5개 중 1개 숨김)
+next; get '/products?category=psu'
+[ "$(rows)" -eq 4 ] && ! grep -qF 'MAXWELL PRO 600W' "$BODY" || fail "파워는 4줄이고 숨김 상품이 없어야 함: $(rows)"
+pass "숨김 상품 목록 제외 (파워 4개)"
+
+# 15. 정렬 3종 (그래픽카드)
+next
+getq /products category=gpu sort=price_asc;  [ "$(first_row)" = "라데온 RX 7600 Fighter 8GB" ] || fail "낮은 가격순 첫 줄이 다름: $(first_row)"
+getq /products category=gpu sort=price_desc; [ "$(first_row)" = "지포스 RTX 4070 Ti SUPER Trinity Black 16GB" ] || fail "높은 가격순 첫 줄이 다름: $(first_row)"
+getq /products category=gpu sort=name;       [ "$(first_row)" = "DUAL 지포스 RTX 4060 OC 8GB" ] || fail "이름순 첫 줄이 다름: $(first_row)"
+pass "정렬 (낮은 가격순, 높은 가격순, 이름순)"
+
+# 16. 허용 목록에 없는 정렬 값은 SQL에 들어가지 않고 기본(신상품순)이 된다
+next; getq /products category=gpu 'sort=id;DROP TABLE products'
+[ "$STATUS" = 200 ] && [ "$(first_row)" = "지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB" ] || fail "잘못된 정렬 값이 기본 정렬로 처리되지 않음"
+get /products; [ "$(total)" = 38 ] || fail "상품이 그대로 38개여야 함"
+pass "정렬 값 주입 → 기본 정렬, 상품 테이블 그대로"
+
+# 17. 없는 카테고리는 404
+next; get '/products?category=nope'
+[ "$STATUS" = 404 ] || fail "없는 카테고리는 404여야 함"
+pass "없는 카테고리 → 404"
+
+# 18. 검색: 부분 일치 / 여러 단어는 모두 포함(AND)으로 좁혀진다
+#     '990'은 "990 PRO"와 "라이젠9 9900X" 둘 다 맞고, 브랜드를 더한 '삼성 990'은 990 PRO 하나만 맞는다
+next
+getq /products q=990;        [ "$(total)" = 2 ] || fail "'990' 검색은 2개(990 PRO, 9900X)여야 함: $(total)"
+getq /products 'q=삼성 990'; [ "$(total)" = 1 ] && [ "$(first_row)" = "990 PRO M.2 NVMe 2TB" ] || fail "'삼성 990'(브랜드+상품명) 검색은 990 PRO 1개여야 함: $(total)"
+grep -q 'name="q" value="삼성 990"' "$BODY" || fail "검색창에 검색어가 다시 채워지지 않음"
+pass "검색 ('990' → 2개, '삼성 990' → 1개), 검색어 유지"
+
+# 19. LIKE 특수문자는 글자 그대로 검색 (처리하지 않으면 '_'가 아무 글자가 되어 전부 검색됨)
+next
+getq /products 'q=_'; [ "$(total)" = 1 ] && [ "$(first_row)" = "WD_BLACK SN850X M.2 NVMe 1TB" ] || fail "'_' 검색은 WD_BLACK 1개여야 함: $(total)"
+getq /products 'q=%'; [ "$STATUS" = 200 ] && grep -q '에 맞는 상품이 없습니다' "$BODY" || fail "'%' 검색은 결과 없음이어야 함"
+pass "LIKE 특수문자 '_' → 1개, '%' → 0개"
+
+# 20. SQL·스크립트 공격 문자열도 에러 없이 처리하고, 화면에는 이스케이프해서 보여 준다
+next
+getq /products "q=' OR 1=1 -- "; [ "$STATUS" = 200 ] || fail "따옴표 검색어에서 에러"
+getq /products 'q=<script>alert(1)</script>'
+[ "$STATUS" = 200 ] && grep -qF '&lt;script&gt;alert(1)&lt;/script&gt;' "$BODY" && ! grep -qF '<script>alert(1)' "$BODY" || fail "검색어가 이스케이프되지 않음"
+pass "따옴표·<script> 검색어 → 에러 없음, 이스케이프"
+
+# 21. 잘못된 페이지 값은 1페이지, 너무 큰 페이지는 빈 목록 안내
+next
+for bad in 'page=-1' 'page=abc' 'page[]=1' 'category[]=gpu'; do
+    get "/products?${bad}"; [ "$STATUS" = 200 ] && [ "$(rows)" -eq 20 ] || fail "${bad} → 1페이지(20줄)여야 함: status=$STATUS rows=$(rows)"
+done
+get '/products?page=999'; [ "$STATUS" = 200 ] && [ "$(rows)" -eq 0 ] || fail "page=999는 200, 빈 목록이어야 함"
+pass "page=-1·abc·배열 → 1페이지, page=999 → 빈 목록"
 
 echo "ALL CHECKS PASSED"
