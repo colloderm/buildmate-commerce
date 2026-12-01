@@ -124,6 +124,36 @@ a { color: inherit; }
 .stock.low { color: var(--amber); } .stock.low::before { background: var(--amber); }
 .stock.out { color: var(--red); } .stock.out::before { background: var(--red); }
 
+/* ===== 상품 목록: 데이터시트처럼 행으로 나열 (2단계 Task 3) ===== */
+.crumb { font-size: 13px; color: var(--ink-soft); padding: 20px 0 4px; }
+.crumb a { text-decoration: none; }
+.crumb a:hover { text-decoration: underline; }
+.list-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin: 4px 0 16px; }
+.list-head h1 { margin: 0; font-size: 26px; }
+.list-head .total { font-size: 15px; font-weight: 400; color: var(--ink-soft); margin-left: 4px; }
+.search-note { margin: 2px 0 0; font-size: 14px; color: var(--ink-soft); }
+.sort { display: flex; border: 1px solid var(--solder); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.sort a { padding: 7px 14px; font-size: 14px; text-decoration: none; border-left: 1px solid var(--solder); }
+.sort a:first-child { border-left: 0; }
+.sort a:hover { background: var(--thumb-bg); }
+.sort a[aria-current="true"] { background: var(--action); color: #fff; }
+.rows { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); margin-bottom: 24px; }
+/* 이미지 | 브랜드·이름·재고 | 가격 (장바구니 담기 버튼은 Task 6에서 네 번째 칸으로 추가) */
+.row { display: grid; grid-template-columns: 88px 1fr 160px; gap: 16px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--solder); }
+.row:first-child { border-top: 0; }
+.row .thumb { aspect-ratio: 1; border: 1px solid var(--solder); border-radius: var(--radius); }
+.row .name { font-weight: 500; text-decoration: none; }
+.row .name:hover { text-decoration: underline; }
+.row .price { text-align: right; margin: 0; }
+.pager { display: flex; justify-content: center; gap: 4px; margin-bottom: 56px; }
+.pager a { min-width: 36px; height: 36px; padding: 0 10px; display: grid; place-items: center; border: 1px solid var(--solder); border-radius: var(--radius); background: var(--surface); text-decoration: none; }
+.pager a:hover { border-color: var(--action); }
+.pager a[aria-current="page"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+/* 결과 없음·404 안내: 무엇이 없는지 말하고 다음에 할 일을 버튼으로 준다 */
+.empty { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); padding: 40px 24px; margin: 0 0 56px; text-align: center; }
+.empty h1 { font-size: 22px; margin: 0 0 16px; }
+.empty p { margin: 0 0 16px; color: var(--ink-soft); }
+
 /* ===== 버튼 (모든 화면 공통) ===== */
 .btn {
     display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px;
@@ -164,5 +194,8 @@ a { color: inherit; }
     .hero h1 { font-size: 26px; }
     .slots { grid-template-columns: repeat(2, 1fr); }
     .auth { margin: 24px 0 48px; padding: 24px 20px; }
+    .row { grid-template-columns: 64px 1fr; }
+    .row .price { grid-column: 2; text-align: left; }
+    .sort { width: 100%; overflow-x: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

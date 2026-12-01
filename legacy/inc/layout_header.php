@@ -60,8 +60,12 @@ $css_version = (string) filemtime(__DIR__ . '/../public/assets/css/shop.css');
 
 <nav class="cat-strip" aria-label="카테고리">
     <div class="wrap">
-        <?php foreach (categories() as $category): ?>
-            <a href="/products?category=<?= e($category['slug']) ?>"<?= $category['slug'] === $current_category ? ' aria-current="page"' : '' ?>><?= e($category['name']) ?></a>
+        <?php
+        // 주의: include된 파일은 페이지와 변수를 함께 쓴다(레거시 include 방식의 함정).
+        // 반복 변수를 $category처럼 흔한 이름으로 쓰면 페이지의 같은 이름 변수(선택한 카테고리)를 덮어쓴다.
+        // 그래서 머리글 전용 이름(_nav_ 접두사)을 쓴다.
+        foreach (categories() as $_nav_category): ?>
+            <a href="/products?category=<?= e($_nav_category['slug']) ?>"<?= $_nav_category['slug'] === $current_category ? ' aria-current="page"' : '' ?>><?= e($_nav_category['name']) ?></a>
         <?php endforeach; ?>
     </div>
 </nav>

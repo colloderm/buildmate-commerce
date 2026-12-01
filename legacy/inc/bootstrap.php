@@ -87,6 +87,43 @@ function post_string(string $key): ?string
 }
 
 /**
+ * 주소의 쿼리 값(GET)을 문자열로만 꺼낸다. 없거나 배열(?q[]=x)이면 $default. 앞뒤 공백은 지운다.
+ * post_string()과 같은 이유로 입구에서 형식을 걸러 낸다 (2단계 Task 3).
+ */
+function get_string(string $key, string $default = ''): string
+{
+    $value = $_GET[$key] ?? null;
+
+    return is_string($value) ? trim($value) : $default;
+}
+
+/**
+ * 주소의 쿼리 값(GET)을 정수로만 꺼낸다. 정수가 아니면(abc, 1.5, 배열 등) $default (2단계 Task 3).
+ * FILTER_VALIDATE_INT: "12abc"처럼 앞부분만 숫자인 값도 정수로 인정하지 않는다.
+ */
+function get_int(string $key, int $default): int
+{
+    $value = filter_var($_GET[$key] ?? null, FILTER_VALIDATE_INT);
+
+    return $value === false ? $default : $value;
+}
+
+/**
+ * 공통 404 화면을 보여 주고 끝낸다 (2단계 Task 3). 없는 카테고리·상품 등에서 쓴다.
+ * 에러 상태 코드(404)를 정확히 돌려줘야 검색 엔진·검증 스크립트가 "없는 페이지"로 알아본다.
+ */
+function not_found(string $message): never
+{
+    http_response_code(404);
+    $page_title = '찾을 수 없음';
+    require __DIR__ . '/layout_header.php';
+    echo '<main class="wrap"><section class="empty"><h1>' . e($message) . '</h1>'
+        . '<p><a class="btn ghost" href="/products">전체 상품 보기</a></p></section></main>';
+    require __DIR__ . '/layout_footer.php';
+    exit;
+}
+
+/**
  * 로그인 쿠키(bm_auth)를 굽거나 지운다. 로그인·로그아웃이 같은 속성을 쓰게 한 곳에 모았다.
  * 브라우저는 이름·Path가 같아야 같은 쿠키로 보고 지우기 때문에, 속성이 어긋나면 로그아웃이 안 될 수 있다.
  */
