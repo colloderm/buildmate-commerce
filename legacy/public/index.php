@@ -1,40 +1,61 @@
 <?php
 /**
- * 레거시 메인 페이지 (1단계 Task 5: 로그인 상태 표시만. 배너·상품 등은 2단계에서 만든다).
+ * 레거시 메인 페이지 (2단계 Task 2).
  *
- * 로그인 여부는 bm_auth 쿠키로 SharedAuth에 묻는다 → CI4와 같은 판단 결과가 나온다.
+ * - 카테고리 슬롯 7개: 메인보드 확장 슬롯 모양의 카테고리 바로가기 + 판매 중 상품 수
+ * - 새로 들어온 부품 8개: 판매 중 상품을 들어온 순서(created_at) 최신순으로
+ * 베스트·특가는 판매 데이터가 생기는 3단계 이후에 추가한다 (없는 데이터를 꾸며 보여 주지 않음).
  */
 require_once __DIR__ . '/../inc/bootstrap.php';
 
-$member = current_member();
+// 사용자 입력이 들어가지 않는 고정 SQL. 숨김 상품은 제외하고, 같은 시각이면 번호가 큰(나중에 등록된) 순서
+$new_products = db()->query(
+    "SELECT p.id, p.name, p.brand, p.price, p.stock, c.slug AS category_slug
+       FROM products p
+       JOIN categories c ON c.id = p.category_id
+      WHERE p.status = 'on_sale'
+      ORDER BY p.created_at DESC, p.id DESC
+      LIMIT 8"
+)->fetchAll();
+
+$page_title = null;   // 메인은 문서 제목을 "BuildMate"만 쓴다
+require __DIR__ . '/../inc/layout_header.php';
 ?>
-<!doctype html>
-<html lang="ko">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>BuildMate</title>
-    <style>
-        body { font-family: system-ui, sans-serif; max-width: 640px; margin: 48px auto; padding: 0 16px; }
-        .badge { display: inline-block; font-size: 12px; color: #666; border: 1px solid #ccc; padding: 2px 6px; }
-        form { display: inline; }
-    </style>
-</head>
-<body>
-    <h1>BuildMate <span class="badge">레거시 (이관 전)</span></h1>
+<main class="wrap">
+    <section class="hero">
+        <h1>조립할 부품을 종류별로 골라 보세요</h1>
+        <p>CPU부터 케이스까지 BuildMate가 직접 들여와 판매합니다. 가격과 재고를 바로 비교할 수 있습니다.</p>
 
-    <?php if ($member !== null): ?>
-        <!-- 회원 이름도 DB에서 온 값이므로 출력할 때 이스케이프한다 -->
-        <p><strong><?= e($member['name']) ?></strong>님, 환영합니다.</p>
-        <!-- 로그아웃은 상태를 바꾸므로 링크(GET)가 아니라 POST 폼 + CSRF 토큰 -->
-        <form method="post" action="/logout.php">
-            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-            <button type="submit">로그아웃</button>
-        </form>
-    <?php else: ?>
-        <p>로그인하지 않았습니다. <a href="/login.php">로그인</a></p>
-    <?php endif; ?>
+        <div class="slots">
+            <?php foreach (categories() as $category): ?>
+                <a class="slot" href="/products?category=<?= e($category['slug']) ?>">
+                    <svg aria-hidden="true"><use href="#i-<?= e($category['slug']) ?>"/></svg>
+                    <span class="name"><?= e($category['name']) ?></span>
+                    <span class="count">상품 <?= (int) $category['product_count'] ?>개</span>
+                </a>
+            <?php endforeach; ?>
+        </div>
+    </section>
 
-    <p>CI4에서 본 로그인 상태: <a href="/api/me">/api/me</a></p>
-</body>
-</html>
+    <div class="section-title">
+        <h2>새로 들어온 부품</h2>
+        <a href="/products">전체 보기</a>
+    </div>
+
+    <div class="grid">
+        <?php foreach ($new_products as $product): ?>
+            <?php [$stock_class, $stock_text] = stock_status((int) $product['stock']); ?>
+            <a class="card" href="/products/<?= (int) $product['id'] ?>">
+                <!-- 상품 사진이 없으므로 카테고리 아이콘을 보여 준다 -->
+                <div class="thumb"><svg aria-hidden="true"><use href="#i-<?= e($product['category_slug']) ?>"/></svg></div>
+                <div class="card-body">
+                    <span class="brand"><?= e($product['brand']) ?></span>
+                    <span class="card-name"><?= e($product['name']) ?></span>
+                    <span class="stock<?= $stock_class !== '' ? ' ' . $stock_class : '' ?>"><?= e($stock_text) ?></span>
+                    <span class="price"><?= format_price((int) $product['price']) ?><small>원</small></span>
+                </div>
+            </a>
+        <?php endforeach; ?>
+    </div>
+</main>
+<?php require __DIR__ . '/../inc/layout_footer.php'; ?>

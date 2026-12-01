@@ -1,0 +1,168 @@
+/*
+ * BuildMate 쇼핑몰 공통 스타일 (2단계 Task 2)
+ *
+ * 승인된 디자인 시안: docs/plans/mockups/2026-12-01-phase2-shop-design.html (코발트 & 알루미늄)
+ * 색은 "역할" 이름의 변수로만 쓴다. 색을 바꿀 때는 아래 :root 값만 고치면 전체가 바뀐다.
+ * 업종(PC 부품·IT·가전 직판몰)에 맞추되, 특정 부품 제조사 색(NVIDIA 초록·AMD 빨강·인텔 하늘색)은 피했다.
+ * 글자 대비는 모두 4.5:1 이상 (웹 접근성 권장치).
+ */
+
+/* ===== 디자인 토큰 ===== */
+:root {
+    --brand: #232A35;        /* 머리글. 그래파이트: PC 케이스·방열판의 알루미늄 */
+    --brand-ink: #FFFFFF;
+    --action: #2453D6;       /* 버튼·링크·선택 표시. 코발트 (흰 글자 대비 6.4:1) */
+    --action-dark: #1B40AC;
+    --accent: #F26A1B;       /* 강조 한 곳(장바구니 개수, 포커스 테두리). 시그널 오렌지 */
+    --accent-ink: #1A2029;   /* 오렌지 위 글자는 진한 색 (흰 글자는 대비 부족) */
+    --silk: #F2F4F7;         /* 바탕. 알루미늄 그레이 */
+    --surface: #FFFFFF;
+    --solder: #D9DEE6;       /* 선 */
+    --thumb-bg: #EAEEF4;     /* 상품 이미지 자리 */
+    --ink: #1A2029;          /* 글자 */
+    --ink-soft: #586273;
+    --gold: #C9A227;         /* 슬롯 접점 (실제 금도금 단자 색) */
+    --amber: #A86200;        /* 재고 적음 */
+    --red: #C8372D;          /* 품절, 오류 */
+    --ok: #1B7A50;           /* 재고 있음 */
+    --radius: 4px;
+}
+
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: var(--silk);
+    color: var(--ink);
+    font: 400 15px/1.6 "IBM Plex Sans KR", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;   /* 가격 자릿수 정렬 */
+    word-break: keep-all;                 /* 한글을 낱자가 아니라 어절 단위로 줄바꿈 */
+    overflow-wrap: anywhere;              /* 아주 긴 영문·숫자는 넘치지 않게 끊음 */
+    /* 내용이 짧은 화면(로그인 등)에서도 바닥글이 화면 맨 아래에 붙도록 본문(main)이 남는 높이를 채운다 */
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+body > main { flex: 1 0 auto; width: 100%; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+
+/* ===== 머리글 ===== */
+.site-head { background: var(--brand); color: var(--brand-ink); }
+.site-head .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
+.logo { font-weight: 700; font-size: 22px; letter-spacing: -0.02em; text-decoration: none; display: flex; align-items: center; gap: 8px; }
+.logo svg { width: 26px; height: 26px; }
+.search { flex: 1; display: flex; max-width: 520px; }
+.search input {
+    flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 0; border-radius: var(--radius) 0 0 var(--radius);
+    font: inherit; color: var(--ink);
+}
+.search button {
+    height: 40px; padding: 0 16px; border: 0; border-radius: 0 var(--radius) var(--radius) 0;
+    background: var(--action); color: #fff; font: inherit; font-weight: 500; cursor: pointer;
+}
+.search button:hover { background: var(--action-dark); }
+.head-links { display: flex; align-items: center; gap: 20px; font-size: 14px; white-space: nowrap; }
+.head-links a { text-decoration: none; }
+.head-links form { margin: 0; }
+/* 로그아웃은 POST 폼이지만 다른 메뉴처럼 글자로 보이게 */
+.head-links button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.head-links a:hover, .head-links button:hover { text-decoration: underline; }
+.cart-count {
+    display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px;
+    background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; text-align: center;
+}
+
+/* 카테고리 줄 (모든 화면) */
+.cat-strip { background: var(--surface); border-bottom: 1px solid var(--solder); }
+.cat-strip .wrap { display: flex; gap: 4px; overflow-x: auto; }
+.cat-strip a { padding: 12px 14px; text-decoration: none; font-weight: 500; font-size: 14px; white-space: nowrap; border-bottom: 3px solid transparent; }
+.cat-strip a:hover { color: var(--action); }
+.cat-strip a[aria-current="page"] { border-bottom-color: var(--action); color: var(--action); }
+
+/* ===== 메인: 슬롯 (디자인의 핵심 요소 하나) ===== */
+.hero { padding: 48px 0 40px; }
+.hero h1 { font-size: 34px; line-height: 1.3; letter-spacing: -0.02em; margin: 0 0 8px; font-weight: 700; }
+.hero p { margin: 0 0 28px; color: var(--ink-soft); max-width: 46ch; }
+.slots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+.slot {
+    position: relative; display: block; padding: 18px 12px 26px; text-decoration: none;
+    background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius);
+    text-align: center; transition: border-color .15s;
+}
+/* 슬롯 아래쪽 금색 접점: 메인보드 확장 슬롯·메모리 단자 모양 */
+.slot::after {
+    content: ""; position: absolute; left: 14px; right: 14px; bottom: 8px; height: 7px;
+    background: repeating-linear-gradient(90deg, var(--gold) 0 3px, transparent 3px 6px);
+    opacity: .75;
+}
+.slot:hover { border-color: var(--action); }
+.slot:hover::after { opacity: 1; }
+.slot svg { width: 44px; height: 44px; color: var(--action); }
+.slot .name { display: block; font-weight: 700; margin-top: 6px; }
+.slot .count { display: block; font-size: 13px; color: var(--ink-soft); }
+
+.section-title { display: flex; align-items: baseline; justify-content: space-between; margin: 8px 0 16px; }
+.section-title h2 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+.section-title a { font-size: 14px; color: var(--ink-soft); }
+
+/* 상품 카드 (메인 신상품) */
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 56px; }
+.card { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); text-decoration: none; display: flex; flex-direction: column; }
+.card:hover .card-name { text-decoration: underline; }
+.thumb { aspect-ratio: 4 / 3; display: grid; place-items: center; background: var(--thumb-bg); color: var(--action); border-bottom: 1px solid var(--solder); }
+.thumb svg { width: 38%; height: auto; opacity: .85; }
+.card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.brand { font-size: 13px; color: var(--ink-soft); }
+.card-name { font-weight: 500; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.9em; }
+.price { font-weight: 700; font-size: 18px; margin-top: auto; }
+.price small { font-size: 14px; font-weight: 500; margin-left: 1px; }
+
+/* 재고 표시 (모든 화면 공통). 색만이 아니라 글자로도 상태를 알려 준다 */
+.stock { font-size: 13px; display: inline-flex; align-items: center; gap: 6px; color: var(--ok); }
+.stock::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.stock.low { color: var(--amber); } .stock.low::before { background: var(--amber); }
+.stock.out { color: var(--red); } .stock.out::before { background: var(--red); }
+
+/* ===== 버튼 (모든 화면 공통) ===== */
+.btn {
+    display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px;
+    border-radius: var(--radius); border: 1px solid var(--action); background: var(--action); color: #fff;
+    font: inherit; font-weight: 500; cursor: pointer; text-decoration: none;
+}
+.btn:hover { background: var(--action-dark); }
+.btn.ghost { background: var(--surface); color: var(--action); }
+.btn.ghost:hover { background: var(--thumb-bg); }
+.btn:disabled { background: var(--solder); border-color: var(--solder); color: var(--ink-soft); cursor: not-allowed; }
+
+/* ===== 로그인 등 입력 폼 화면 ===== */
+.auth { max-width: 400px; margin: 48px auto 72px; padding: 32px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.auth h1 { margin: 0 0 20px; font-size: 24px; }
+.auth label { display: block; margin-top: 14px; font-size: 14px; font-weight: 500; }
+.auth input {
+    display: block; width: 100%; height: 44px; margin-top: 6px; padding: 0 12px;
+    border: 1px solid var(--solder); border-radius: var(--radius); font: inherit; color: var(--ink);
+}
+.auth .btn { width: 100%; height: 48px; margin-top: 24px; font-size: 16px; }
+.auth .error { margin: 0 0 4px; padding: 10px 12px; border-radius: var(--radius); background: #FCEDEB; color: var(--red); font-size: 14px; }
+.auth .hint { margin: 20px 0 0; font-size: 13px; color: var(--ink-soft); }
+
+/* ===== 바닥글 ===== */
+.site-foot { border-top: 1px solid var(--solder); background: var(--surface); font-size: 13px; color: var(--ink-soft); }
+.site-foot .wrap { padding-top: 24px; padding-bottom: 32px; }
+.site-foot strong { color: var(--ink); }
+
+/* ===== 좁은 화면 ===== */
+@media (max-width: 900px) {
+    .slots { grid-template-columns: repeat(4, 1fr); }
+    .grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 640px) {
+    .site-head .wrap { flex-wrap: wrap; height: auto; padding-top: 12px; padding-bottom: 12px; gap: 12px; }
+    .search { order: 3; flex-basis: 100%; max-width: none; }
+    .head-links { margin-left: auto; }
+    .hero h1 { font-size: 26px; }
+    .slots { grid-template-columns: repeat(2, 1fr); }
+    .auth { margin: 24px 0 48px; padding: 24px 20px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

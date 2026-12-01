@@ -100,3 +100,54 @@ function set_auth_cookie(string $value, int $expires): void
         'secure'   => getenv('COOKIE_SECURE') === '1',      // 배포(HTTPS)에서만 true
     ]);
 }
+
+// ===== 쇼핑몰 화면 공통 (2단계 Task 2) =====
+
+/** 재고가 이 수 이하면 "N개 남음"으로 강조한다 */
+const LOW_STOCK = 5;
+
+/**
+ * 카테고리 목록과 카테고리별 "판매 중" 상품 수 [['slug', 'name', 'product_count'], ...] (메뉴 순서).
+ * 머리글의 카테고리 줄과 메인 슬롯이 함께 쓴다. 요청 하나에서 여러 번 불러도 DB 조회는 한 번만 한다.
+ * 숨김 상품은 개수에서 뺀다 (LEFT JOIN 조건에 status를 넣어서, 상품이 0개인 카테고리도 목록에 남게).
+ */
+function categories(): array
+{
+    static $list = null;
+
+    // 사용자 입력이 들어가지 않는 고정 SQL이라 바인딩할 값이 없다
+    return $list ??= db()->query(
+        "SELECT c.slug, c.name, COUNT(p.id) AS product_count
+           FROM categories c
+           LEFT JOIN products p ON p.category_id = c.id AND p.status = 'on_sale'
+          GROUP BY c.id, c.slug, c.name, c.sort_order
+          ORDER BY c.sort_order"
+    )->fetchAll();
+}
+
+/** 가격을 세 자리마다 쉼표로 (899000 → "899,000"). "원"은 화면에서 작은 글씨로 붙인다 */
+function format_price(int $price): string
+{
+    return number_format($price);
+}
+
+/**
+ * 재고 표시용 [CSS 클래스, 문구]. 모든 화면이 같은 기준을 쓰게 한 곳에 둔다.
+ *   0          → ['out', '품절']
+ *   1~LOW_STOCK → ['low', 'N개 남음']
+ *   그 이상     → ['',    '재고 있음']
+ *
+ * @return array{0: string, 1: string}
+ */
+function stock_status(int $stock): array
+{
+    if ($stock <= 0) {
+        return ['out', '품절'];
+    }
+
+    if ($stock <= LOW_STOCK) {
+        return ['low', "{$stock}개 남음"];
+    }
+
+    return ['', '재고 있음'];
+}

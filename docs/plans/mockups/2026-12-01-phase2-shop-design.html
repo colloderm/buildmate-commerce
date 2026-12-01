@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuildMate 디자인 시안 v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ===== 디자인 토큰 (승인되면 legacy/public/assets/css/shop.css로 옮긴다) =====
+   색은 "역할" 이름으로 둔다: brand(머리글), action(버튼·선택), accent(강조 한 곳).
+   업종: PC 부품·IT·가전 직판몰. 특정 부품 제조사 색(NVIDIA 초록, AMD 빨강, 인텔 하늘색)과 겹치지 않게 고른다. */
+
+/* v2 코발트 & 알루미늄 (추천) */
+:root, [data-theme="cobalt"] {
+    --brand: #232A35;        /* 그래파이트: PC 케이스·방열판의 아노다이징 알루미늄 */
+    --brand-ink: #FFFFFF;
+    --action: #2453D6;       /* 코발트: 전자제품 유통의 신뢰색. 인텔 하늘색보다 깊고 보랏빛 (흰 글자 대비 6.4:1) */
+    --action-dark: #1B40AC;
+    --accent: #F26A1B;       /* 시그널 오렌지: 장바구니 개수에만 */
+    --accent-ink: #1A2029;   /* 오렌지 위 글자는 진한 색 (흰 글자는 대비 부족) */
+    --silk: #F2F4F7;         /* 알루미늄 그레이 바탕 */
+    --surface: #FFFFFF;
+    --solder: #D9DEE6;       /* 선 */
+    --thumb-bg: #EAEEF4;     /* 상품 이미지 자리 */
+    --search-line: transparent;
+    --ink: #1A2029;
+    --ink-soft: #586273;
+    --gold: #C9A227;         /* 슬롯 접점 (실제 금도금 단자 색) */
+    --amber: #A86200;        /* 재고 적음 (작은 글씨도 흰 바탕 대비 4.5:1 이상) */
+    --red: #C8372D;          /* 품절 */
+    --ok: #1B7A50;           /* 재고 있음 */
+    --radius: 4px;
+}
+
+/* 비교용 v2 레드: 게이밍 하드웨어 포장 느낌. 단점: AMD 빨강과 겹침 */
+[data-theme="red"] {
+    --brand: #FFFFFF; --brand-ink: #1A1D21;
+    --action: #D21F3C; --action-dark: #A8172F;
+    --accent: #1A1D21; --accent-ink: #FFFFFF;
+    --silk: #F5F5F6; --solder: #E0E1E4; --thumb-bg: #F0F0F2; --search-line: #CFd1D6;
+    --ink: #1A1D21; --ink-soft: #5E6168;
+}
+
+/* 비교용 v1 그린 (이전 시안). 단점: NVIDIA 초록 연상, IT 유통에서 드문 색 */
+[data-theme="green"] {
+    --brand: #0E4A43; --brand-ink: #FFFFFF;
+    --action: #0E4A43; --action-dark: #093630;
+    --accent: #C9A227; --accent-ink: #1C2622;
+    --silk: #F7F8F6; --solder: #DCE2DF; --thumb-bg: #EEF2F0; --search-line: transparent;
+    --ink: #1C2622; --ink-soft: #55625D;
+    --amber: #A86200; --red: #C2412D; --ok: #2E7D5B;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: var(--silk);
+    color: var(--ink);
+    font: 400 15px/1.6 "IBM Plex Sans KR", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;   /* 가격 자릿수 정렬 */
+    word-break: keep-all;                 /* 한글이 낱자 단위로 끊기지 않고 어절 단위로 줄바꿈 */
+    overflow-wrap: anywhere;              /* 아주 긴 영문·숫자는 넘치지 않게 끊음 */
+}
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+
+/* ===== 시안 안내 + 화면 전환 (실제 사이트에는 없음) ===== */
+.mock-bar { background: #fff8e1; border-bottom: 1px solid #ecd9a0; font-size: 13px; }
+.mock-bar .wrap { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding-top: 8px; padding-bottom: 8px; }
+.mock-bar strong { font-weight: 700; }
+.mock-tabs { display: flex; gap: 4px; margin-left: auto; }
+.mock-tabs button {
+    font: inherit; padding: 4px 12px; border: 1px solid #d8c27e; background: #fff; border-radius: var(--radius); cursor: pointer;
+}
+.mock-tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.screen[hidden] { display: none; }
+
+/* ===== 머리글 ===== */
+.site-head { background: var(--brand); color: var(--brand-ink); border-bottom: 1px solid var(--solder); }
+.site-head .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
+.logo { font-weight: 700; font-size: 22px; letter-spacing: -0.02em; text-decoration: none; display: flex; align-items: center; gap: 8px; }
+.logo svg { width: 26px; height: 26px; }
+.search { flex: 1; display: flex; max-width: 520px; }
+.search input {
+    flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--search-line); border-right: 0; border-radius: var(--radius) 0 0 var(--radius);
+    font: inherit; color: var(--ink);
+}
+.search button {
+    height: 40px; padding: 0 16px; border: 0; border-radius: 0 var(--radius) var(--radius) 0;
+    background: var(--action); color: #fff; font: inherit; font-weight: 500; cursor: pointer;
+}
+.search button:hover { background: var(--action-dark); }
+.head-links { display: flex; gap: 20px; font-size: 14px; white-space: nowrap; }
+.head-links a { text-decoration: none; }
+.cart-count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; text-align: center; }
+
+/* 카테고리 줄 (모든 화면) */
+.cat-strip { background: var(--surface); border-bottom: 1px solid var(--solder); }
+.cat-strip .wrap { display: flex; gap: 4px; overflow-x: auto; }
+.cat-strip a { padding: 12px 14px; text-decoration: none; font-weight: 500; font-size: 14px; white-space: nowrap; border-bottom: 3px solid transparent; }
+.cat-strip a[aria-current="page"] { border-bottom-color: var(--action); color: var(--action); }
+
+/* ===== 메인: 슬롯 (이 시안의 핵심 요소) ===== */
+.hero { padding: 48px 0 40px; }
+.hero h1 { font-size: 34px; line-height: 1.3; letter-spacing: -0.02em; margin: 0 0 8px; font-weight: 700; }
+.hero p { margin: 0 0 28px; color: var(--ink-soft); max-width: 46ch; }
+.slots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+.slot {
+    position: relative; display: block; padding: 18px 12px 26px; text-decoration: none;
+    background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius);
+    text-align: center; transition: border-color .15s;
+}
+/* 슬롯 아래쪽 금색 접점: 메인보드 확장 슬롯·메모리 단자 모양 */
+.slot::after {
+    content: ""; position: absolute; left: 14px; right: 14px; bottom: 8px; height: 7px;
+    background: repeating-linear-gradient(90deg, var(--gold) 0 3px, transparent 3px 6px);
+    opacity: .75;
+}
+.slot:hover { border-color: var(--action); }
+.slot:hover::after { opacity: 1; }
+.slot svg { width: 44px; height: 44px; color: var(--action); }
+.slot .name { display: block; font-weight: 700; margin-top: 6px; }
+.slot .count { display: block; font-size: 13px; color: var(--ink-soft); }
+
+.section-title { display: flex; align-items: baseline; justify-content: space-between; margin: 8px 0 16px; }
+.section-title h2 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+.section-title a { font-size: 14px; color: var(--ink-soft); }
+
+/* 상품 카드 (메인 신상품) */
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 56px; }
+.card { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); text-decoration: none; display: flex; flex-direction: column; }
+.card:hover .card-name { text-decoration: underline; }
+.thumb { aspect-ratio: 4 / 3; display: grid; place-items: center; background: var(--thumb-bg); color: var(--action); border-bottom: 1px solid var(--solder); }
+.thumb svg { width: 38%; height: auto; opacity: .85; }
+.card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.brand { font-size: 13px; color: var(--ink-soft); }
+.card-name { font-weight: 500; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.9em; }
+.price { font-weight: 700; font-size: 18px; margin-top: auto; }
+.price small { font-size: 14px; font-weight: 500; margin-left: 1px; }
+
+/* 재고 표시 (모든 화면 공통) */
+.stock { font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.stock::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.stock.low { color: var(--amber); } .stock.low::before { background: var(--amber); }
+.stock.out { color: var(--red); } .stock.out::before { background: var(--red); }
+
+/* ===== 상품 목록: 데이터시트처럼 행으로 ===== */
+.crumb { font-size: 13px; color: var(--ink-soft); padding: 20px 0 4px; }
+.list-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin: 4px 0 16px; }
+.list-head h1 { margin: 0; font-size: 26px; }
+.list-head h1 span { font-size: 15px; font-weight: 400; color: var(--ink-soft); margin-left: 8px; }
+.sort { display: flex; border: 1px solid var(--solder); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.sort a { padding: 7px 14px; font-size: 14px; text-decoration: none; border-left: 1px solid var(--solder); }
+.sort a:first-child { border-left: 0; }
+.sort a[aria-current="true"] { background: var(--action); color: #fff; }
+.rows { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); margin-bottom: 24px; }
+.row { display: grid; grid-template-columns: 88px 1fr 140px 150px; gap: 16px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--solder); }
+.row:first-child { border-top: 0; }
+.row .thumb { aspect-ratio: 1; border: 1px solid var(--solder); border-radius: var(--radius); }
+.row .name { font-weight: 500; text-decoration: none; }
+.row .name:hover { text-decoration: underline; }
+.row .price { text-align: right; margin: 0; }
+.btn {
+    display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px;
+    border-radius: var(--radius); border: 1px solid var(--action); background: var(--action); color: #fff;
+    font: inherit; font-weight: 500; cursor: pointer; text-decoration: none;
+}
+.btn:hover { background: var(--action-dark); }
+.btn.ghost { background: var(--surface); color: var(--action); }
+.btn.ghost:hover { background: var(--thumb-bg); }
+.btn:disabled { background: var(--solder); border-color: var(--solder); color: var(--ink-soft); cursor: not-allowed; }
+.pager { display: flex; justify-content: center; gap: 4px; margin-bottom: 56px; }
+.pager a { min-width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--solder); border-radius: var(--radius); background: var(--surface); text-decoration: none; }
+.pager a[aria-current="page"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+/* ===== 상품 상세 ===== */
+.detail { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin: 12px 0 40px; }
+.detail .thumb { border: 1px solid var(--solder); border-radius: var(--radius); aspect-ratio: 1; }
+.detail .thumb svg { width: 42%; }
+.buy h1 { font-size: 26px; line-height: 1.35; margin: 4px 0 16px; letter-spacing: -0.01em; }
+.buy .price { font-size: 30px; margin: 0 0 8px; }
+.buy .price small { font-size: 18px; }
+.buy-box { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--solder); display: grid; gap: 16px; }
+.qty { display: inline-flex; border: 1px solid var(--solder); border-radius: var(--radius); background: var(--surface); width: max-content; }
+.qty button { width: 40px; height: 40px; border: 0; background: none; font: inherit; font-size: 18px; cursor: pointer; }
+.qty input { width: 52px; text-align: center; border: 0; border-left: 1px solid var(--solder); border-right: 1px solid var(--solder); font: inherit; }
+.buy-box .btn { height: 48px; font-size: 16px; }
+.buy-note { font-size: 13px; color: var(--ink-soft); margin: 0; }
+.desc { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); padding: 24px; margin-bottom: 56px; max-width: 75ch; }
+.desc h2 { margin: 0 0 8px; font-size: 18px; }
+.desc p { margin: 0; color: var(--ink-soft); }
+
+/* ===== 바닥글 ===== */
+.site-foot { border-top: 1px solid var(--solder); background: var(--surface); font-size: 13px; color: var(--ink-soft); }
+.site-foot .wrap { padding-top: 24px; padding-bottom: 32px; }
+.site-foot strong { color: var(--ink); }
+
+/* ===== 좁은 화면 ===== */
+@media (max-width: 900px) {
+    .slots { grid-template-columns: repeat(4, 1fr); }
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .detail { grid-template-columns: 1fr; gap: 24px; }
+}
+@media (max-width: 640px) {
+    .site-head .wrap { flex-wrap: wrap; height: auto; padding-top: 12px; padding-bottom: 12px; gap: 12px; }
+    .search { order: 3; flex-basis: 100%; max-width: none; }
+    .head-links { margin-left: auto; }
+    .hero h1 { font-size: 26px; }
+    .slots { grid-template-columns: repeat(2, 1fr); }
+    .row { grid-template-columns: 64px 1fr; }
+    .row .price { text-align: left; }
+    .row .price, .row .btn { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<!-- 부품 아이콘 (상품 이미지가 없을 때 쓰는 플레이스홀더. 저작권 문제 없는 직접 그린 선 그림) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-cpu" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="16" y="16" width="32" height="32" rx="2"/><rect x="24" y="24" width="16" height="16"/><path d="M22 10v6M32 10v6M42 10v6M22 48v6M32 48v6M42 48v6M10 22h6M10 32h6M10 42h6M48 22h6M48 32h6M48 42h6"/></symbol>
+    <symbol id="i-mainboard" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="10" y="8" width="44" height="48" rx="2"/><rect x="18" y="14" width="14" height="14"/><path d="M38 14v20M44 14v20M18 38h28M18 44h28"/><circle cx="46" cy="50" r="2"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 22h52v16H34l-2 3-2-3H6z"/><rect x="11" y="26" width="8" height="7"/><rect x="23" y="26" width="8" height="7"/><rect x="35" y="26" width="8" height="7"/><rect x="47" y="26" width="6" height="7"/><path d="M10 44v4M16 44v4M22 44v4M42 44v4M48 44v4M54 44v4"/></symbol>
+    <symbol id="i-gpu" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="6" y="18" width="52" height="26" rx="3"/><circle cx="22" cy="31" r="8"/><circle cx="42" cy="31" r="8"/><path d="M12 44v6h24v-6"/></symbol>
+    <symbol id="i-storage" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="6" y="25" width="52" height="14" rx="1"/><rect x="14" y="28" width="12" height="8"/><rect x="30" y="28" width="12" height="8"/><circle cx="52" cy="32" r="2"/><path d="M6 29v6"/></symbol>
+    <symbol id="i-psu" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="10" y="14" width="44" height="36" rx="2"/><circle cx="30" cy="32" r="11"/><path d="M30 21v22M19 32h22M22.5 24.5l15 15M37.5 24.5l-15 15"/><path d="M46 22v6"/></symbol>
+    <symbol id="i-case" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="18" y="6" width="28" height="52" rx="2"/><circle cx="32" cy="14" r="2.5"/><path d="M24 24h16M24 30h16M24 36h16"/><path d="M22 58v2M42 58v2"/></symbol>
+    <symbol id="i-logo" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="6" y="6" width="20" height="20" rx="2"/><path d="M11 2v4M16 2v4M21 2v4M11 26v4M16 26v4M21 26v4M2 11h4M2 16h4M2 21h4M26 11h4M26 16h4M26 21h4"/><path d="M12 16h8M16 12v8"/></symbol>
+</svg>
+
+<div class="mock-bar">
+    <div class="wrap">
+        <span><strong>디자인 시안 v2</strong> 실제 화면이 아니라 보기용입니다. 상품과 가격은 샘플입니다.</span>
+        <div class="mock-tabs" role="group" aria-label="색 조합 선택" style="margin-left:0">
+            <button type="button" data-theme-pick="cobalt" aria-pressed="true">코발트 (추천)</button>
+            <button type="button" data-theme-pick="red" aria-pressed="false">레드</button>
+            <button type="button" data-theme-pick="green" aria-pressed="false">그린 (v1)</button>
+        </div>
+        <div class="mock-tabs" role="group" aria-label="시안 화면 선택">
+            <button type="button" data-screen="main" aria-pressed="true">메인</button>
+            <button type="button" data-screen="list" aria-pressed="false">상품 목록</button>
+            <button type="button" data-screen="detail" aria-pressed="false">상품 상세</button>
+        </div>
+    </div>
+</div>
+
+<!-- 공통 머리글 (layout_header.php가 될 부분) -->
+<header class="site-head">
+    <div class="wrap">
+        <a class="logo" href="#"><svg><use href="#i-logo"/></svg>BuildMate</a>
+        <form class="search" role="search" onsubmit="return false">
+            <input type="search" placeholder="찾는 부품 이름을 입력하세요" aria-label="상품 검색">
+            <button type="submit">검색</button>
+        </form>
+        <nav class="head-links" aria-label="회원 메뉴">
+            <a href="#">데모회원님</a>
+            <a href="#">마이페이지</a>
+            <a href="#">장바구니<span class="cart-count">2</span></a>
+        </nav>
+    </div>
+</header>
+<nav class="cat-strip" aria-label="카테고리">
+    <div class="wrap">
+        <a href="#">CPU</a><a href="#">메인보드</a><a href="#">메모리</a><a href="#" data-gpu>그래픽카드</a><a href="#">저장장치</a><a href="#">파워</a><a href="#">케이스</a>
+    </div>
+</nav>
+
+<!-- ===================== 메인 ===================== -->
+<main class="screen" id="screen-main">
+    <div class="wrap">
+        <section class="hero">
+            <h1>조립할 부품을 종류별로 골라 보세요</h1>
+            <p>CPU부터 케이스까지 BuildMate가 직접 들여와 판매합니다. 가격과 재고를 바로 비교할 수 있습니다.</p>
+            <div class="slots">
+                <a class="slot" href="#"><svg><use href="#i-cpu"/></svg><span class="name">CPU</span><span class="count">상품 6개</span></a>
+                <a class="slot" href="#"><svg><use href="#i-mainboard"/></svg><span class="name">메인보드</span><span class="count">상품 6개</span></a>
+                <a class="slot" href="#"><svg><use href="#i-memory"/></svg><span class="name">메모리</span><span class="count">상품 5개</span></a>
+                <a class="slot" href="#"><svg><use href="#i-gpu"/></svg><span class="name">그래픽카드</span><span class="count">상품 6개</span></a>
+                <a class="slot" href="#"><svg><use href="#i-storage"/></svg><span class="name">저장장치</span><span class="count">상품 6개</span></a>
+                <a class="slot" href="#"><svg><use href="#i-psu"/></svg><span class="name">파워</span><span class="count">상품 5개</span></a>
+                <a class="slot" href="#"><svg><use href="#i-case"/></svg><span class="name">케이스</span><span class="count">상품 5개</span></a>
+            </div>
+        </section>
+
+        <div class="section-title"><h2>새로 들어온 부품</h2><a href="#">전체 보기</a></div>
+        <div class="grid">
+            <a class="card" href="#"><div class="thumb"><svg><use href="#i-gpu"/></svg></div><div class="card-body"><span class="brand">MSI</span><span class="card-name">지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB</span><span class="stock low">3개 남음</span><span class="price">899,000<small>원</small></span></div></a>
+            <a class="card" href="#"><div class="thumb"><svg><use href="#i-cpu"/></svg></div><div class="card-body"><span class="brand">AMD</span><span class="card-name">라이젠7 7800X3D 정품 멀티팩</span><span class="stock">재고 있음</span><span class="price">489,000<small>원</small></span></div></a>
+            <a class="card" href="#"><div class="thumb"><svg><use href="#i-memory"/></svg></div><div class="card-body"><span class="brand">삼성전자</span><span class="card-name">DDR5-5600 32GB (16GB×2)</span><span class="stock">재고 있음</span><span class="price">129,000<small>원</small></span></div></a>
+            <a class="card" href="#"><div class="thumb"><svg><use href="#i-storage"/></svg></div><div class="card-body"><span class="brand">삼성전자</span><span class="card-name">990 PRO M.2 NVMe 2TB</span><span class="stock">재고 있음</span><span class="price">239,000<small>원</small></span></div></a>
+            <a class="card" href="#"><div class="thumb"><svg><use href="#i-mainboard"/></svg></div><div class="card-body"><span class="brand">ASUS</span><span class="card-name">TUF GAMING B650-PLUS WIFI</span><span class="stock">재고 있음</span><span class="price">259,000<small>원</small></span></div></a>
+            <a class="card" href="#"><div class="thumb"><svg><use href="#i-psu"/></svg></div><div class="card-body"><span class="brand">시소닉</span><span class="card-name">FOCUS GX-850 GOLD 풀모듈러</span><span class="stock low">2개 남음</span><span class="price">179,000<small>원</small></span></div></a>
+            <a class="card" href="#"><div class="thumb"><svg><use href="#i-case"/></svg></div><div class="card-body"><span class="brand">리안리</span><span class="card-name">LANCOOL 216 블랙</span><span class="stock out">품절</span><span class="price">129,000<small>원</small></span></div></a>
+            <a class="card" href="#"><div class="thumb"><svg><use href="#i-cpu"/></svg></div><div class="card-body"><span class="brand">인텔</span><span class="card-name">코어 i5-14400F 정품</span><span class="stock">재고 있음</span><span class="price">219,000<small>원</small></span></div></a>
+        </div>
+    </div>
+</main>
+
+<!-- ===================== 상품 목록 ===================== -->
+<main class="screen" id="screen-list" hidden>
+    <div class="wrap">
+        <div class="crumb">홈 &gt; 그래픽카드</div>
+        <div class="list-head">
+            <h1>그래픽카드<span>상품 6개</span></h1>
+            <nav class="sort" aria-label="정렬">
+                <a href="#" aria-current="true">신상품순</a><a href="#">낮은 가격순</a><a href="#">높은 가격순</a><a href="#">이름순</a>
+            </nav>
+        </div>
+        <div class="rows">
+            <div class="row"><div class="thumb"><svg><use href="#i-gpu"/></svg></div><div><div class="brand">MSI</div><a class="name" href="#">지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB</a><div><span class="stock low">3개 남음</span></div></div><p class="price">899,000<small>원</small></p><button class="btn ghost" type="button">장바구니 담기</button></div>
+            <div class="row"><div class="thumb"><svg><use href="#i-gpu"/></svg></div><div><div class="brand">GIGABYTE</div><a class="name" href="#">지포스 RTX 4060 Ti WINDFORCE OC 8GB</a><div><span class="stock">재고 있음</span></div></div><p class="price">549,000<small>원</small></p><button class="btn ghost" type="button">장바구니 담기</button></div>
+            <div class="row"><div class="thumb"><svg><use href="#i-gpu"/></svg></div><div><div class="brand">SAPPHIRE</div><a class="name" href="#">라데온 RX 7800 XT PULSE 16GB</a><div><span class="stock">재고 있음</span></div></div><p class="price">729,000<small>원</small></p><button class="btn ghost" type="button">장바구니 담기</button></div>
+            <div class="row"><div class="thumb"><svg><use href="#i-gpu"/></svg></div><div><div class="brand">ZOTAC</div><a class="name" href="#">지포스 RTX 4070 Ti SUPER Trinity Black 16GB</a><div><span class="stock out">품절</span></div></div><p class="price">1,189,000<small>원</small></p><button class="btn ghost" type="button" disabled>품절</button></div>
+            <div class="row"><div class="thumb"><svg><use href="#i-gpu"/></svg></div><div><div class="brand">ASUS</div><a class="name" href="#">DUAL 지포스 RTX 4060 OC 8GB</a><div><span class="stock">재고 있음</span></div></div><p class="price">419,000<small>원</small></p><button class="btn ghost" type="button">장바구니 담기</button></div>
+            <div class="row"><div class="thumb"><svg><use href="#i-gpu"/></svg></div><div><div class="brand">PowerColor</div><a class="name" href="#">라데온 RX 7600 Fighter 8GB</a><div><span class="stock">재고 있음</span></div></div><p class="price">339,000<small>원</small></p><button class="btn ghost" type="button">장바구니 담기</button></div>
+        </div>
+        <nav class="pager" aria-label="페이지"><a href="#" aria-current="page">1</a></nav>
+    </div>
+</main>
+
+<!-- ===================== 상품 상세 ===================== -->
+<main class="screen" id="screen-detail" hidden>
+    <div class="wrap">
+        <div class="crumb">홈 &gt; 그래픽카드</div>
+        <div class="detail">
+            <div class="thumb"><svg><use href="#i-gpu"/></svg></div>
+            <div class="buy">
+                <div class="brand">MSI</div>
+                <h1>지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB</h1>
+                <p class="price">899,000<small>원</small></p>
+                <span class="stock low">3개 남음</span>
+                <form class="buy-box" onsubmit="return false">
+                    <div class="qty" aria-label="수량">
+                        <button type="button" aria-label="수량 줄이기">−</button>
+                        <input type="number" value="1" min="1" max="3" aria-label="수량">
+                        <button type="button" aria-label="수량 늘리기">+</button>
+                    </div>
+                    <button class="btn" type="submit">장바구니 담기</button>
+                    <p class="buy-note">장바구니에 담은 상품은 주문서에서 결제할 때 재고를 확인합니다.</p>
+                </form>
+            </div>
+        </div>
+        <section class="desc">
+            <h2>상품 설명</h2>
+            <p>듀얼 팬 구성의 RTX 4070 SUPER 그래픽카드입니다. 12GB GDDR6X 메모리를 갖췄고, 길이가 짧아 중소형 케이스에도 장착하기 좋습니다. (샘플 설명)</p>
+        </section>
+    </div>
+</main>
+
+<!-- 공통 바닥글 (layout_footer.php가 될 부분) -->
+<footer class="site-foot">
+    <div class="wrap">
+        <strong>BuildMate</strong>는 포트폴리오용 가상 쇼핑몰입니다. 상품과 가격은 샘플 데이터이며 실제로 판매하지 않습니다.
+    </div>
+</footer>
+
+<script>
+// 시안 전용: 위쪽 버튼으로 세 화면을 바꿔 본다 (실제 사이트는 각각 다른 페이지)
+// 시안 전용: 색 조합 비교 (html의 data-theme 값만 바꾸면 CSS 변수가 통째로 바뀐다)
+document.querySelectorAll('[data-theme-pick]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        document.documentElement.dataset.theme = btn.dataset.themePick;
+        document.querySelectorAll('[data-theme-pick]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+    });
+});
+document.querySelectorAll('[data-screen]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        document.querySelectorAll('[data-screen]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+        document.querySelectorAll('.screen').forEach(function (s) { s.hidden = s.id !== 'screen-' + btn.dataset.screen; });
+        var gpu = document.querySelector('[data-gpu]');
+        if (btn.dataset.screen === 'main') { gpu.removeAttribute('aria-current'); } else { gpu.setAttribute('aria-current', 'page'); }
+        window.scrollTo(0, 0);
+    });
+});
+</script>
+</body>
+</html>

@@ -33,41 +33,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $error = '이메일 또는 비밀번호가 올바르지 않습니다.';
 }
 ?>
-<!doctype html>
-<html lang="ko">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>로그인 - BuildMate</title>
-    <style>
-        body { font-family: system-ui, sans-serif; max-width: 360px; margin: 48px auto; padding: 0 16px; }
-        label { display: block; margin-top: 12px; }
-        input { width: 100%; padding: 8px; box-sizing: border-box; }
-        button { margin-top: 16px; width: 100%; padding: 10px; }
-        .error { color: #c0392b; margin-top: 12px; }
-        .hint { color: #666; font-size: 13px; margin-top: 24px; }
-    </style>
-</head>
-<body>
-    <h1>로그인</h1>
+<?php
+// 화면: 공통 머리글·바닥글 안에 로그인 상자 (2단계 Task 2에서 레이아웃 적용, 위의 처리 로직은 그대로)
+$page_title = '로그인';
+require __DIR__ . '/../inc/layout_header.php';
+?>
+<main class="wrap">
+    <section class="auth">
+        <h1>로그인</h1>
 
-    <?php if ($error !== null): ?>
-        <p class="error"><?= e($error) ?></p>
-    <?php endif; ?>
+        <?php if ($error !== null): ?>
+            <p class="error" role="alert"><?= e($error) ?></p>
+        <?php endif; ?>
 
-    <form method="post" action="/login.php">
-        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-        <label>이메일
-            <!-- 실패해도 입력한 이메일을 다시 채운다. 사용자가 입력한 값이므로 반드시 이스케이프 -->
-            <input type="email" name="email" value="<?= e($email) ?>" required autocomplete="username">
-        </label>
-        <label>비밀번호
-            <input type="password" name="password" required autocomplete="current-password">
-        </label>
-        <button type="submit">로그인</button>
-    </form>
+        <form method="post" action="/login.php">
+            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+            <label>이메일
+                <!-- 실패해도 입력한 이메일을 다시 채운다. 사용자가 입력한 값이므로 반드시 이스케이프 -->
+                <input type="email" name="email" value="<?= e($email) ?>" required autocomplete="username">
+            </label>
+            <label>비밀번호
+                <input type="password" name="password" required autocomplete="current-password">
+            </label>
+            <button class="btn" type="submit">로그인</button>
+        </form>
 
-    <p class="hint">체험용 계정: demo@buildmate.local / demo1234!</p>
-    <p><a href="/">메인으로</a></p>
-</body>
-</html>
+        <p class="hint">체험용 계정: demo@buildmate.local / demo1234!</p>
+    </section>
+</main>
+<?php require __DIR__ . '/../inc/layout_footer.php'; ?>

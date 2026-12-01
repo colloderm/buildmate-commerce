@@ -1,0 +1,67 @@
+<?php
+/**
+ * 레거시 공통 머리글 (2단계 Task 2). 모든 쇼핑몰 화면이 본문 앞에서 include 한다.
+ *
+ * 페이지에서 미리 정해 두는 변수 (레거시다운 전역 변수 방식):
+ *   $page_title       문서 제목 앞부분 (없으면 "BuildMate"만)
+ *   $current_category 카테고리 줄에서 강조할 slug (상품 목록에서 사용, Task 3)
+ *   $search_query     검색창에 다시 채울 검색어 (Task 3)
+ *
+ * 메뉴는 기능이 생길 때 추가한다 (없는 페이지로 가는 메뉴를 미리 만들지 않음):
+ *   회원가입 → Task 5, 장바구니 → Task 6, 마이페이지 → Task 7
+ */
+$page_title       = $page_title ?? null;
+$current_category = $current_category ?? null;
+$search_query     = $search_query ?? '';
+$member           = current_member();
+
+// CSS를 고치면 파일 수정 시각이 바뀌어 주소가 달라진다 → 브라우저가 예전 CSS를 캐시에서 쓰지 않는다
+$css_version = (string) filemtime(__DIR__ . '/../public/assets/css/shop.css');
+?>
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= $page_title !== null ? e($page_title) . ' - BuildMate' : 'BuildMate' ?></title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/css/shop.css?v=<?= e($css_version) ?>">
+</head>
+<body>
+<?php include __DIR__ . '/icons.php'; ?>
+
+<header class="site-head">
+    <div class="wrap">
+        <a class="logo" href="/"><svg aria-hidden="true"><use href="#i-logo"/></svg>BuildMate</a>
+
+        <!-- 검색은 상품 목록(/products)으로 보낸다. GET이라 검색 결과 주소를 공유할 수 있다 -->
+        <form class="search" role="search" method="get" action="/products">
+            <input type="search" name="q" value="<?= e($search_query) ?>" maxlength="50"
+                   placeholder="찾는 부품 이름을 입력하세요" aria-label="상품 검색">
+            <button type="submit">검색</button>
+        </form>
+
+        <nav class="head-links" aria-label="회원 메뉴">
+            <?php if ($member !== null): ?>
+                <span><?= e($member['name']) ?>님</span>
+                <!-- 로그아웃은 상태를 바꾸므로 링크(GET)가 아니라 POST 폼 + CSRF 토큰 -->
+                <form method="post" action="/logout.php">
+                    <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                    <button type="submit">로그아웃</button>
+                </form>
+            <?php else: ?>
+                <a href="/login.php">로그인</a>
+            <?php endif; ?>
+        </nav>
+    </div>
+</header>
+
+<nav class="cat-strip" aria-label="카테고리">
+    <div class="wrap">
+        <?php foreach (categories() as $category): ?>
+            <a href="/products?category=<?= e($category['slug']) ?>"<?= $category['slug'] === $current_category ? ' aria-current="page"' : '' ?>><?= e($category['name']) ?></a>
+        <?php endforeach; ?>
+    </div>
+</nav>
