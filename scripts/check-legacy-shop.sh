@@ -40,6 +40,19 @@ getq() {
     STATUS=$(curl -s -G -o "$BODY" -D "$HDR" -w '%{http_code}' "${args[@]}" "${BASE}${path}")
 }
 
+# DB에서 값 하나를 조회한다 (화면에 나오지 않는 숨김 상품 번호 등). 검증용 읽기 조회만 한다.
+# php 컨테이너 안에서 실행되므로 공유 클래스 Db로 개발 DB에 접속하고, 값은 바인딩으로 넘긴다.
+# 사용: sql_one "SELECT id FROM products WHERE name = ?" "LANCOOL 216 블랙"
+sql_one() {
+    php -r 'require "/var/www/shared/src/Db.php";
+        $stmt = BuildMate\Shared\Db::connect(getenv("DB_NAME"))->prepare($argv[1]);
+        $stmt->execute(array_slice($argv, 2));
+        echo $stmt->fetchColumn();' -- "$@"
+}
+
+# 응답이 404이고, nginx 기본 화면이 아니라 쇼핑몰 디자인(공통 머리글)인지
+is_shop_404() { [ "$STATUS" = 404 ] && grep -q 'class="site-head"' "$BODY"; }
+
 # 상품 목록 화면의 상품 줄 수, 첫 줄 상품명, "상품 N개"의 N
 rows()      { grep -c 'class="row"' "$BODY"; }
 first_row() { grep -oE '<a class="name" href="/products/[0-9]+">[^<]+' "$BODY" | head -n 1 | sed 's/.*>//'; }
@@ -178,5 +191,46 @@ for bad in 'page=-1' 'page=abc' 'page[]=1' 'category[]=gpu'; do
 done
 get '/products?page=999'; [ "$STATUS" = 200 ] && [ "$(rows)" -eq 0 ] || fail "page=999는 200, 빈 목록이어야 함"
 pass "page=-1·abc·배열 → 1페이지, page=999 → 빈 목록"
+
+# ===== Task 4: 상품 상세 (/products/{id}) =====
+
+# 22. 목록의 첫 상품 링크를 따라가면 상세 화면 (화면에 있는 링크를 실제로 따라간다)
+next; get '/products?category=gpu'
+ID=$(grep -oE '<a class="name" href="/products/[0-9]+"' "$BODY" | head -n 1 | grep -oE '[0-9]+')
+get "/products/${ID}"
+[ "$STATUS" = 200 ] || fail "/products/${ID}가 200이어야 함"
+grep -qF '<title>지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB - BuildMate</title>' "$BODY" || fail "문서 제목이 상품명이 아님"
+grep -qF '<h1>지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB</h1>' "$BODY" || fail "상품명 제목이 없음"
+grep -qF '899,000<small>원</small>' "$BODY" && grep -q 'class="stock low">3개 남음' "$BODY" || fail "가격·재고 표시가 다름"
+grep -qF '<a href="/products?category=gpu">그래픽카드</a>' "$BODY" || fail "경로 표시가 그래픽카드 목록으로 연결되지 않음"
+grep -qF '샘플 데이터: 실제 판매 상품이 아닙니다' "$BODY" || fail "상품 설명(샘플 데이터 표시)이 없음"
+pass "목록 → 상세 (/products/${ID}): 제목·가격·재고·경로·설명"
+
+# 23. 품절 상품은 상세에서도 품절로 보인다
+next; SOLD_ID=$(sql_one "SELECT id FROM products WHERE name = ?" "LANCOOL 216 블랙")
+get "/products/${SOLD_ID}"
+[ "$STATUS" = 200 ] && grep -q 'class="stock out">품절' "$BODY" || fail "품절 상품(${SOLD_ID}) 상세에 품절 표시가 없음"
+pass "품절 상품 상세 (/products/${SOLD_ID})"
+
+# 24. 숨김 상품은 번호를 알아도 열리지 않는다 (없는 상품과 같은 404, 이름도 드러나지 않음)
+next; HIDDEN_ID=$(sql_one "SELECT id FROM products WHERE status = 'hidden' LIMIT 1")
+get "/products/${HIDDEN_ID}"
+is_shop_404 && ! grep -qF 'MAXWELL' "$BODY" || fail "숨김 상품(${HIDDEN_ID})은 404이고 이름이 보이면 안 됨: status=$STATUS"
+pass "숨김 상품 (/products/${HIDDEN_ID}) → 404"
+
+# 25. 없는 번호, 잘못된 주소는 모두 쇼핑몰 디자인의 404 (상태 코드도 404)
+next
+for path in /products/999999 /products/0 /products/abc /products/12/ '/product.php?id=abc' /products/99999999999999999999 /nope; do
+    get "$path"; is_shop_404 || fail "${path} → 쇼핑몰 디자인 404여야 함: status=$STATUS"
+done
+pass "없는 번호·잘못된 주소·없는 페이지 → 쇼핑몰 404"
+
+# 26. 메인의 신상품 카드 8개가 모두 상세로 열린다 (Task 2에서 미리 연결한 링크)
+next; get /
+for card in $(grep -oE 'class="card" href="/products/[0-9]+"' "$BODY" | grep -oE '/products/[0-9]+'); do
+    code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}${card}")
+    [ "$code" = 200 ] || { STATUS=$code; fail "메인 카드 ${card} → 200이어야 함"; }
+done
+pass "메인 신상품 카드 8개 → 상세 200"
 
 echo "ALL CHECKS PASSED"
