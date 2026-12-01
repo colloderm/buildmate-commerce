@@ -33,6 +33,7 @@
 
 - 설계 문서상 "디자인 완성도 경쟁"은 비목표지만, 면접관이 처음 보는 화면이라 **깔끔하고 일관된 기본 디자인**은 갖춥니다.
 - **Task 2 계획 보고 때 디자인 시안**(메인, 상품 목록, 상품 상세를 정적 HTML로)을 먼저 브라우저로 보여 드리고, 승인받은 색·글꼴·레이아웃을 `shop.css`와 공통 머리글·바닥글로 만듭니다. Task 3 이후 화면은 이 틀을 그대로 씁니다.
+- **확정 (2026-12-01)**: 시안 `docs/plans/mockups/2026-12-01-phase2-shop-design.html`의 **코발트 & 알루미늄** — 그래파이트 머리글 `#232A35`, 코발트 버튼 `#2453D6`, 오렌지 강조 `#F26A1B`(장바구니 개수 한 곳), 알루미늄 그레이 바탕, 카테고리는 금색 접점이 있는 "메인보드 슬롯", 글꼴 IBM Plex Sans KR, 상품 목록은 행 나열. 특정 부품 제조사 색(NVIDIA 초록·AMD 빨강·인텔 하늘색)은 피함. 글자 대비는 모두 4.5:1 이상.
 - 쇼핑몰 이름과 로고는 가상(BuildMate)이며, 컴퓨존·다나와의 화면을 베끼지 않습니다(설계 2.3).
 
 ## 전체 규칙 (모든 Task에 적용)
@@ -117,7 +118,7 @@ scripts/check-legacy-shop.sh       # 2단계 레거시 화면 끝-끝 검증 (Ta
 **Files:**
 - Create: `app-ci4/app/Database/Migrations/…CreateCategories.php`, `…CreateProducts.php`
 - Create: `app-ci4/app/Database/Seeds/CatalogSeeder.php`
-- Create: `legacy/public/assets/img/placeholder.svg`
+- (변경) 플레이스홀더 이미지는 Task 2로 이동: 승인된 시안의 부품별 아이콘 7개가 화면 디자인의 일부라서. `image_path`는 NULL
 
 **테이블:**
 
@@ -126,16 +127,16 @@ scripts/check-legacy-shop.sh       # 2단계 레거시 화면 끝-끝 검증 (Ta
 | `categories` | `id` INT UNSIGNED PK, `slug` VARCHAR(30) UNIQUE, `name` VARCHAR(50), `sort_order` SMALLINT UNSIGNED, `created_at`, `updated_at` |
 | `products` | `id` BIGINT UNSIGNED PK, `category_id` → categories, `name` VARCHAR(200), `brand` VARCHAR(50), `price` INT UNSIGNED, `stock` INT UNSIGNED, `status` VARCHAR(20) (`on_sale`/`hidden`), `description` TEXT NULL, `image_path` VARCHAR(255) NULL, `created_at`, `updated_at`. 인덱스: (`status`, `category_id`, `created_at`), (`status`, `created_at`) |
 
-- [ ] **Step 1:** 마이그레이션 2개 작성 → `spark migrate`
-- [ ] **Step 2:** `CatalogSeeder` 작성 (카테고리 7개, 샘플 상품 약 40개 중 숨김 1개·품절 1개 포함, 재실행 안전) → `spark db:seed CatalogSeeder`
-- [ ] **Step 3:** 확인: 카테고리별 상품 수, 숨김·품절 상품 존재, 전체 phpunit OK
-- [ ] **Step 4:** 작업 보고 → 커밋·PR (`feat: 카테고리·상품 테이블과 샘플 데이터`)
+- [x] **Step 1:** 마이그레이션 2개 작성 → `spark migrate`
+- [x] **Step 2:** `CatalogSeeder` 작성 (카테고리 7개, 샘플 상품 39개: 숨김 1·품절 2·재고 5개 이하 6, 재실행 안전 — 중복 판단은 카테고리+**브랜드**+이름) → `spark db:seed CatalogSeeder`
+- [x] **Step 3:** 확인: 카테고리별 상품 수, 숨김·품절 상품 존재, rollback → migrate → seed, 외래 키 RESTRICT·음수 가격 거부, EXPLAIN 인덱스 사용, 전체 phpunit OK
+- [x] **Step 4:** 작업 보고 → 커밋·PR (`feat: 카테고리·상품 테이블과 샘플 데이터`)
 
 ### Task 2: 레거시 공통 레이아웃과 메인
 
 **왜:** 모든 레거시 화면이 같은 머리글(카테고리 메뉴, 검색창, 로그인 상태, 장바구니 개수)과 바닥글을 include합니다. 레거시다운 include 구조이면서, 중복을 줄여 이후 화면 작업을 빠르게 합니다.
 
-**Files:** Create `legacy/inc/layout_header.php`, `layout_footer.php`, `legacy/public/assets/css/shop.css` · Modify `legacy/public/index.php`
+**Files:** Create `legacy/inc/layout_header.php`, `layout_footer.php`, `legacy/public/assets/css/shop.css`, 부품별 아이콘 7개(`legacy/public/assets/img/parts/*.svg`, 상품 사진이 없을 때 표시) · Modify `legacy/public/index.php`, `legacy/public/login.php` · Commit 승인된 시안 `docs/plans/mockups/…`
 
 - [ ] **Step 0:** (계획 보고 때) 디자인 시안을 정적 HTML로 보여 드리고 승인받기 — 메인, 상품 목록, 상품 상세
 - [ ] **Step 1:** 검증 스크립트 `scripts/check-legacy-shop.sh` 시작 (메인에 카테고리 7개, 신상품 8개, 숨김 상품 안 보임, "샘플 데이터" 표시) → 실패 확인
