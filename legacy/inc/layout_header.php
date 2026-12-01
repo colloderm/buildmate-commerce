@@ -8,7 +8,7 @@
  *   $search_query     검색창에 다시 채울 검색어 (Task 3)
  *
  * 메뉴는 기능이 생길 때 추가한다 (없는 페이지로 가는 메뉴를 미리 만들지 않음):
- *   회원가입 → Task 5, 장바구니 → Task 6, 마이페이지 → Task 7
+ *   회원가입 → Task 5 (추가됨), 장바구니 → Task 6, 마이페이지 → Task 7
  */
 $page_title       = $page_title ?? null;
 $current_category = $current_category ?? null;
@@ -52,7 +52,16 @@ $css_version = (string) filemtime(__DIR__ . '/../public/assets/css/shop.css');
                     <button type="submit">로그아웃</button>
                 </form>
             <?php else: ?>
-                <a href="/login.php">로그인</a>
+                <?php
+                // 로그인 링크에 지금 보는 주소를 담아, 로그인하면 이 페이지로 돌아오게 한다 (2단계 Task 5).
+                // 메인·로그인·회원가입 화면에서는 돌아올 필요가 없으므로 담지 않는다. 받는 쪽은 safe_return_path()로 검사한다.
+                $_nav_here  = $_SERVER['REQUEST_URI'] ?? '/';
+                $_nav_login = ($_nav_here === '/' || str_starts_with($_nav_here, '/login.php') || str_starts_with($_nav_here, '/register.php'))
+                    ? '/login.php'
+                    : '/login.php?return=' . rawurlencode($_nav_here);
+                ?>
+                <a href="<?= e($_nav_login) ?>">로그인</a>
+                <a href="/register.php">회원가입</a>
             <?php endif; ?>
         </nav>
     </div>
