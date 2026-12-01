@@ -28,6 +28,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       COOKIE_SECURE: ${COOKIE_SECURE}
       APP_URL: ${APP_URL}
+      # CI4 실행 모드. development = 에러 상세 표시·디버그 툴바 (배포 시 production)
+      CI_ENVIRONMENT: development
 
   nginx:
     image: nginx:1.27-alpine
