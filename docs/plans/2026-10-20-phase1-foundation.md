@@ -413,11 +413,13 @@ Expected: 전체 OK
 
 ---
 
-## 1단계 완료 체크
+## 1단계 완료 체크 (2026-12-01 완료)
 
-- [ ] `docker compose up -d` 후 `http://localhost:8080` 접속 가능
-- [ ] `vendor/bin/phpunit` 전체 통과 (공유 인증 7개 + API 3개 + 기본 테스트)
-- [ ] `scripts/check-shared-login.sh` → `ALL CHECKS PASSED`
-- [ ] PR 5개가 `main`에 머지됨
-- [ ] `docs/decisions/001-shared-login.md` 작성됨
-- [ ] GitHub에 `.env` 파일이 올라가지 않았음
+- [x] `docker compose up -d` 후 `http://localhost:8080` 접속 가능
+- [x] `vendor/bin/phpunit` 전체 통과 (공유 인증 7개 + API 4개 + 기본 5개 = 16개. API는 배열 쿠키 테스트 1개 추가)
+- [x] `scripts/check-shared-login.sh` → `ALL CHECKS PASSED`
+- [x] PR 5개가 `main`에 머지됨 (#1, #3, #5, #7, #9)
+- [x] `docs/decisions/001-shared-login.md` 작성됨
+- [x] GitHub에 `.env` 파일이 올라가지 않았음 (추적·이력·원격 모두 없음 확인)
+
+실제 진행에서 계획서와 달라진 점은 `docs/plans/2026-12-01-phase2-legacy-shop.md`의 "1단계에서 실제로 달라진 점"에 정리했습니다.
