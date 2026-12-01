@@ -189,6 +189,13 @@ main > .empty:first-child { margin-top: 40px; }
 .auth .btn { width: 100%; height: 48px; margin-top: 24px; font-size: 16px; }
 .auth .error { margin: 0 0 4px; padding: 10px 12px; border-radius: var(--radius); background: #FCEDEB; color: var(--red); font-size: 14px; }
 .auth .hint { margin: 20px 0 0; font-size: 13px; color: var(--ink-soft); }
+/* 칸별 안내·오류 (2단계 Task 5): 틀린 이유를 그 칸 바로 아래에, 칸 테두리도 빨간색으로 */
+.auth .field-hint { margin: 6px 0 0; font-size: 13px; color: var(--ink-soft); }
+.auth .field-error { margin: 6px 0 0; font-size: 13px; font-weight: 500; color: var(--red); }
+.auth .has-error input { border-color: var(--red); }
+/* 로그인 ↔ 회원가입 오가는 링크 */
+.auth .switch { margin: 20px 0 0; font-size: 14px; text-align: center; color: var(--ink-soft); }
+.auth .switch a { color: var(--action); font-weight: 500; }
 
 /* ===== 바닥글 ===== */
 .site-foot { border-top: 1px solid var(--solder); background: var(--surface); font-size: 13px; color: var(--ink-soft); }

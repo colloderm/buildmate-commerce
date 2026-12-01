@@ -14,7 +14,16 @@ BASE="${BASE_URL:-http://nginx}"
 
 HDR="$(mktemp)"
 BODY="$(mktemp)"
-trap 'rm -f "$HDR" "$BODY"' EXIT
+JAR="$(mktemp)"   # 쿠키 저장 파일 (로그인·회원가입처럼 세션이 필요한 흐름에서 브라우저 역할)
+
+# 회원가입 검증용 테스트 회원: 실행마다 다른 이메일을 쓰고, 끝나면(실패해도) 지운다 (개발 DB에 쌓이지 않게)
+TEST_EMAIL="check-$(date +%s)-$$@buildmate.local"
+cleanup() {
+    rm -f "$HDR" "$BODY" "$JAR"
+    # 이 스크립트가 만든 회원만 지운다. 로그인 토큰은 외래 키(CASCADE)로 함께 지워진다
+    sql_one "DELETE FROM members WHERE email = ?" "$TEST_EMAIL" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 
 STEP=0
 STATUS=''
@@ -40,7 +49,18 @@ getq() {
     STATUS=$(curl -s -G -o "$BODY" -D "$HDR" -w '%{http_code}' "${args[@]}" "${BASE}${path}")
 }
 
-# DB에서 값 하나를 조회한다 (화면에 나오지 않는 숨김 상품 번호 등). 검증용 읽기 조회만 한다.
+# 쿠키 저장 파일을 쓰는 요청 (세션 유지). 사용: jreq POST /register.php --data-urlencode "email=..."
+jreq() {
+    local method=$1 path=$2
+    shift 2
+    STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' -b "$JAR" -c "$JAR" -X "$method" "$@" "${BASE}${path}")
+}
+new_session() { : > "$JAR"; }   # 쿠키를 비워 새 브라우저처럼 시작
+extract_csrf() { sed -n 's/.*name="_csrf" value="\([0-9a-f]*\)".*/\1/p' "$BODY" | head -n 1; }
+location() { grep -i '^location:' "$HDR" | head -n 1 | tr -d '\r' | sed 's/^[Ll]ocation: //'; }
+member_count() { sql_one "SELECT COUNT(*) FROM members WHERE email = ?" "$1"; }
+
+# DB에서 값 하나를 조회한다 (화면에 나오지 않는 숨김 상품 번호 등). 검증용 조회와 테스트 회원 정리에만 쓴다.
 # php 컨테이너 안에서 실행되므로 공유 클래스 Db로 개발 DB에 접속하고, 값은 바인딩으로 넘긴다.
 # 사용: sql_one "SELECT id FROM products WHERE name = ?" "LANCOOL 216 블랙"
 sql_one() {
@@ -232,5 +252,76 @@ for card in $(grep -oE 'class="card" href="/products/[0-9]+"' "$BODY" | grep -oE
     [ "$code" = 200 ] || { STATUS=$code; fail "메인 카드 ${card} → 200이어야 함"; }
 done
 pass "메인 신상품 카드 8개 → 상세 200"
+
+# ===== Task 5: 회원가입과 로그인 후 원래 페이지로 =====
+TEST_PW='check-pass-1234'
+TEST_NAME='검증<b>회원</b>'   # 이름의 HTML이 그대로 실행되지 않고 이스케이프되는지도 함께 본다
+
+# 27. 비로그인 머리글: 회원가입 메뉴, 로그인 링크에 지금 보는 주소가 담긴다
+next; get /products/4
+grep -q 'href="/register.php"' "$BODY" || fail "머리글에 회원가입 링크가 없음"
+grep -q 'href="/login.php?return=%2Fproducts%2F4"' "$BODY" || fail "로그인 링크에 현재 주소(/products/4)가 없음"
+pass "머리글: 회원가입 메뉴, 로그인 링크에 현재 주소"
+
+# 28. CSRF 토큰 없이 가입하면 거부, 회원도 생기지 않는다
+next; new_session; jreq GET /register.php
+CSRF=$(extract_csrf)
+[ "$STATUS" = 200 ] && [ ${#CSRF} -eq 64 ] || fail "가입 화면에서 _csrf를 찾지 못함"
+jreq POST /register.php --data-urlencode "email=${TEST_EMAIL}" --data-urlencode "password=${TEST_PW}" \
+    --data-urlencode "password_confirm=${TEST_PW}" --data-urlencode "name=${TEST_NAME}"
+[ "$STATUS" = 400 ] && [ "$(member_count "$TEST_EMAIL")" = 0 ] || fail "_csrf 없는 가입은 400이고 회원이 생기면 안 됨"
+pass "_csrf 없이 가입 → 400, 회원 안 생김"
+
+# 29. 입력 검사: 칸별 오류 문구, 회원은 생기지 않고, 이메일·이름은 다시 채워진다
+next
+signup() {   # 사용: signup 이메일 비밀번호 비밀번호확인 이름 [돌아갈주소]
+    jreq POST /register.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "email=$1" --data-urlencode "password=$2" \
+        --data-urlencode "password_confirm=$3" --data-urlencode "name=$4" --data-urlencode "return=${5:-}"
+}
+signup "$TEST_EMAIL" 'short12' 'short12' "$TEST_NAME"
+grep -qF '비밀번호는 8자 이상이어야 합니다.' "$BODY" || fail "7자 비밀번호 오류 문구가 없음"
+grep -qF "name=\"email\" value=\"${TEST_EMAIL}\"" "$BODY" || fail "오류 후 이메일이 다시 채워지지 않음"
+signup 'not-an-email' "$TEST_PW" "$TEST_PW" "$TEST_NAME";  grep -qF '이메일 형식이 올바르지 않습니다.' "$BODY" || fail "이메일 형식 오류 문구가 없음"
+signup "$TEST_EMAIL" "$TEST_PW" 'different-1234' "$TEST_NAME"; grep -qF '비밀번호가 서로 다릅니다.' "$BODY" || fail "비밀번호 확인 불일치 문구가 없음"
+signup "$TEST_EMAIL" "$TEST_PW" "$TEST_PW" '   ';             grep -qF '이름을 입력해 주세요.' "$BODY" || fail "빈 이름 오류 문구가 없음"
+[ "$(member_count "$TEST_EMAIL")" = 0 ] || fail "잘못된 입력인데 회원이 생김"
+pass "입력 검사 (비밀번호 7자·이메일 형식·확인 불일치·빈 이름), 회원 안 생김"
+
+# 30. 정상 가입 → 돌아갈 주소로 이동, 바로 로그인 (CI4 /api/me도 새 회원을 알아봄)
+next; signup "$TEST_EMAIL" "$TEST_PW" "$TEST_PW" "$TEST_NAME" /products/4
+[ "$STATUS" = 302 ] && [ "$(location)" = /products/4 ] || fail "가입 성공은 302 → /products/4여야 함: $STATUS $(location)"
+grep -i '^set-cookie: bm_auth=' "$HDR" | grep -qi 'httponly' || fail "가입 후 bm_auth(HttpOnly) 쿠키가 없음"
+[ "$(member_count "$TEST_EMAIL")" = 1 ] || fail "가입 후 회원이 1명이어야 함"
+jreq GET /api/me; [ "$STATUS" = 200 ] && grep -qF '검증' "$BODY" || fail "가입 직후 /api/me가 새 회원을 알아봐야 함"
+jreq GET /;       grep -qF '검증&lt;b&gt;회원&lt;/b&gt;님' "$BODY" || fail "머리글에 새 회원 이름이 이스케이프되어 나와야 함"
+pass "가입 → /products/4로 이동, 바로 로그인, /api/me 인식, 이름 이스케이프"
+
+# 31. 이미 로그인했으면 가입 화면 대신 메인으로
+next; jreq GET /register.php
+[ "$STATUS" = 302 ] && [ "$(location)" = / ] || fail "로그인 상태의 가입 화면은 302 → /여야 함"
+pass "로그인 상태에서 가입 화면 → 메인"
+
+# 32. 같은 이메일(대소문자만 달라도)로 다시 가입하면 거부, DB에는 1건만
+next; new_session; jreq GET /register.php; CSRF=$(extract_csrf)
+signup "$(echo "$TEST_EMAIL" | tr '[:lower:]' '[:upper:]')" "$TEST_PW" "$TEST_PW" '다른이름'
+grep -qF '이미 가입된 이메일입니다.' "$BODY" || fail "중복 가입 오류 문구가 없음"
+[ "$(member_count "$TEST_EMAIL")" = 1 ] || fail "중복 가입 시도 후에도 회원은 1명이어야 함"
+pass "같은 이메일(대문자) 재가입 → 거부, 1건 유지"
+
+# 33. 로그인 후 돌아갈 주소: 사이트 안 경로만 허용 (오픈 리다이렉트 차단)
+next
+login_with_return() {   # 새 세션에서 테스트 회원으로 로그인하고 이동한 주소를 돌려준다
+    new_session; jreq GET "/login.php"; local csrf; csrf=$(extract_csrf)
+    jreq POST /login.php --data-urlencode "_csrf=${csrf}" --data-urlencode "email=${TEST_EMAIL}" \
+        --data-urlencode "password=${TEST_PW}" --data-urlencode "return=$1"
+    location
+}
+get '/login.php?return=%2Fproducts%2F4'
+grep -q 'name="return" value="/products/4"' "$BODY" || fail "로그인 폼에 돌아갈 주소가 담기지 않음"
+[ "$(login_with_return /products/4)" = /products/4 ] || fail "return=/products/4 → /products/4로 가야 함"
+for bad in '//evil.com' 'https://evil.com' '/\evil.com' 'javascript:alert(1)'; do
+    [ "$(login_with_return "$bad")" = / ] || fail "return=${bad} → /로 가야 함 (외부 이동 차단): $(location)"
+done
+pass "로그인 후 원래 페이지로, 외부 주소(//, https://, /\\, javascript:)는 메인으로"
 
 echo "ALL CHECKS PASSED"

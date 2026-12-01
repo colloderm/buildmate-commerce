@@ -109,6 +109,31 @@ function get_int(string $key, int $default): int
 }
 
 /**
+ * 로그인·회원가입 후 돌아갈 주소를 검사한다 (2단계 Task 5). 안전하지 않으면 메인('/').
+ *
+ * 왜: 돌아갈 주소를 검사 없이 쓰면 "우리 사이트 로그인 화면 → 공격자 사이트"로 보내는 링크를 만들 수 있다
+ * (오픈 리다이렉트: 진짜 사이트 주소로 시작해서 피싱에 악용된다). 그래서 우리 사이트 안 경로만 허용한다.
+ *   허용: /products/4, /products?category=gpu
+ *   거부: https://evil.com, javascript:…   ('/'로 시작하지 않음)
+ *         //evil.com, /\evil.com           (브라우저가 다른 사이트 주소로 해석함)
+ *         줄바꿈 등 제어 문자                  (응답 헤더를 조작하려는 시도)
+ */
+function safe_return_path(?string $path): string
+{
+    if ($path === null || $path === '' || $path[0] !== '/') {
+        return '/';
+    }
+    if (isset($path[1]) && ($path[1] === '/' || $path[1] === '\\')) {
+        return '/';
+    }
+    if (preg_match('/[\x00-\x1F\x7F\\\\]/', $path) === 1) {
+        return '/';
+    }
+
+    return $path;
+}
+
+/**
  * 공통 404 화면을 보여 주고 끝낸다 (2단계 Task 3). 없는 카테고리·상품 등에서 쓴다.
  * 에러 상태 코드(404)를 정확히 돌려줘야 검색 엔진·검증 스크립트가 "없는 페이지"로 알아본다.
  */
