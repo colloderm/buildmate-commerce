@@ -21,7 +21,8 @@
     "autoload": {
         "psr-4": {
             "App\\": "app/",
-            "Config\\": "app/Config/"
+            "Config\\": "app/Config/",
+            "BuildMate\\Shared\\": "../shared/src/"
         },
         "exclude-from-classmap": [
             "**/Database/Migrations/**"
