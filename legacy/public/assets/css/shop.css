@@ -151,8 +151,21 @@ a { color: inherit; }
 .pager a[aria-current="page"] { background: var(--ink); color: #fff; border-color: var(--ink); }
 /* 결과 없음·404 안내: 무엇이 없는지 말하고 다음에 할 일을 버튼으로 준다 */
 .empty { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); padding: 40px 24px; margin: 0 0 56px; text-align: center; }
+/* 404처럼 안내 상자가 본문 첫 요소면 카테고리 줄에 붙지 않게 위쪽 여백을 준다 */
+main > .empty:first-child { margin-top: 40px; }
 .empty h1 { font-size: 22px; margin: 0 0 16px; }
 .empty p { margin: 0 0 16px; color: var(--ink-soft); }
+
+/* ===== 상품 상세 (2단계 Task 4) ===== */
+.detail { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin: 12px 0 40px; }
+.detail .thumb { border: 1px solid var(--solder); border-radius: var(--radius); aspect-ratio: 1; }
+.detail .thumb svg { width: 42%; }
+.buy h1 { font-size: 26px; line-height: 1.35; margin: 4px 0 16px; letter-spacing: -0.01em; }
+.buy .price { font-size: 30px; margin: 0 0 8px; }
+.buy .price small { font-size: 18px; }
+.desc { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); padding: 24px; margin-bottom: 56px; max-width: 75ch; }
+.desc h2 { margin: 0 0 8px; font-size: 18px; }
+.desc p { margin: 0; color: var(--ink-soft); }
 
 /* ===== 버튼 (모든 화면 공통) ===== */
 .btn {
@@ -186,6 +199,7 @@ a { color: inherit; }
 @media (max-width: 900px) {
     .slots { grid-template-columns: repeat(4, 1fr); }
     .grid { grid-template-columns: repeat(2, 1fr); }
+    .detail { grid-template-columns: 1fr; gap: 24px; }
 }
 @media (max-width: 640px) {
     .site-head .wrap { flex-wrap: wrap; height: auto; padding-top: 12px; padding-bottom: 12px; gap: 12px; }
