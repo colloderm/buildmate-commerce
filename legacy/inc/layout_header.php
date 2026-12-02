@@ -46,6 +46,7 @@ $css_version = (string) filemtime(__DIR__ . '/../public/assets/css/shop.css');
         <nav class="head-links" aria-label="회원 메뉴">
             <?php if ($member !== null): ?>
                 <span><?= e($member['name']) ?>님</span>
+                <a href="/mypage.php">마이페이지</a>
                 <?php $_nav_cart = cart_count($member['id']); /* 담긴 상품 종류 수 (2단계 Task 6) */ ?>
                 <a href="/cart.php">장바구니<?php if ($_nav_cart > 0): ?><span class="cart-count"><?= $_nav_cart ?></span><?php endif; ?></a>
                 <!-- 로그아웃은 상태를 바꾸므로 링크(GET)가 아니라 POST 폼 + CSRF 토큰 -->

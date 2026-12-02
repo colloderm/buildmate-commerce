@@ -12,7 +12,7 @@
  */
 require_once __DIR__ . '/../inc/bootstrap.php';
 
-$member = require_member('/cart.php');
+$member = require_member('/cart.php', '로그인하면 장바구니를 쓸 수 있습니다.');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (! csrf_verify(post_string('_csrf'))) {
