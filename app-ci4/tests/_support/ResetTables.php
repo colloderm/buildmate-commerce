@@ -16,6 +16,8 @@ final class ResetTables
 {
     /** 지우는 순서 = 자식 → 부모 */
     private const TABLES = [
+        'point_usages',         // 주문·적립 건을 가리킴 (3단계 Task 3)
+        'point_entries',        // 회원·주문·주문 상품을 가리킴 (3단계 Task 3)
         'stock_reservations',   // 회원·상품·주문을 가리킴 (3단계 Task 2)
         'order_item_status_logs',
         'order_items',
@@ -28,10 +30,19 @@ final class ResetTables
         'categories',
     ];
 
+    /** 자기 자신을 가리키는 테이블: 가리키는 줄(예: 소멸 줄 → 적립 줄)을 먼저 지워야 한다 */
+    private const SELF_REFERENCES = [
+        'point_entries' => 'earn_entry_id',
+    ];
+
     public static function clear(PDO $pdo): void
     {
+        // 테이블·칼럼 이름은 위 상수에서만 온다 (입력값 아님)
         foreach (self::TABLES as $table) {
-            $pdo->exec("DELETE FROM {$table}");   // 테이블 이름은 위 상수에서만 온다 (입력값 아님)
+            if (isset(self::SELF_REFERENCES[$table])) {
+                $pdo->exec("DELETE FROM {$table} WHERE " . self::SELF_REFERENCES[$table] . ' IS NOT NULL');
+            }
+            $pdo->exec("DELETE FROM {$table}");
         }
     }
 }
