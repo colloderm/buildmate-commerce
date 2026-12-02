@@ -6,6 +6,7 @@ use BuildMate\Shared\Db;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
+use Tests\Support\ResetTables;
 
 /**
  * GET /api/me 테스트 (1단계 Task 4).
@@ -28,10 +29,9 @@ final class ApiMeTest extends CIUnitTestCase
     {
         parent::setUp();
 
-        // SharedAuthTest와 같은 방식으로 데이터를 비우고 테스트 회원 1명을 넣는다
+        // SharedAuthTest와 같은 방식으로 데이터를 비우고(목록은 ResetTables 한 곳) 테스트 회원 1명을 넣는다
         $pdo = Db::connect(getenv('DB_TEST_NAME'));
-        $pdo->exec('DELETE FROM auth_tokens');
-        $pdo->exec('DELETE FROM members');
+        ResetTables::clear($pdo);
 
         $now = date('Y-m-d H:i:s');
         $pdo->prepare('INSERT INTO members (email, password_hash, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
