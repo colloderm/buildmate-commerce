@@ -441,4 +441,35 @@ jreq GET '/products?category=gpu'
 [ "$(grep -c 'action="/cart_add.php"' "$BODY")" -eq 5 ] && grep -qE '<button[^>]*disabled[^>]*>품절</button>' "$BODY" || fail "그래픽카드 목록은 담기 폼 5개 + 품절 1개여야 함"
 pass "품절 → 비활성 버튼 (상세·목록), 목록 줄별 담기"
 
+# ===== Task 7: 마이페이지 틀 =====
+
+# 45. 비로그인: 마이페이지 → 로그인 화면(돌아갈 주소 포함) + 화면에 맞는 안내. 장바구니 안내 문구는 그대로
+next; new_session; jreq GET /mypage.php
+[ "$STATUS" = 302 ] && [ "$(location)" = "/login.php?return=%2Fmypage.php" ] || fail "비로그인 마이페이지는 로그인 화면(return=/mypage.php)으로 가야 함: $STATUS $(location)"
+follow; grep -qF '마이페이지는 로그인한 뒤 볼 수 있습니다.' "$BODY" || fail "마이페이지 로그인 안내 문구가 없음"
+jreq GET "/products/${PID2}"; CSRF=$(extract_csrf); add_to_cart "$PID2" 1; follow
+grep -qF '로그인하면 장바구니를 쓸 수 있습니다.' "$BODY" || fail "장바구니 로그인 안내 문구가 바뀌면 안 됨"
+pass "비로그인 마이페이지 → 로그인 화면, 화면별 안내 문구"
+
+# 46. 로그인하면 마이페이지로 돌아오고, 본인 정보(이름은 이스케이프)와 가입일이 보인다
+next; [ "$(login_with_return /mypage.php)" = /mypage.php ] || fail "로그인 후 마이페이지로 돌아와야 함"
+jreq GET /mypage.php
+TODAY=$(php -r 'echo date("Y년 n월 j일");')   # php.ini의 Asia/Seoul 기준, 마이페이지와 같은 계산
+[ "$STATUS" = 200 ] || fail "로그인 후 마이페이지는 200이어야 함"
+grep -qF "<dd>${TEST_EMAIL}</dd>" "$BODY" || fail "이메일이 없음"
+grep -qF '<dd>검증&lt;b&gt;회원&lt;/b&gt;</dd>' "$BODY" || fail "이름이 이스케이프되어 나와야 함"
+grep -qF "<dd>${TODAY}</dd>" "$BODY" || fail "가입일(${TODAY})이 없음"
+grep -q 'href="/mypage.php"' "$BODY" || fail "머리글에 마이페이지 링크가 없음"
+pass "로그인 → 마이페이지: 이름(이스케이프)·이메일·가입일, 머리글 링크"
+
+# 47. 장바구니 요약은 실제 담긴 상품 종류 수와 같다
+next; grep -qF '담긴 상품 <strong>0</strong>종' "$BODY" || fail "빈 장바구니 요약이 0종이어야 함"
+jreq GET "/products/${PID2}"; CSRF=$(extract_csrf); add_to_cart "$PID2" 1
+jreq GET /mypage.php; grep -qF '담긴 상품 <strong>1</strong>종' "$BODY" || fail "상품을 담은 뒤 요약이 1종이어야 함"
+pass "장바구니 요약 (0종 → 담은 뒤 1종)"
+
+# 48. 아직 없는 기능(주문 내역·적립금)은 숨기지 않고 "준비 중"으로 분명히 표시 (설계 2.3)
+next; [ "$(grep -c '주문 기능과 함께 열립니다' "$BODY")" -eq 2 ] || fail "주문 내역·적립금 두 곳에 준비 중 안내가 있어야 함"
+pass "주문 내역·적립금 → 준비 중 안내"
+
 echo "ALL CHECKS PASSED"

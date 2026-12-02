@@ -232,12 +232,13 @@ const MAX_CART_QTY = 99;
 /**
  * 로그인한 회원을 돌려준다. 로그인하지 않았으면 로그인 화면으로 보내고 끝낸다.
  * $return: 로그인한 뒤 돌아올 주소 (safe_return_path()로 다시 검사한다)
+ * $reason: 로그인 화면에 보여 줄 안내 (화면마다 왜 로그인이 필요한지 다르게 알려 준다, 2단계 Task 7)
  */
-function require_member(string $return): array
+function require_member(string $return, string $reason = '로그인한 뒤 이용할 수 있습니다.'): array
 {
     $member = current_member();
     if ($member === null) {
-        flash('info', '로그인하면 장바구니를 쓸 수 있습니다.');
+        flash('info', $reason);
         header('Location: /login.php?return=' . rawurlencode(safe_return_path($return)), true, 302);
         exit;
     }

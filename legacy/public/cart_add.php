@@ -21,7 +21,7 @@ $quantity   = post_int('quantity', 0);
 $return = safe_return_path(post_string('return'));
 
 // 비로그인: 로그인 화면으로 보내고, 로그인하면 보던 페이지로 돌아온다 (담기는 그때 다시 누른다)
-$member = require_member($return);
+$member = require_member($return, '로그인하면 장바구니를 쓸 수 있습니다.');
 
 if (! csrf_verify(post_string('_csrf'))) {
     http_response_code(400);

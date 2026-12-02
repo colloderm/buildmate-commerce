@@ -211,6 +211,21 @@ a.name:hover { text-decoration: underline; }
 .flash-error { border-left-color: var(--red); color: var(--red); font-weight: 500; }
 .flash a { margin-left: 8px; color: var(--action); font-weight: 500; }
 
+/* ===== 마이페이지 (2단계 Task 7) ===== */
+.mypage { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 56px; }
+.panel { padding: 24px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.panel h2 { margin: 0 0 16px; font-size: 18px; }
+.panel p { margin: 0; color: var(--ink-soft); }
+/* 회원 정보: 이름표(dt)와 값(dd)을 한 줄에 */
+.info { display: grid; grid-template-columns: 72px 1fr; gap: 10px 16px; margin: 0; }
+.info dt { color: var(--ink-soft); font-size: 14px; }
+.info dd { margin: 0; font-weight: 500; }
+.panel-figure { margin-bottom: 16px !important; }
+.panel-figure strong { font-size: 28px; color: var(--ink); margin: 0 2px; }
+/* 아직 없는 기능: 점선 테두리 + 옅은 바탕으로 "준비 중"임을 구조로 보여 준다 */
+.panel.is-pending { background: transparent; border-style: dashed; }
+.panel.is-pending h2 { color: var(--ink-soft); }
+
 /* ===== 버튼 (모든 화면 공통) ===== */
 .btn {
     display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px;
@@ -258,6 +273,7 @@ a.name:hover { text-decoration: underline; }
     .grid { grid-template-columns: repeat(2, 1fr); }
     .detail { grid-template-columns: 1fr; gap: 24px; }
     .cart { grid-template-columns: 1fr; }
+    .mypage { grid-template-columns: 1fr; }
     .cart-summary { position: static; }
 }
 @media (max-width: 640px) {
