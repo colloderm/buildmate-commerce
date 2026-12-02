@@ -75,7 +75,8 @@ grep -qF "$FAIL_MSG" "$BODY" || fail "틀린 비밀번호에 고정 실패 메�
 pass "틀린 비밀번호 → 실패 메시지"
 
 # 5. 없는 이메일 → 4번과 같은 메시지 (가입 여부를 드러내지 않음)
-next; req POST /login.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "email=nobody@buildmate.local" --data-urlencode "password=${PASSWORD}"
+# 실행마다 다른 이메일: 고정 이메일이면 여러 번 실행할 때 실패가 쌓여 로그인 제한(2단계 Task 8)에 걸린다
+next; req POST /login.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "email=nobody-$(date +%s)-$$@buildmate.local" --data-urlencode "password=${PASSWORD}"
 grep -qF "$FAIL_MSG" "$BODY" || fail "없는 이메일에 4번과 같은 실패 메시지가 없음"
 pass "없는 이메일 → 4번과 같은 메시지"
 

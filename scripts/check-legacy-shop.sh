@@ -19,10 +19,14 @@ JAR="$(mktemp)"   # 쿠키 저장 파일 (로그인·회원가입처럼 세션�
 # 회원가입 검증용 테스트 회원: 실행마다 다른 이메일을 쓰고, 끝나면(실패해도) 지운다 (개발 DB에 쌓이지 않게)
 TEST_EMAIL="check-$(date +%s)-$$@buildmate.local"
 TEST_EMAIL2="check2-$(date +%s)-$$@buildmate.local"   # Task 6: "다른 회원" 역할
+TEST_EMAIL3="check3-$(date +%s)-$$@buildmate.local"   # Task 8: 가입 전에 잠긴 이메일 역할
 cleanup() {
     rm -f "$HDR" "$BODY" "$JAR"
     # 이 스크립트가 만든 회원만 지운다. 로그인 토큰·장바구니는 외래 키(CASCADE)로 함께 지워진다
-    sql_one "DELETE FROM members WHERE email IN (?, ?)" "$TEST_EMAIL" "$TEST_EMAIL2" >/dev/null 2>&1 || true
+    sql_one "DELETE FROM members WHERE email IN (?, ?, ?)" "$TEST_EMAIL" "$TEST_EMAIL2" "$TEST_EMAIL3" >/dev/null 2>&1 || true
+    # 로그인 실패 기록은 회원과 외래 키로 이어져 있지 않으므로 따로 지운다 (열쇠 = sha256(소문자 이메일))
+    sql_one "DELETE FROM login_attempts WHERE email_hash IN (SHA2(LOWER(?), 256), SHA2(LOWER(?), 256), SHA2(LOWER(?), 256))" \
+        "$TEST_EMAIL" "$TEST_EMAIL2" "$TEST_EMAIL3" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -471,5 +475,65 @@ pass "장바구니 요약 (0종 → 담은 뒤 1종)"
 # 48. 아직 없는 기능(주문 내역·적립금)은 숨기지 않고 "준비 중"으로 분명히 표시 (설계 2.3)
 next; [ "$(grep -c '주문 기능과 함께 열립니다' "$BODY")" -eq 2 ] || fail "주문 내역·적립금 두 곳에 준비 중 안내가 있어야 함"
 pass "주문 내역·적립금 → 준비 중 안내"
+
+# ===== Task 8: 로그인 시도 제한 (같은 이메일 10분 안에 5번 틀리면 10분 잠금) =====
+LOCK_MSG='로그인 시도가 너무 많습니다. 10분 뒤에 다시 시도해 주세요.'
+FAIL_MSG='이메일 또는 비밀번호가 올바르지 않습니다.'
+login_try() {   # 사용: login_try 이메일 비밀번호  (현재 세션의 $CSRF 사용, 결과는 $STATUS·$BODY)
+    jreq POST /login.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "email=$1" --data-urlencode "password=$2"
+}
+attempt_count() { sql_one "SELECT COUNT(*) FROM login_attempts WHERE email_hash = SHA2(LOWER(?), 256)" "$1"; }
+
+# 49. 4번째 실패까지는 보통 실패 문구, 5번째 실패부터 잠김 문구
+next; new_session; jreq GET /login.php; CSRF=$(extract_csrf)
+for i in 1 2 3 4; do
+    login_try "$TEST_EMAIL" wrong-password
+    grep -qF "$FAIL_MSG" "$BODY" || fail "${i}번째 실패는 보통 실패 문구여야 함"
+done
+login_try "$TEST_EMAIL" wrong-password
+grep -qF "$LOCK_MSG" "$BODY" || fail "5번째 실패에 잠김 문구가 없음"
+pass "1~4번째 실패 → 보통 문구, 5번째 → 잠김 문구"
+
+# 50. 잠긴 동안은 맞는 비밀번호여도 로그인되지 않고, 잠긴 동안의 시도는 기록이 늘지 않는다
+next; login_try "$TEST_EMAIL" "$TEST_PW"
+[ "$STATUS" = 200 ] && grep -qF "$LOCK_MSG" "$BODY" || fail "잠긴 이메일은 맞는 비밀번호여도 200 + 잠김 문구여야 함: $STATUS"
+grep -qi '^set-cookie: bm_auth=' "$HDR" && fail "잠긴 상태인데 bm_auth 쿠키가 생김"
+[ "$(attempt_count "$TEST_EMAIL")" = 5 ] || fail "실패 기록은 5줄이어야 함 (잠긴 동안 시도는 기록 안 함): $(attempt_count "$TEST_EMAIL")"
+pass "잠김 → 맞는 비밀번호도 거부, 쿠키 없음, 기록 5줄 유지"
+
+# 51. 대소문자만 바꿔도 같은 이메일로 잠겨 있다, 다른 회원은 영향 없음
+next; login_try "$(echo "$TEST_EMAIL" | tr '[:lower:]' '[:upper:]')" "$TEST_PW"
+grep -qF "$LOCK_MSG" "$BODY" || fail "대문자 이메일로도 잠김이어야 함"
+login_try "$TEST_EMAIL2" "$TEST_PW"
+[ "$STATUS" = 302 ] || fail "다른 회원은 로그인되어야 함: $STATUS"
+pass "대문자 이메일도 잠김, 다른 회원은 로그인됨"
+
+# 52. 없는 이메일도 똑같이 잠긴다 (잠김 문구로 가입 여부가 드러나지 않게). 그 이메일로 가입하면
+#     가입은 되고 오류 화면 대신 로그인 화면에서 기다리라는 안내를 본다
+next; new_session; jreq GET /login.php; CSRF=$(extract_csrf)
+for i in 1 2 3 4 5; do login_try "$TEST_EMAIL3" wrong-password; done
+grep -qF "$LOCK_MSG" "$BODY" || fail "없는 이메일도 5번째 실패에 잠김 문구여야 함"
+jreq GET /register.php; CSRF=$(extract_csrf)
+signup "$TEST_EMAIL3" "$TEST_PW" "$TEST_PW" '잠긴회원' /mypage.php
+[ "$STATUS" = 302 ] && [ "$(location)" = "/login.php?return=%2Fmypage.php" ] || fail "잠긴 이메일 가입은 로그인 화면으로 가야 함: $STATUS $(location)"
+[ "$(member_count "$TEST_EMAIL3")" = 1 ] || fail "가입은 되어야 함"
+follow; grep -qF '10분 뒤에 로그인해 주세요' "$BODY" || fail "가입 후 잠김 안내가 없음"
+pass "없는 이메일도 잠김, 그 이메일로 가입 → 가입됨 + 로그인 화면 안내 (오류 화면 아님)"
+
+# 53. 로그인 성공 시 정리: 만료된 토큰·10분 지난 실패 기록이 지워지고, 성공한 이메일의 실패 기록도 지워진다
+next
+STALE_TOKEN=$(php -r 'echo bin2hex(random_bytes(32));')
+STALE_KEY="stale-$(date +%s)-$$@buildmate.local"
+sql_one "INSERT INTO auth_tokens (member_id, token_hash, expires_at, created_at) SELECT id, ?, '2000-01-01 00:00:00', '2000-01-01 00:00:00' FROM members WHERE email = ?" "$STALE_TOKEN" "$TEST_EMAIL2" >/dev/null
+sql_one "INSERT INTO login_attempts (email_hash, attempted_at) VALUES (SHA2(LOWER(?), 256), '2000-01-01 00:00:00')" "$STALE_KEY" >/dev/null
+new_session; jreq GET /login.php; CSRF=$(extract_csrf)
+login_try "$TEST_EMAIL2" wrong-password
+[ "$(attempt_count "$TEST_EMAIL2")" = 1 ] || fail "실패 기록 1줄이 생겨야 함"
+login_try "$TEST_EMAIL2" "$TEST_PW"
+[ "$STATUS" = 302 ] || fail "로그인 성공은 302여야 함"
+[ "$(sql_one "SELECT COUNT(*) FROM auth_tokens WHERE token_hash = ?" "$STALE_TOKEN")" = 0 ] || fail "만료된 토큰이 지워지지 않음"
+[ "$(attempt_count "$STALE_KEY")" = 0 ] || fail "10분 지난 실패 기록이 지워지지 않음"
+[ "$(attempt_count "$TEST_EMAIL2")" = 0 ] || fail "성공한 이메일의 실패 기록이 지워지지 않음"
+pass "로그인 성공 → 만료 토큰·오래된 실패 기록·본인 실패 기록 정리"
 
 echo "ALL CHECKS PASSED"

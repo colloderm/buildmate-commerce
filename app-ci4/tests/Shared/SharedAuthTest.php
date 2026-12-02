@@ -39,6 +39,8 @@ final class SharedAuthTest extends CIUnitTestCase
 
         // 이전 테스트가 남긴 데이터를 비운다. members는 외래 키가 걸려 있어 TRUNCATE가 안 되므로
         // DELETE를 쓰고, 자식 테이블(auth_tokens)부터 지운다.
+        // 로그인 실패 기록(2단계 Task 8)도 비운다: 쌓이면 다른 테스트가 잠김 상태로 시작할 수 있다
+        $this->pdo->exec('DELETE FROM login_attempts');
         $this->pdo->exec('DELETE FROM auth_tokens');
         $this->pdo->exec('DELETE FROM members');
 
