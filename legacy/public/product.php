@@ -5,7 +5,7 @@
  * 판매 중(on_sale)인 상품만 보여 준다. 숨김 상품과 없는 번호는 같은 404 문구로 답한다.
  * "판매 중지된 상품"이라고 따로 알려 주면, 번호를 하나씩 넣어 보며 숨겨 둔 상품이 있는지 알아낼 수 있다.
  *
- * 수량 선택·"장바구니 담기"는 장바구니가 생기는 Task 6에서 추가한다 (동작하지 않는 버튼을 미리 만들지 않음).
+ * 수량 선택·"장바구니 담기"는 Task 6에서 추가했다. 수량 한도는 min(99, 재고), 품절이면 버튼을 비활성으로 보여 준다.
  * 5단계에서 CI4로 이관할 대상이다 (scripts/check-legacy-shop.sh 22~26단계가 지금 동작의 기록).
  */
 require_once __DIR__ . '/../inc/bootstrap.php';
@@ -48,6 +48,23 @@ require __DIR__ . '/../inc/layout_header.php';
             <h1><?= e($product['name']) ?></h1>
             <p class="price"><?= format_price((int) $product['price']) ?><small>원</small></p>
             <span class="stock<?= $stock_class !== '' ? ' ' . $stock_class : '' ?>"><?= e($stock_text) ?></span>
+
+            <?php if ((int) $product['stock'] > 0): ?>
+                <!-- 장바구니 담기 (2단계 Task 6). 비로그인이면 cart_add.php가 로그인 화면으로 보내고, 로그인 후 이 페이지로 돌아온다 -->
+                <form class="buy-box" method="post" action="/cart_add.php">
+                    <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
+                    <input type="hidden" name="return" value="/products/<?= (int) $product['id'] ?>">
+                    <label for="quantity">수량</label>
+                    <!-- 한도는 화면에서도 알려 주지만, 진짜 검사는 서버(cart_add.php)가 한다 -->
+                    <input id="quantity" class="qty-input" type="number" name="quantity" value="1" min="1" max="<?= min(MAX_CART_QTY, (int) $product['stock']) ?>" required>
+                    <button class="btn" type="submit">장바구니 담기</button>
+                </form>
+            <?php else: ?>
+                <div class="buy-box">
+                    <button class="btn" type="button" disabled>품절</button>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 

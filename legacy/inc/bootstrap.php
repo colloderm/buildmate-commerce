@@ -87,6 +87,16 @@ function post_string(string $key): ?string
 }
 
 /**
+ * 폼으로 받은 값(POST)을 정수로만 꺼낸다. 정수가 아니면(abc, 1.5, 배열 등) $default (2단계 Task 6).
+ */
+function post_int(string $key, int $default): int
+{
+    $value = filter_var($_POST[$key] ?? null, FILTER_VALIDATE_INT);
+
+    return $value === false ? $default : $value;
+}
+
+/**
  * 주소의 쿼리 값(GET)을 문자열로만 꺼낸다. 없거나 배열(?q[]=x)이면 $default. 앞뒤 공백은 지운다.
  * post_string()과 같은 이유로 입구에서 형식을 걸러 낸다 (2단계 Task 3).
  */
@@ -212,4 +222,62 @@ function stock_status(int $stock): array
     }
 
     return ['', '재고 있음'];
+}
+
+// ===== 로그인 필요 화면·일회성 안내·장바구니 (2단계 Task 6) =====
+
+/** 장바구니에 한 상품을 담을 수 있는 최대 수량. 재고가 더 적으면 재고가 한도가 된다 */
+const MAX_CART_QTY = 99;
+
+/**
+ * 로그인한 회원을 돌려준다. 로그인하지 않았으면 로그인 화면으로 보내고 끝낸다.
+ * $return: 로그인한 뒤 돌아올 주소 (safe_return_path()로 다시 검사한다)
+ */
+function require_member(string $return): array
+{
+    $member = current_member();
+    if ($member === null) {
+        flash('info', '로그인하면 장바구니를 쓸 수 있습니다.');
+        header('Location: /login.php?return=' . rawurlencode(safe_return_path($return)), true, 302);
+        exit;
+    }
+
+    return $member;
+}
+
+/**
+ * 다음 화면에 한 번만 보여 줄 안내를 남긴다 (일회성 메시지).
+ *
+ * 왜: 담기·변경·삭제 같은 POST 요청은 처리한 뒤 다른 주소로 이동시킨다(PRG: Post → Redirect → Get).
+ * 그래야 새로고침해도 같은 요청이 다시 실행되지 않는다. 이동한 화면에서 결과를 알려 주려면
+ * 안내 문구를 세션에 잠깐 맡겨 두었다가 다음 화면에서 꺼내 보여 줘야 한다.
+ *
+ * @param string $type success | error | info (화면 색이 달라진다)
+ */
+function flash(string $type, string $message, ?string $link = null, ?string $link_text = null): void
+{
+    $_SESSION['flash'] = ['type' => $type, 'message' => $message, 'link' => $link, 'link_text' => $link_text];
+}
+
+/** 남겨 둔 안내를 꺼내고 지운다 (한 번 보여 주면 사라짐). 없으면 null */
+function flash_take(): ?array
+{
+    $flash = $_SESSION['flash'] ?? null;
+    unset($_SESSION['flash']);
+
+    return is_array($flash) ? $flash : null;
+}
+
+/** 회원의 장바구니에 담긴 상품 종류 수 (머리글 배지). 요청당 한 번만 조회한다 */
+function cart_count(int $member_id): int
+{
+    static $counts = [];
+
+    if (! isset($counts[$member_id])) {
+        $stmt = db()->prepare('SELECT COUNT(*) FROM cart_items WHERE member_id = ?');
+        $stmt->execute([$member_id]);
+        $counts[$member_id] = (int) $stmt->fetchColumn();
+    }
+
+    return $counts[$member_id];
 }
