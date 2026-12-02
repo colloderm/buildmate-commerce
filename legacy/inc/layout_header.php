@@ -46,6 +46,8 @@ $css_version = (string) filemtime(__DIR__ . '/../public/assets/css/shop.css');
         <nav class="head-links" aria-label="회원 메뉴">
             <?php if ($member !== null): ?>
                 <span><?= e($member['name']) ?>님</span>
+                <?php $_nav_cart = cart_count($member['id']); /* 담긴 상품 종류 수 (2단계 Task 6) */ ?>
+                <a href="/cart.php">장바구니<?php if ($_nav_cart > 0): ?><span class="cart-count"><?= $_nav_cart ?></span><?php endif; ?></a>
                 <!-- 로그아웃은 상태를 바꾸므로 링크(GET)가 아니라 POST 폼 + CSRF 토큰 -->
                 <form method="post" action="/logout.php">
                     <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
@@ -78,3 +80,18 @@ $css_version = (string) filemtime(__DIR__ . '/../public/assets/css/shop.css');
         <?php endforeach; ?>
     </div>
 </nav>
+
+<?php
+// 일회성 안내 (2단계 Task 6): 담기·변경·삭제 같은 POST 처리 결과를 이동한 화면에서 한 번 보여 준다.
+// 오류는 화면 낭독기가 바로 읽도록 role="alert", 그 밖에는 role="status"
+$_nav_flash = flash_take();
+if ($_nav_flash !== null): ?>
+    <div class="wrap">
+        <p class="flash flash-<?= e($_nav_flash['type']) ?>" role="<?= $_nav_flash['type'] === 'error' ? 'alert' : 'status' ?>">
+            <?= e($_nav_flash['message']) ?>
+            <?php if ($_nav_flash['link'] !== null): ?>
+                <a href="<?= e($_nav_flash['link']) ?>"><?= e($_nav_flash['link_text']) ?></a>
+            <?php endif; ?>
+        </p>
+    </div>
+<?php endif; ?>

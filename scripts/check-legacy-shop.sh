@@ -18,10 +18,11 @@ JAR="$(mktemp)"   # 쿠키 저장 파일 (로그인·회원가입처럼 세션�
 
 # 회원가입 검증용 테스트 회원: 실행마다 다른 이메일을 쓰고, 끝나면(실패해도) 지운다 (개발 DB에 쌓이지 않게)
 TEST_EMAIL="check-$(date +%s)-$$@buildmate.local"
+TEST_EMAIL2="check2-$(date +%s)-$$@buildmate.local"   # Task 6: "다른 회원" 역할
 cleanup() {
     rm -f "$HDR" "$BODY" "$JAR"
-    # 이 스크립트가 만든 회원만 지운다. 로그인 토큰은 외래 키(CASCADE)로 함께 지워진다
-    sql_one "DELETE FROM members WHERE email = ?" "$TEST_EMAIL" >/dev/null 2>&1 || true
+    # 이 스크립트가 만든 회원만 지운다. 로그인 토큰·장바구니는 외래 키(CASCADE)로 함께 지워진다
+    sql_one "DELETE FROM members WHERE email IN (?, ?)" "$TEST_EMAIL" "$TEST_EMAIL2" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -323,5 +324,121 @@ for bad in '//evil.com' 'https://evil.com' '/\evil.com' 'javascript:alert(1)'; d
     [ "$(login_with_return "$bad")" = / ] || fail "return=${bad} → /로 가야 함 (외부 이동 차단): $(location)"
 done
 pass "로그인 후 원래 페이지로, 외부 주소(//, https://, /\\, javascript:)는 메인으로"
+
+# ===== Task 6: 장바구니 (DB 저장, 로그인 회원만) =====
+PID=$(sql_one "SELECT id FROM products WHERE name = ?" "지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB")   # 899,000원, 재고 3
+PID2=$(sql_one "SELECT id FROM products WHERE brand = ? AND name = ?" "삼성전자" "DDR5-5600 16GB")     # 62,000원, 재고 80
+
+# 장바구니 상태는 DB에서 직접 확인한다 (화면 표시와 따로, 실제로 저장된 값)
+cart_qty()  { sql_one "SELECT ci.quantity FROM cart_items ci JOIN members m ON m.id = ci.member_id WHERE m.email = ? AND ci.product_id = ?" "$1" "$2"; }
+cart_rows() { sql_one "SELECT COUNT(*) FROM cart_items ci JOIN members m ON m.id = ci.member_id WHERE m.email = ?" "$1"; }
+cart_item() { sql_one "SELECT ci.id FROM cart_items ci JOIN members m ON m.id = ci.member_id WHERE m.email = ? AND ci.product_id = ?" "$1" "$2"; }
+
+# 담기 요청. 사용: add_to_cart 상품번호 수량 [돌아갈주소]  (CSRF는 현재 $CSRF 사용)
+add_to_cart() {
+    jreq POST /cart_add.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "product_id=$1" \
+        --data-urlencode "quantity=$2" --data-urlencode "return=${3:-/products/$1}"
+}
+# 장바구니 화면의 변경·삭제 요청. 사용: cart_action update 항목번호 수량 / cart_action delete 항목번호
+cart_action() {
+    jreq POST /cart.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "action=$1" \
+        --data-urlencode "item_id=$2" --data-urlencode "quantity=${3:-}"
+}
+# 방금 받은 302를 따라가서(일회성 안내를 보려고) 본문을 가져온다
+follow() { jreq GET "$(location)"; }
+
+# 34. 비로그인: 담기·장바구니 모두 로그인 화면으로 (돌아갈 주소 포함), 아무것도 담기지 않음
+next; new_session; jreq GET "/products/${PID}"; CSRF=$(extract_csrf)
+add_to_cart "$PID" 1
+[ "$STATUS" = 302 ] && [ "$(location)" = "/login.php?return=%2Fproducts%2F${PID}" ] || fail "비로그인 담기는 로그인 화면(돌아갈 주소 포함)으로 가야 함: $STATUS $(location)"
+jreq GET /cart.php
+[ "$STATUS" = 302 ] && [ "$(location)" = "/login.php?return=%2Fcart.php" ] || fail "비로그인 장바구니는 로그인 화면으로 가야 함"
+pass "비로그인 담기·장바구니 → 로그인 화면 (돌아갈 주소 포함)"
+
+# 35. 로그인 후 상세에 담기 폼 (수량 한도 = min(99, 재고 3)), CSRF 없는 담기는 400
+next; login_with_return /products/"$PID" >/dev/null
+jreq GET "/products/${PID}"; CSRF=$(extract_csrf)
+grep -q 'action="/cart_add.php"' "$BODY" && grep -q 'name="quantity" value="1" min="1" max="3"' "$BODY" || fail "상세에 담기 폼(수량 최대 3)이 없음"
+jreq POST /cart_add.php --data-urlencode "product_id=${PID}" --data-urlencode "quantity=1"
+[ "$STATUS" = 400 ] && [ "$(cart_rows "$TEST_EMAIL")" = 0 ] || fail "CSRF 없는 담기는 400이고 아무것도 담기면 안 됨"
+pass "상세 담기 폼(최대 3), CSRF 없으면 400"
+
+# 36. 담기 → 원래 페이지로 이동(새로고침해도 다시 담기지 않게) + 안내 + 머리글 배지
+next; add_to_cart "$PID" 1
+[ "$STATUS" = 302 ] && [ "$(location)" = "/products/${PID}" ] || fail "담기 후 302 → /products/${PID}여야 함"
+follow
+grep -qF '장바구니에 담았습니다.' "$BODY" || fail "담기 안내 문구가 없음"
+grep -q 'href="/cart.php">장바구니<span class="cart-count">1</span>' "$BODY" || fail "머리글 장바구니 배지가 1이 아님"
+jreq GET "/products/${PID}"; ! grep -qF '장바구니에 담았습니다.' "$BODY" || fail "안내 문구가 한 번만 보여야 함 (새로고침 후 사라짐)"
+[ "$(cart_qty "$TEST_EMAIL" "$PID")" = 1 ] || fail "수량 1이어야 함"
+pass "담기 → 원래 페이지, 안내 1회, 배지 1"
+
+# 37. 같은 상품을 다시 담으면 줄이 늘지 않고 수량이 합쳐진다
+next; add_to_cart "$PID" 2
+[ "$(cart_qty "$TEST_EMAIL" "$PID")" = 3 ] && [ "$(cart_rows "$TEST_EMAIL")" = 1 ] || fail "1 + 2 = 3개, 한 줄이어야 함: $(cart_qty "$TEST_EMAIL" "$PID")"
+pass "같은 상품 다시 담기 → 수량 합산 (3개, 한 줄)"
+
+# 38. 재고(3)를 넘게 담으면 거부, 수량 그대로
+next; add_to_cart "$PID" 1; follow
+grep -qF '최대 3개' "$BODY" && [ "$(cart_qty "$TEST_EMAIL" "$PID")" = 3 ] || fail "재고 초과 담기는 거부되고 3개 그대로여야 함"
+pass "재고 초과 담기 → 거부, 3개 유지"
+
+# 39. 숨김·품절·없는 상품, 잘못된 수량은 담기지 않는다
+next
+for bad in "$HIDDEN_ID" "$SOLD_ID" 999999 abc; do
+    add_to_cart "$bad" 1 /products; follow
+    grep -qE '담을 수 없는 상품입니다\.|품절된 상품입니다\.' "$BODY" || fail "상품 ${bad} 담기 거부 문구가 없음"
+done
+for bad in 0 100 abc; do
+    add_to_cart "$PID2" "$bad"; follow
+    grep -qF '수량은 1~99개로 입력해 주세요.' "$BODY" || fail "수량 ${bad} 거부 문구가 없음"
+done
+[ "$(cart_rows "$TEST_EMAIL")" = 1 ] || fail "잘못된 담기 뒤에도 장바구니는 1줄이어야 함"
+pass "숨김·품절·없는 상품, 수량 0·100·abc → 거부"
+
+# 40. 장바구니 화면: 상품, 수량, 합계 (899,000 × 3 + 62,000 × 2 = 2,821,000)
+next; add_to_cart "$PID2" 2
+jreq GET /cart.php
+[ "$STATUS" = 200 ] && grep -qF '지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB' "$BODY" || fail "장바구니에 담은 상품이 없음"
+grep -q 'class="cart-total">2,821,000<small>원</small>' "$BODY" || fail "합계가 2,821,000원이 아님"
+grep -qF '주문 기능은 준비 중입니다' "$BODY" || fail "주문 준비 중 안내가 없음"
+pass "장바구니 화면: 상품 2종, 합계 2,821,000원, 주문 준비 중 안내"
+
+# 41. 수량 변경: 2로 바꾸기 / 0·4(재고 초과)·abc는 거부
+next; CSRF=$(extract_csrf); ITEM=$(cart_item "$TEST_EMAIL" "$PID")
+cart_action update "$ITEM" 2; [ "$(cart_qty "$TEST_EMAIL" "$PID")" = 2 ] || fail "수량이 2로 바뀌어야 함"
+for bad in 0 4 abc; do
+    cart_action update "$ITEM" "$bad"; follow
+    grep -qF '수량은 1~3개로 입력해 주세요.' "$BODY" || fail "수량 ${bad} 변경 거부 문구가 없음"
+done
+[ "$(cart_qty "$TEST_EMAIL" "$PID")" = 2 ] || fail "잘못된 변경 뒤에도 2개여야 함"
+pass "수량 변경 → 2, 0·4·abc는 거부"
+
+# 42. 다른 회원의 장바구니 항목은 번호를 알아도 바꾸거나 지울 수 없다
+next
+new_session; jreq GET /register.php; CSRF=$(extract_csrf)
+signup "$TEST_EMAIL2" "$TEST_PW" "$TEST_PW" '다른회원'                   # 다른 회원 가입(바로 로그인)
+jreq GET "/products/${PID2}"; CSRF=$(extract_csrf); add_to_cart "$PID2" 5
+OTHER_ITEM=$(cart_item "$TEST_EMAIL2" "$PID2")
+login_with_return /cart.php >/dev/null; jreq GET /cart.php; CSRF=$(extract_csrf)   # 다시 첫 번째 회원
+cart_action update "$OTHER_ITEM" 1; follow
+grep -qF '장바구니 항목을 찾을 수 없습니다.' "$BODY" || fail "다른 회원 항목 변경이 거부되지 않음"
+cart_action delete "$OTHER_ITEM"
+[ "$(cart_qty "$TEST_EMAIL2" "$PID2")" = 5 ] || fail "다른 회원의 장바구니가 바뀌면 안 됨"
+pass "다른 회원 항목(${OTHER_ITEM}) 변경·삭제 → 거부, 그대로"
+
+# 43. 삭제 → 비면 안내
+next
+for p in "$PID" "$PID2"; do cart_action delete "$(cart_item "$TEST_EMAIL" "$p")"; done
+follow
+grep -qF '장바구니에서 뺐습니다.' "$BODY" && grep -qF '장바구니가 비어 있습니다' "$BODY" && [ "$(cart_rows "$TEST_EMAIL")" = 0 ] || fail "삭제 후 빈 장바구니 안내가 나와야 함"
+pass "삭제 → 빈 장바구니 안내"
+
+# 44. 품절 상품은 상세·목록에서 담기 버튼이 비활성
+next; jreq GET "/products/${SOLD_ID}"
+grep -qE '<button[^>]*disabled[^>]*>품절</button>' "$BODY" || fail "품절 상품 상세에 비활성 '품절' 버튼이 없음"
+jreq GET '/products?category=gpu'
+[ "$(grep -c 'action="/cart_add.php"' "$BODY")" -eq 5 ] && grep -qE '<button[^>]*disabled[^>]*>품절</button>' "$BODY" || fail "그래픽카드 목록은 담기 폼 5개 + 품절 1개여야 함"
+pass "품절 → 비활성 버튼 (상세·목록), 목록 줄별 담기"
 
 echo "ALL CHECKS PASSED"

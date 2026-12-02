@@ -160,6 +160,18 @@ require __DIR__ . '/../inc/layout_header.php';
                         <div><span class="stock<?= $stock_class !== '' ? ' ' . $stock_class : '' ?>"><?= e($stock_text) ?></span></div>
                     </div>
                     <p class="price"><?= format_price((int) $product['price']) ?><small>원</small></p>
+                    <?php if ((int) $product['stock'] > 0): ?>
+                        <!-- 1개 담기 (2단계 Task 6). 담은 뒤 지금 보는 목록(같은 조건·페이지)으로 돌아온다 -->
+                        <form method="post" action="/cart_add.php">
+                            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                            <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
+                            <input type="hidden" name="quantity" value="1">
+                            <input type="hidden" name="return" value="<?= e(list_url([])) ?>">
+                            <button class="btn ghost small" type="submit" aria-label="<?= e($product['name']) ?> 장바구니에 담기">담기</button>
+                        </form>
+                    <?php else: ?>
+                        <button class="btn ghost small" type="button" disabled>품절</button>
+                    <?php endif; ?>
                 </div>
             <?php endforeach; ?>
         </div>
