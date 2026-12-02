@@ -7,6 +7,7 @@ use BuildMate\Shared\SharedAuth;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use PDO;
+use Tests\Support\ResetTables;
 
 /**
  * 로그인 시도 제한과 만료 토큰 정리 테스트 (2단계 Task 8).
@@ -30,10 +31,8 @@ final class SharedAuthThrottleTest extends CIUnitTestCase
         parent::setUp();
 
         $this->pdo = Db::connect(getenv('DB_TEST_NAME'));
-        // 이전 테스트의 실패 기록·토큰·회원을 비운다 (기록이 쌓이면 다른 테스트가 잠김 상태로 시작한다)
-        $this->pdo->exec('DELETE FROM login_attempts');
-        $this->pdo->exec('DELETE FROM auth_tokens');
-        $this->pdo->exec('DELETE FROM members');
+        // 이전 테스트의 실패 기록·토큰·회원·주문을 비운다 (기록이 쌓이면 다른 테스트가 잠김 상태로 시작한다)
+        ResetTables::clear($this->pdo);
 
         $now = date('Y-m-d H:i:s');
         $this->pdo->prepare('INSERT INTO members (email, password_hash, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')

@@ -7,6 +7,7 @@ use BuildMate\Shared\SharedAuth;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use PDO;
+use Tests\Support\ResetTables;
 
 /**
  * 레거시·CI4 공유 인증 클래스(SharedAuth) 테스트 (1단계 Task 3).
@@ -37,12 +38,8 @@ final class SharedAuthTest extends CIUnitTestCase
         // 레거시와 똑같이 PDO로 연결한다 (SharedAuth는 CI4에 의존하지 않는 순수 PHP 클래스)
         $this->pdo = Db::connect(getenv('DB_TEST_NAME'));
 
-        // 이전 테스트가 남긴 데이터를 비운다. members는 외래 키가 걸려 있어 TRUNCATE가 안 되므로
-        // DELETE를 쓰고, 자식 테이블(auth_tokens)부터 지운다.
-        // 로그인 실패 기록(2단계 Task 8)도 비운다: 쌓이면 다른 테스트가 잠김 상태로 시작할 수 있다
-        $this->pdo->exec('DELETE FROM login_attempts');
-        $this->pdo->exec('DELETE FROM auth_tokens');
-        $this->pdo->exec('DELETE FROM members');
+        // 이전 테스트가 남긴 데이터를 비운다 (자식 → 부모 순서, 로그인 실패 기록·주문 포함. 목록은 ResetTables 한 곳)
+        ResetTables::clear($this->pdo);
 
         $now  = date('Y-m-d H:i:s');
         $stmt = $this->pdo->prepare(
