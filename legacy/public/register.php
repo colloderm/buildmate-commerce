@@ -74,7 +74,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // 가입 직후 바로 로그인: 1단계의 공유 로그인으로 쿠키를 구워서 CI4(/api/me)도 새 회원을 알아본다
         $token = auth()->attempt($email, $password);
         if ($token === null) {
-            throw new RuntimeException('방금 가입한 회원으로 로그인하지 못했습니다.');
+            // 가입 전에 누군가 이 이메일로 5번 틀려 잠겨 있으면(2단계 Task 8) 자동 로그인이 거절된다.
+            // 가입은 끝났으므로 오류 화면 대신 로그인 화면으로 보내 잠금이 풀린 뒤 로그인하게 한다
+            flash('error', '가입되었습니다. 로그인 시도가 많았던 이메일이라 10분 뒤에 로그인해 주세요.');
+            header('Location: /login.php?return=' . rawurlencode($return), true, 302);
+            exit;
         }
         set_auth_cookie($token, time() + AUTH_TTL);
         session_regenerate_id(true);

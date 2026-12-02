@@ -29,6 +29,14 @@ final class SharedAuth
     private const DUMMY_HASH = '$2y$12$SNHU2N8hQVSKLq/rrz8lvuqM7ARJmMdLxdM7S7rWAWUHpLZ196YXW';
 
     /**
+     * 로그인 시도 제한 (2단계 Task 8): 같은 이메일로 LOCK_WINDOW_SECONDS(10분) 안에 MAX_FAILURES(5)번 틀리면 잠근다.
+     * 잠금은 따로 저장하지 않고 "최근 10분 실패 수"로 판단하므로, 가장 오래된 실패가 10분을 넘기면 저절로 풀린다.
+     * shortcut: IP 기준 제한은 없다 (여러 이메일을 돌려 가며 시도하는 공격은 못 막음), 배포 단계(7단계)에서 다시 본다.
+     */
+    public const MAX_FAILURES = 5;
+    public const LOCK_WINDOW_SECONDS = 600;
+
+    /**
      * @param int $ttlSeconds 로그인 유지 시간(초). 기본 12시간, 사용해도 연장하지 않는 고정 만료
      */
     public function __construct(
@@ -45,6 +53,12 @@ final class SharedAuth
      */
     public function attempt(string $email, string $password): ?string
     {
+        // 잠긴 이메일은 비밀번호를 확인하지 않는다 (맞는 비밀번호여도 실패). 잠긴 동안의 시도는 기록하지 않으므로
+        // 계속 두드려도 잠금이 늘어나지 않고, 첫 실패 후 10분이 지나면 풀린다.
+        if ($this->isLocked($email)) {
+            return null;
+        }
+
         $stmt = $this->pdo->prepare('SELECT id, password_hash FROM members WHERE email = :email');
         $stmt->execute(['email' => $email]);
         $member = $stmt->fetch();
@@ -52,13 +66,24 @@ final class SharedAuth
         if ($member === false) {
             // 결과는 버리지만, 가입된 이메일일 때와 같은 시간이 걸리게 검사를 한 번 실행한다
             password_verify($password, self::DUMMY_HASH);
+            // 없는 이메일도 실패로 센다. 가입된 이메일만 잠기면 "잠김 문구가 나온다 = 가입됨"이 드러난다
+            $this->recordFailure($email);
 
             return null;
         }
 
         if (! password_verify($password, $member['password_hash'])) {
+            $this->recordFailure($email);
+
             return null;
         }
+
+        // 성공: 이 이메일의 실패 기록을 지운다 (본인이 몇 번 틀렸다가 맞혔으면 다시 처음부터 센다)
+        $this->pdo->prepare('DELETE FROM login_attempts WHERE email_hash = :email_hash')
+            ->execute(['email_hash' => $this->emailHash($email)]);
+        // 쌓인 만료 토큰·오래된 실패 기록 정리. 크론(정기 작업)이 없는 환경이라 로그인 성공 때 같이 한다.
+        // shortcut: 로그인이 뜸하면 그동안 정리되지 않는다, 배포 단계(7단계)에서 정기 작업으로 옮길지 정한다
+        $this->purgeExpired();
 
         // 추측할 수 없는 무작위 32바이트 → 16진수 64자. 이 원본은 쿠키에만 두고 DB에는 해시만 저장한다.
         $token = bin2hex(random_bytes(32));
@@ -119,5 +144,54 @@ final class SharedAuth
     {
         $stmt = $this->pdo->prepare('DELETE FROM auth_tokens WHERE token_hash = :token_hash');
         $stmt->execute(['token_hash' => hash('sha256', $rawToken)]);
+    }
+
+    /**
+     * 이 이메일이 지금 잠겨 있는지 (최근 10분 실패가 5번 이상). 로그인 화면이 잠김 안내 문구를 고를 때도 쓴다.
+     */
+    public function isLocked(string $email): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM login_attempts WHERE email_hash = :email_hash AND attempted_at > :since',
+        );
+        $stmt->execute([
+            'email_hash' => $this->emailHash($email),
+            'since'      => date('Y-m-d H:i:s', time() - self::LOCK_WINDOW_SECONDS),
+        ]);
+
+        return (int) $stmt->fetchColumn() >= self::MAX_FAILURES;
+    }
+
+    /**
+     * 만료된 로그인 토큰과 10분이 지난 실패 기록을 지운다. 둘 다 더는 쓰이지 않는 줄이라 테이블만 키운다.
+     *
+     * @return int 지운 줄 수 (토큰 + 실패 기록)
+     */
+    public function purgeExpired(): int
+    {
+        $tokens = $this->pdo->prepare('DELETE FROM auth_tokens WHERE expires_at <= :now');
+        $tokens->execute(['now' => date('Y-m-d H:i:s')]);
+
+        $attempts = $this->pdo->prepare('DELETE FROM login_attempts WHERE attempted_at <= :since');
+        $attempts->execute(['since' => date('Y-m-d H:i:s', time() - self::LOCK_WINDOW_SECONDS)]);
+
+        return $tokens->rowCount() + $attempts->rowCount();
+    }
+
+    /** 로그인 실패를 한 줄 남긴다 */
+    private function recordFailure(string $email): void
+    {
+        $this->pdo->prepare('INSERT INTO login_attempts (email_hash, attempted_at) VALUES (:email_hash, :attempted_at)')
+            ->execute(['email_hash' => $this->emailHash($email), 'attempted_at' => date('Y-m-d H:i:s')]);
+    }
+
+    /**
+     * 실패 기록의 열쇠. 앞뒤 공백을 빼고 소문자로 바꿔 해시한다.
+     * members.email은 대소문자를 구분하지 않고 비교되므로(A@x와 a@x가 같은 회원), 여기서도 같게 세야
+     * 대소문자만 바꿔 가며 제한을 피할 수 없다.
+     */
+    private function emailHash(string $email): string
+    {
+        return hash('sha256', mb_strtolower(trim($email)));
     }
 }
