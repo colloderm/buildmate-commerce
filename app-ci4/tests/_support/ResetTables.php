@@ -16,6 +16,7 @@ final class ResetTables
 {
     /** 지우는 순서 = 자식 → 부모 */
     private const TABLES = [
+        'stock_reservations',   // 회원·상품·주문을 가리킴 (3단계 Task 2)
         'order_item_status_logs',
         'order_items',
         'orders',
