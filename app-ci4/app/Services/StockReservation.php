@@ -35,19 +35,25 @@ final class StockReservation
      *
      * - 같은 회원·상품에 잡는 중인 선점이 있고 수량이 같으면 그대로 다시 쓴다 (주문서 새로고침)
      * - 수량이 다르면(장바구니 수정) 기존 것을 풀고 새로 잡는다. 새로 잡기가 실패하면 기존 것도 그대로 둔다 (한 트랜잭션)
+     * - 특가(Task 6): $dealId를 주면 1개만 잡을 수 있고, 선점에 특가 번호를 붙인다. 특가가 다른(정가 포함) 기존 선점은
+     *   수량이 같아도 풀고 새로 잡는다. 이미 그 특가를 산 회원이면 DB 유일 제약(deal_key)에 걸려 null
      *
-     * @return int|null 선점 번호. 재고가 모자라거나 판매 중이 아니면 null
+     * @return int|null 선점 번호. 재고가 모자라거나 판매 중이 아니거나 이미 산 특가면 null
      */
-    public function reserve(int $memberId, int $productId, int $quantity): ?int
+    public function reserve(int $memberId, int $productId, int $quantity, ?int $dealId = null): ?int
     {
         if ($quantity < 1) {
             throw new LogicException("선점 수량은 1 이상이어야 합니다: {$quantity}");
+        }
+        if ($dealId !== null && $quantity !== 1) {
+            // 주문서가 먼저 "1인 1개"로 막아야 한다. 여기까지 오면 호출한 코드의 실수
+            throw new LogicException("특가 선점은 1개만 잡을 수 있습니다: {$quantity}");
         }
 
         $this->releaseExpired($productId);
 
         $existing = $this->activeReservation($memberId, $productId);
-        if ($existing !== null && (int) $existing['quantity'] === $quantity) {
+        if ($existing !== null && (int) $existing['quantity'] === $quantity && self::sameDeal($existing, $dealId)) {
             return (int) $existing['id'];
         }
 
@@ -69,6 +75,7 @@ final class StockReservation
                 'member_id'  => $memberId,
                 'product_id' => $productId,
                 'quantity'   => $quantity,
+                'deal_id'    => $dealId,
                 'status'     => 'active',
                 'expires_at' => date('Y-m-d H:i:s', strtotime($now) + self::TTL_SECONDS),
                 'created_at' => $now,
@@ -81,11 +88,13 @@ final class StockReservation
             return $id;
         } catch (DatabaseException $e) {
             $this->db->transRollback();
-            // 1062 = 유일 제약 위반: 같은 회원이 다른 탭에서 동시에 먼저 잡았다. 그 선점을 쓴다 (재고는 한 번만 빠졌다)
+            // 1062 = 유일 제약 위반. 둘 중 하나다 (롤백했으니 재고는 그대로):
+            // - active_key: 같은 회원이 다른 탭에서 동시에 먼저 잡았다 → 그 선점을 쓴다 (특가가 같을 때만)
+            // - deal_key: 이미 그 특가를 샀다(consumed) → 잡는 중인 선점이 없거나 특가가 달라 null
             if ($e->getCode() === 1062) {
                 $other = $this->activeReservation($memberId, $productId);
 
-                return $other === null ? null : (int) $other['id'];
+                return $other !== null && self::sameDeal($other, $dealId) ? (int) $other['id'] : null;
             }
             throw $e;
         } catch (\Throwable $e) {
@@ -198,11 +207,17 @@ final class StockReservation
     /** 회원·상품의 잡는 중인 선점 (없으면 null) */
     private function activeReservation(int $memberId, int $productId): ?array
     {
-        return $this->db->table('stock_reservations')->select('id, quantity')
+        return $this->db->table('stock_reservations')->select('id, quantity, deal_id')
             ->where('member_id', $memberId)
             ->where('product_id', $productId)
             ->where('status', 'active')
             ->get()->getRowArray();
+    }
+
+    /** 선점의 특가 번호가 $dealId와 같은가 (둘 다 정가(null)여도 같다) */
+    private static function sameDeal(array $reservation, ?int $dealId): bool
+    {
+        return ($reservation['deal_id'] === null ? null : (int) $reservation['deal_id']) === $dealId;
     }
 
     /** 판매 중이고 재고가 충분할 때만 재고를 뺀다. 성공하면 true (호출한 쪽의 트랜잭션 안에서 쓴다) */

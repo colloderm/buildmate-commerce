@@ -55,8 +55,9 @@ if ((int) $product['stock'] <= 0) {
     back($return, 'error', '품절된 상품입니다.');
 }
 
-// 한 상품의 장바구니 수량 한도: 99개와 재고 중 작은 값
-$limit = min(MAX_CART_QTY, (int) $product['stock']);
+// 한 상품의 장바구니 수량 한도: 99개와 재고 중 작은 값. 특가 중이면 1개 (3단계 Task 6, 1인 1개)
+$is_deal = deals()->active([$product_id]) !== [];
+$limit   = min($is_deal ? \BuildMate\Shared\SpecialDeals::MAX_PER_MEMBER : MAX_CART_QTY, (int) $product['stock']);
 $now   = date('Y-m-d H:i:s');   // 시간은 PHP에서 계산 (프로젝트 규칙)
 
 /*
@@ -96,4 +97,6 @@ for ($attempt = 1; $attempt <= 2; $attempt++) {
     }
 }
 
-back($return, 'error', "더 담을 수 없습니다. 이 상품은 장바구니에 최대 {$limit}개까지 담을 수 있습니다.");
+back($return, 'error', $is_deal
+    ? '특가 상품은 1인 1개만 살 수 있습니다. 이미 장바구니에 담겨 있습니다.'
+    : "더 담을 수 없습니다. 이 상품은 장바구니에 최대 {$limit}개까지 담을 수 있습니다.");

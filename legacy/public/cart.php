@@ -9,6 +9,9 @@
  * 항목 번호만 바꿔 보내서 다른 회원의 장바구니를 건드리는 공격이 와도 바뀌는 줄이 0개가 된다.
  *
  * 주문하기는 CI4 주문서(/checkout)로 가는 링크다 (3단계 Task 4). 주문할 수 있는 상품이 있을 때만 보인다.
+ *
+ * 특가(3단계 Task 6): 특가 가격으로 계산하고, 1개 넘게 담았거나 이미 산 특가면 이유를 보여 준다.
+ * 문구와 판단 순서는 CI4 주문서(App\Services\Checkout::cartLines)와 같다. 진짜 검사는 주문서와 DB 제약이 한다.
  */
 require_once __DIR__ . '/../inc/bootstrap.php';
 
@@ -26,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // 내 장바구니의 항목인지 먼저 확인한다 (다른 회원의 번호면 여기서 걸러진다)
     $stmt = db()->prepare(
-        "SELECT ci.id, ci.quantity, p.stock, p.status
+        "SELECT ci.id, ci.quantity, p.id AS product_id, p.stock, p.status
            FROM cart_items ci
            JOIN products p ON p.id = ci.product_id
           WHERE ci.id = ? AND ci.member_id = ?"
@@ -42,6 +45,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'update') {
         $quantity = post_int('quantity', 0);
         $limit    = min(MAX_CART_QTY, (int) $item['stock']);
+        if (deals()->active([(int) $item['product_id']]) !== []) {
+            $limit = min($limit, \BuildMate\Shared\SpecialDeals::MAX_PER_MEMBER);   // 특가는 1인 1개
+        }
 
         if ($item['status'] !== 'on_sale' || $limit < 1) {
             flash('error', '판매 중지되었거나 품절된 상품은 수량을 바꿀 수 없습니다. 장바구니에서 빼 주세요.');
@@ -73,21 +79,29 @@ $stmt = db()->prepare(
 $stmt->execute([$member['id']]);
 $items = $stmt->fetchAll();
 
+// 담긴 상품 중 특가 중인 것과, 그중 이 회원이 이미 산 특가
+$deals  = deals()->active(array_map('intval', array_column($items, 'product_id')));
+$bought = deals()->purchasedBy((int) $member['id'], array_column($deals, 'id'));
+
 // 항목마다 "주문할 수 있는지"를 정하고, 주문할 수 있는 것만 합계에 넣는다
 $total     = 0;
 $orderable = 0;
 foreach ($items as &$item) {
     $stock = (int) $item['stock'];
     $qty   = (int) $item['quantity'];
+    $deal  = $deals[(int) $item['product_id']] ?? null;
 
     $item['issue'] = match (true) {
         $item['status'] !== 'on_sale' => '판매 중지된 상품입니다. 장바구니에서 빼 주세요.',
+        $deal !== null && in_array($deal['id'], $bought, true) => '이미 구매한 특가 상품입니다 (1인 1개). 장바구니에서 빼 주세요.',
+        $deal !== null && $qty > 1    => '특가 상품은 1인 1개만 살 수 있습니다. 수량을 1개로 바꿔 주세요.',
         $stock <= 0                   => '품절된 상품입니다.',
         $qty > $stock                 => "재고가 {$stock}개 남았습니다. 수량을 줄여 주세요.",
         default                       => null,
     };
-    $item['line_total'] = (int) $item['price'] * $qty;
-    $item['limit']      = max(1, min(MAX_CART_QTY, $stock));
+    $item['deal']       = $deal;
+    $item['line_total'] = ($deal['price'] ?? (int) $item['price']) * $qty;
+    $item['limit']      = max(1, min($deal === null ? MAX_CART_QTY : 1, $stock));
 
     if ($item['issue'] === null) {
         $total += $item['line_total'];
@@ -124,7 +138,11 @@ require __DIR__ . '/../inc/layout_header.php';
                                 <!-- 판매 중지 상품은 상세가 404라 링크를 걸지 않는다 -->
                                 <span class="name"><?= e($item['name']) ?></span>
                             <?php endif; ?>
-                            <div class="unit-price"><?= format_price((int) $item['price']) ?>원</div>
+                            <?php if ($item['deal'] === null): ?>
+                                <div class="unit-price"><?= format_price((int) $item['price']) ?>원</div>
+                            <?php else: ?>
+                                <?= price_html((int) $item['price'], $item['deal'], 'div') ?>
+                            <?php endif; ?>
                             <?php if ($item['issue'] !== null): ?>
                                 <p class="cart-issue"><?= e($item['issue']) ?></p>
                             <?php endif; ?>

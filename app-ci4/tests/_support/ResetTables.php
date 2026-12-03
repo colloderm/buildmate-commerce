@@ -22,8 +22,9 @@ final class ResetTables
         'point_entries',        // 회원·주문·주문 상품을 가리킴 (3단계 Task 3)
         'order_item_status_logs',
         'order_items',          // 선점을 가리킴 (3단계 Task 5) → stock_reservations보다 먼저
-        'stock_reservations',   // 회원·상품·주문을 가리킴 (3단계 Task 2)
+        'stock_reservations',   // 회원·상품·주문·특가를 가리킴 (3단계 Task 2·6)
         'orders',
+        'special_deals',        // 상품을 가리킴 (3단계 Task 6)
         'cart_items',
         'login_attempts',
         'auth_tokens',

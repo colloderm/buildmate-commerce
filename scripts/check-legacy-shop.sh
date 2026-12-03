@@ -27,6 +27,10 @@ cleanup() {
     # 로그인 실패 기록은 회원과 외래 키로 이어져 있지 않으므로 따로 지운다 (열쇠 = sha256(소문자 이메일))
     sql_one "DELETE FROM login_attempts WHERE email_hash IN (SHA2(LOWER(?), 256), SHA2(LOWER(?), 256), SHA2(LOWER(?), 256))" \
         "$TEST_EMAIL" "$TEST_EMAIL2" "$TEST_EMAIL3" >/dev/null 2>&1 || true
+    # 3단계 Task 6 단계가 만든 임시 특가 (장바구니 줄은 회원 삭제 때 함께 지워졌다)
+    if [ -n "${DEAL_ID:-}" ]; then
+        sql_one "DELETE FROM special_deals WHERE id = ?" "$DEAL_ID" >/dev/null 2>&1 || true
+    fi
 }
 trap cleanup EXIT
 
@@ -107,7 +111,8 @@ pass "슬롯 상품 수 (숨김 제외): $COUNTS"
 # 4. 신상품 8개, 가장 최근 상품이 먼저 나온다
 next; CARDS=$(grep -oE 'class="card" href="/products/[0-9]+"' "$BODY" | wc -l)
 [ "$CARDS" -eq 8 ] || fail "신상품 카드가 8개여야 함: $CARDS"
-FIRST=$(pick '<span class="card-name">[^<]+' 's/.*>//' | cut -d, -f1)
+# 특가 구역(3단계 Task 6)이 위에 올 수 있으므로 "새로 들어온 부품" 제목 아래에서 첫 카드를 찾는다
+FIRST=$(sed -n '/<h2>새로 들어온 부품/,$p' "$BODY" | grep -oE '<span class="card-name">[^<]+' | head -1 | sed 's/.*>//')
 [ "$FIRST" = "라이젠7 7800X3D 정품 멀티팩" ] || fail "첫 신상품이 다름: $FIRST"
 pass "신상품 8개, 첫 상품 '$FIRST'"
 
@@ -537,5 +542,48 @@ login_try "$TEST_EMAIL2" "$TEST_PW"
 [ "$(attempt_count "$STALE_KEY")" = 0 ] || fail "10분 지난 실패 기록이 지워지지 않음"
 [ "$(attempt_count "$TEST_EMAIL2")" = 0 ] || fail "성공한 이메일의 실패 기록이 지워지지 않음"
 pass "로그인 성공 → 만료 토큰·오래된 실패 기록·본인 실패 기록 정리"
+
+# ===== 3단계 Task 6: 특가 표시와 1인 1개 (레거시 화면. 주문서 쪽은 phpunit과 load-deal.sh) =====
+# 임시 특가: RX 7600 (정가 339,000원)을 지금부터 1시간 299,000원에. 끝나면 cleanup이 지운다
+DID=$(sql_one "SELECT id FROM products WHERE name LIKE ?" "%RX 7600 Fighter%")
+DEAL_ID=$(php -r 'require "/var/www/shared/src/Db.php";
+    $pdo = BuildMate\Shared\Db::connect(getenv("DB_NAME"));
+    $now = date("Y-m-d H:i:s");
+    $pdo->prepare("INSERT INTO special_deals (product_id, deal_price, starts_at, ends_at, created_at, updated_at) VALUES (?, 299000, ?, ?, ?, ?)")
+        ->execute([$argv[1], date("Y-m-d H:i:s", time() - 60), date("Y-m-d H:i:s", time() + 3600), $now, $now]);
+    echo $pdo->lastInsertId();' -- "$DID")
+
+# 54. 상세·목록·메인에 정가 취소선 + 할인율 + 특가 가격 + 끝나는 시각, 상세 수량은 최대 1
+next; jreq GET "/products/${DID}"
+grep -qF '<p class="price is-deal">' "$BODY" && grep -qF '339,000원</s> <b class="off">11%</b>' "$BODY" && grep -qF '299,000<small>원</small>' "$BODY" \
+    || fail "상세에 특가 표시(정가 취소선·11%·299,000원)가 없음"
+grep -qF '<span class="deal-tag">특가</span>' "$BODY" && grep -qF '한 사람이 1개만 살 수 있습니다' "$BODY" && grep -q 'name="quantity" value="1" min="1" max="1"' "$BODY" \
+    || fail "상세에 특가 표시·1인 1개 안내·수량 최대 1이 없음"
+get "/products?category=gpu"; grep -qF '299,000<small>원</small>' "$BODY" || fail "목록에 특가 가격이 없음"
+get "/"; grep -qF '진행 중인 특가' "$BODY" && grep -q "class=\"card is-deal\" data-deal-card href=\"/products/${DID}\"" "$BODY" || fail "메인에 진행 중인 특가 카드가 없음"
+# 남은 시간: 서버가 남은 초(약 3600초)와 "00:59:5x"(만든 그 초에 열면 "01:00:00") 글자를 그리고, 카운트다운 스크립트를 불러온다
+# (1초씩 줄이는 건 브라우저에서 확인)
+grep -qE 'data-deal-remaining="3[56][0-9]{2}">0[01]:[0-9]{2}:[0-9]{2}</span>' "$BODY" && grep -qF '/assets/js/deal-countdown.js' "$BODY"     || fail "특가 남은 시간(서버 초·글자)이나 카운트다운 스크립트가 없음"
+pass "특가 표시: 상세(취소선·11%·299,000원·1인 1개·수량 최대 1), 목록, 메인 특가 구역, 남은 시간 카운트다운"
+
+# 55. 담기: 2개는 거부, 1개는 담김, 한 번 더 담으면 1인 1개로 거부 (조건부 UPDATE 한도 = 1)
+next; jreq GET "/products/${DID}"; CSRF=$(extract_csrf)
+add_to_cart "$DID" 2; follow
+[ -z "$(cart_qty "$TEST_EMAIL2" "$DID")" ] || fail "특가 2개는 담기면 안 됨"
+add_to_cart "$DID" 1; follow
+[ "$(cart_qty "$TEST_EMAIL2" "$DID")" = 1 ] || fail "특가 1개는 담겨야 함"
+add_to_cart "$DID" 1; follow
+grep -qF '특가 상품은 1인 1개만 살 수 있습니다' "$BODY" && [ "$(cart_qty "$TEST_EMAIL2" "$DID")" = 1 ] || fail "두 번째 담기는 1인 1개로 거부되어야 함"
+pass "특가 담기: 2개 거부, 1개 담김, 또 담기 → 1인 1개 안내, 수량 1 그대로"
+
+# 56. 장바구니: 특가 가격으로 계산, 수량 2로 변경 거부. 특가 전에 2개 담아 둔 경우 이유를 보여 주고 합계에서 뺀다
+next; jreq GET /cart.php; CSRF=$(extract_csrf)
+grep -qF '299,000<small>원</small>' "$BODY" || fail "장바구니에 특가 가격이 없음"
+cart_action update "$(cart_item "$TEST_EMAIL2" "$DID")" 2; follow
+grep -qF '수량은 1~1개로 입력해 주세요.' "$BODY" && [ "$(cart_qty "$TEST_EMAIL2" "$DID")" = 1 ] || fail "특가 수량 2 변경은 거부되어야 함"
+sql_one "UPDATE cart_items SET quantity = 2 WHERE id = ?" "$(cart_item "$TEST_EMAIL2" "$DID")" >/dev/null
+jreq GET /cart.php
+grep -qF '특가 상품은 1인 1개만 살 수 있습니다. 수량을 1개로 바꿔 주세요.' "$BODY" || fail "2개 담긴 특가에 이유가 없음"
+pass "특가 장바구니: 특가 가격, 수량 2 변경 거부, 특가 전에 2개 담은 줄은 이유 표시"
 
 echo "ALL CHECKS PASSED"

@@ -32,6 +32,10 @@ if ($product === false) {
 
 [$stock_class, $stock_text] = stock_status((int) $product['stock']);
 
+// 특가 중이면 특가 가격, 수량은 1개까지 (3단계 Task 6. 진짜 검사는 cart_add.php와 주문서가 한다)
+$deal    = deals()->active([(int) $product['id']])[(int) $product['id']] ?? null;
+$max_qty = min($deal === null ? MAX_CART_QTY : \BuildMate\Shared\SpecialDeals::MAX_PER_MEMBER, (int) $product['stock']);
+
 $page_title       = $product['name'];
 $current_category = $product['category_slug'];   // 카테고리 메뉴에서 이 상품의 카테고리를 강조
 require __DIR__ . '/../inc/layout_header.php';
@@ -46,7 +50,10 @@ require __DIR__ . '/../inc/layout_header.php';
         <div class="buy">
             <div class="brand"><?= e($product['brand']) ?></div>
             <h1><?= e($product['name']) ?></h1>
-            <p class="price"><?= format_price((int) $product['price']) ?><small>원</small></p>
+            <?= price_html((int) $product['price'], $deal, 'p') ?>
+            <?php if ($deal !== null): ?>
+                <p class="deal-rule">특가 상품은 한 사람이 1개만 살 수 있습니다.</p>
+            <?php endif; ?>
             <span class="stock<?= $stock_class !== '' ? ' ' . $stock_class : '' ?>"><?= e($stock_text) ?></span>
 
             <?php if ((int) $product['stock'] > 0): ?>
@@ -57,7 +64,7 @@ require __DIR__ . '/../inc/layout_header.php';
                     <input type="hidden" name="return" value="/products/<?= (int) $product['id'] ?>">
                     <label for="quantity">수량</label>
                     <!-- 한도는 화면에서도 알려 주지만, 진짜 검사는 서버(cart_add.php)가 한다 -->
-                    <input id="quantity" class="qty-input" type="number" name="quantity" value="1" min="1" max="<?= min(MAX_CART_QTY, (int) $product['stock']) ?>" required>
+                    <input id="quantity" class="qty-input" type="number" name="quantity" value="1" min="1" max="<?= $max_qty ?>" required>
                     <button class="btn" type="submit">장바구니 담기</button>
                 </form>
             <?php else: ?>

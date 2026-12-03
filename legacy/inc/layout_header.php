@@ -17,6 +17,7 @@ $member           = current_member();
 
 // CSS를 고치면 파일 수정 시각이 바뀌어 주소가 달라진다 → 브라우저가 예전 CSS를 캐시에서 쓰지 않는다
 $css_version = (string) filemtime(__DIR__ . '/../public/assets/css/shop.css');
+$js_version  = (string) filemtime(__DIR__ . '/../public/assets/js/deal-countdown.js');   // 같은 이유 (3단계 Task 6)
 ?>
 <!doctype html>
 <html lang="ko">
@@ -28,6 +29,8 @@ $css_version = (string) filemtime(__DIR__ . '/../public/assets/css/shop.css');
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/css/shop.css?v=<?= e($css_version) ?>">
+    <!-- 특가 남은 시간 카운트다운. defer: 화면을 다 그린 뒤 실행 -->
+    <script src="/assets/js/deal-countdown.js?v=<?= e($js_version) ?>" defer></script>
 </head>
 <body>
 <?php include __DIR__ . '/icons.php'; ?>

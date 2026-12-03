@@ -22,6 +22,8 @@
     --ink: #1A2029;          /* 글자 */
     --ink-soft: #586273;
     --gold: #C9A227;         /* 슬롯 접점 (실제 금도금 단자 색) */
+    --gold-ink: #6B5300;     /* 금색 계열 글자 (특가 표시). --gold는 흰 바탕 글자로는 대비가 모자라다 */
+    --gold-wash: #FBF3D6;    /* 특가 표시 바탕 */
     --amber: #A86200;        /* 재고 적음 */
     --red: #C8372D;          /* 품절, 오류 */
     --ok: #1B7A50;           /* 재고 있음 */
@@ -375,4 +377,23 @@ body > .pg-window { flex: 0 0 auto; width: auto; }
     /* 휴대폰에서는 결제창이 화면 전체를 쓴다 (실제 PG 모바일 결제창처럼) */
     .pg-window { margin: 0; border-width: 0 0 1px; border-radius: 0; }
 }
+/* ===== 특가 (3단계 Task 6) =====
+ * 오렌지(--accent)는 장바구니 개수·포커스 한 곳에만 쓰므로 특가에는 쓰지 않는다.
+ * 대신 디자인에 이미 있는 금색(--gold)으로 특가 카드 테두리와 "특가" 표시만 구분한다 (2026-12-03 사용자 요청으로 단자 띠는 뺌).
+ * 남은 시간은 1초씩 줄어든다(deal-countdown.js). 숫자 폭을 고정(tabular-nums)해 초가 바뀌어도 글자가 흔들리지 않게 한다. */
+.price.is-deal { display: flex; flex-direction: column; gap: 2px; }
+.price.is-deal .was { font-size: 13px; font-weight: 500; color: var(--ink-soft); }
+.price.is-deal .off { color: var(--gold-ink); font-weight: 700; margin-left: 2px; }
+.deal-until { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--gold-ink); }
+.deal-tag { padding: 1px 6px; border: 1px solid var(--gold); border-radius: 2px; background: var(--gold-wash); color: var(--gold-ink); font-size: 12px; font-weight: 700; }
+.card.is-deal { border-color: var(--gold); }
+.deal-clock { font-variant-numeric: tabular-nums; font-weight: 700; }
+.row .price.is-deal { align-items: flex-end; }
+.buy .price.is-deal .was { font-size: 16px; }
+.buy .price.is-deal .deal-until { font-size: 14px; }
+.deal-rule { font-size: 14px; color: var(--ink-soft); margin: 0 0 12px; }
+.section-note { font-size: 14px; color: var(--ink-soft); }
+.cart-row .price.is-deal { font-size: 15px; }
+@media (max-width: 640px) { .row .price.is-deal { align-items: flex-start; } }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -180,6 +180,34 @@ final class CheckoutTest extends CIUnitTestCase
         $this->assertSame(2, $this->stock($tooMany));
     }
 
+    /** 특가 (3단계 Task 6): 1개면 특가 가격으로 잡고(선점에 특가 번호), 2개면 주문서에서 빼고 1인 1개 이유를 보여 준다 */
+    public function test_deal_item_uses_deal_price_and_one_per_member(): void
+    {
+        $gpu = $this->insertProduct('특가 그래픽카드', 899000, 5);
+        $ssd = $this->insertProduct('특가 SSD', 120000, 5);
+        $now = date('Y-m-d H:i:s');
+        foreach ([[$gpu, 699000], [$ssd, 99000]] as [$productId, $price]) {
+            $this->database->table('special_deals')->insert([
+                'product_id' => $productId, 'deal_price' => $price, 'starts_at' => date('Y-m-d H:i:s', time() - 60),
+                'ends_at' => date('Y-m-d H:i:s', time() + 3600), 'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+        $this->addToCart($gpu, 1);
+        $this->addToCart($ssd, 2);
+        $this->login();
+
+        $result = $this->get('checkout');
+
+        $result->assertStatus(200);
+        $result->assertSee('899,000');   // 정가 (취소선)
+        $result->assertSee('699,000');   // 특가 = 결제 금액
+        $result->assertSee('특가 상품은 1인 1개만 살 수 있습니다');
+        $reservations = $this->activeReservations();
+        $this->assertSame([$gpu], array_map('intval', array_column($reservations, 'product_id')));
+        $this->assertNotNull($reservations[0]['deal_id']);
+        $this->assertSame(5, $this->stock($ssd));
+    }
+
     /** 주문할 수 있는 상품이 하나도 없으면 결제 칸(주문 키) 없이 이유만 보여 준다 */
     public function test_no_orderable_items_shows_no_payment_form(): void
     {

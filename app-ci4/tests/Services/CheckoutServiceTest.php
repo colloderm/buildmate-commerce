@@ -8,6 +8,7 @@ use App\Services\Payment\MockPaymentGateway;
 use App\Services\Payment\PaymentDeclined;
 use App\Services\Payment\PaymentGateway;
 use BuildMate\Shared\Db;
+use BuildMate\Shared\SpecialDeals;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -79,7 +80,7 @@ final class CheckoutServiceTest extends CIUnitTestCase
 
     private function checkout(?PaymentGateway $gateway = null): Checkout
     {
-        return new Checkout($this->database, $gateway ?? new MockPaymentGateway());
+        return new Checkout($this->database, $gateway ?? new MockPaymentGateway(), new SpecialDeals(Db::connect(getenv('DB_TEST_NAME'))));
     }
 
     private function addToCart(int $productId, int $quantity, ?int $memberId = null): void
@@ -397,6 +398,95 @@ final class CheckoutServiceTest extends CIUnitTestCase
 
         $this->assertSame('approved', $result);
         $this->assertSame(['paid', 'paid'], array_column($this->items($orderNo), 'status'));
+    }
+
+    // ----- 특가 (3단계 Task 6) -----
+
+    /** 그래픽카드 특가 70,000원 (정가 100,000원). 기본은 지금 진행 중 */
+    private function insertDeal(string $startsAt = '-1 hour', string $endsAt = '+1 hour'): int
+    {
+        $now = date('Y-m-d H:i:s');
+        $this->database->table('special_deals')->insert([
+            'product_id' => $this->gpu, 'deal_price' => 70000,
+            'starts_at' => date('Y-m-d H:i:s', strtotime($startsAt)), 'ends_at' => date('Y-m-d H:i:s', strtotime($endsAt)),
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        return (int) $this->database->insertID();
+    }
+
+    /** 특가 기간이면 주문 금액에 특가 가격이 들어가고, 선점에 특가 번호가 붙는다 (1인 1개를 DB가 셀 수 있게) */
+    public function test_deal_price_is_used_for_order(): void
+    {
+        $dealId = $this->insertDeal();
+        $this->addToCart($this->gpu, 1);   // 70,000 (특가)
+        $this->addToCart($this->ssd, 1);   // 50,000
+
+        $orderNo = $this->checkout()->placeOrder($this->memberId, $this->key(), self::RECEIVER, 0, 120000);
+
+        $this->assertSame(120000, (int) $this->orderRow($orderNo)['items_total']);
+        $this->assertSame([70000, 50000], array_map('intval', array_column($this->items($orderNo), 'unit_price')));
+        $reservation = $this->database->table('stock_reservations')->where('product_id', $this->gpu)->get()->getRowArray();
+        $this->assertSame($dealId, (int) $reservation['deal_id']);
+    }
+
+    /** 특가 기간이 끝났으면 정가 */
+    public function test_regular_price_outside_deal_period(): void
+    {
+        $this->insertDeal('-2 hours', '-1 hour');
+        $this->addToCart($this->gpu, 1);
+
+        $orderNo = $this->checkout()->placeOrder($this->memberId, $this->key(), self::RECEIVER, 0, 100000);
+
+        $this->assertSame(100000, (int) $this->items($orderNo)[0]['unit_price']);
+    }
+
+    /** 특가 상품을 2개 담았으면 거부 (1인 1개), 주문·선점 없음 */
+    public function test_rejects_deal_quantity_over_one(): void
+    {
+        $this->insertDeal();
+        $this->addToCart($this->gpu, 2);
+
+        try {
+            $this->checkout()->placeOrder($this->memberId, $this->key(), self::RECEIVER, 0, 140000);
+            $this->fail('특가 2개는 거부되어야 함');
+        } catch (CheckoutRejected $e) {
+            $this->assertStringContainsString('1인 1개', $e->getMessage());
+            $this->assertSame(0, $this->countRows('orders'));
+            $this->assertSame(5, $this->stock($this->gpu));
+        }
+    }
+
+    /** 특가를 이미 산 회원이 또 주문하면 거부 */
+    public function test_rejects_member_who_already_bought_deal(): void
+    {
+        $this->insertDeal();
+        $this->addToCart($this->gpu, 1);
+        $first = $this->checkout()->placeOrder($this->memberId, $this->key('a'), self::RECEIVER, 0, 70000);
+        $this->checkout()->approve($this->memberId, $first);
+        $this->addToCart($this->gpu, 1);
+
+        try {
+            $this->checkout()->placeOrder($this->memberId, $this->key('b'), self::RECEIVER, 0, 70000);
+            $this->fail('이미 산 특가는 거부되어야 함');
+        } catch (CheckoutRejected $e) {
+            $this->assertStringContainsString('이미 구매한 특가', $e->getMessage());
+            $this->assertSame(1, $this->countRows('orders'));
+            $this->assertSame(4, $this->stock($this->gpu));
+        }
+    }
+
+    /** 장바구니 줄 정보(주문서 화면용): 특가면 특가 가격·정가·끝 시각, 1개 넘게 담았으면 이유 */
+    public function test_cart_lines_show_deal_and_issue(): void
+    {
+        $this->insertDeal();
+        $this->addToCart($this->gpu, 2);
+
+        $line = $this->checkout()->cartLines($this->memberId)[0];
+
+        $this->assertSame([70000, 100000], [$line['unit_price'], (int) $line['price']]);
+        $this->assertNotNull($line['deal']);
+        $this->assertStringContainsString('1인 1개', $line['issue']);
     }
 
     // ----- 남의 주문 -----

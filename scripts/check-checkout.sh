@@ -193,7 +193,7 @@ burst_results() { cat "${PAR}".[0-9]* | sed 's#http://[^/]*##' | sort | uniq -c 
 # 10. 장바구니에 판매 중지 상품이 남아 있으면 주문을 거부한다 (주문서를 다시 보여 주며 이유, 주문 0건)
 next; order_args
 jreq POST /checkout "${ORDER_ARGS[@]}"
-[ "$STATUS" = 422 ] && grep -qF '판매 중지된 상품이 있습니다' "$BODY" || fail "판매 중지 상품이 있으면 422 + 이유여야 함"
+[ "$STATUS" = 422 ] && grep -qF '판매 중지된 상품입니다' "$BODY" || fail "판매 중지 상품이 있으면 422 + 이유여야 함"
 [ "$(orders)" = 0 ] || fail "거부된 주문이 생기면 안 됨: $(orders)건"
 sql_one "DELETE FROM cart_items WHERE member_id = ? AND product_id = ?" "$(member_id)" "$HIDDEN" >/dev/null
 pass "판매 중지 상품이 남은 장바구니 → 422 + 이유, 주문 0건 (이후 장바구니에서 뺌)"
