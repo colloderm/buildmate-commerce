@@ -226,12 +226,12 @@ docs/results/2026-12-concurrency.md      # 동시성 측정 환경·방법·결�
 
 ---
 
-## 3단계 완료 체크
+## 3단계 완료 체크 (2026-12-03 `main` `e2b2e95`에서 확인)
 
-- [ ] 장바구니 → 주문서 → 모의 결제(승인·실패) → 주문 내역 → 부분 취소 → 구매 확정 → 적립금 → 리뷰가 브라우저에서 동작
-- [ ] `vendor/bin/phpunit` 전체 통과 (주문 상태·선점·적립금·주문 생성·결제·부분 취소·특가)
-- [ ] `scripts/check-checkout.sh`, `check-legacy-shop.sh`, `check-shared-login.sh` → `ALL CHECKS PASSED`
-- [ ] 동시성 증명(재고 100 / 요청 1,000) 결과가 `docs/results/`에 측정 환경과 함께 기록됨
-- [ ] 리뷰 포인트 1~9가 테스트나 검증 스크립트로 확인됨
-- [ ] ADR 002(레거시↔CI4 경계) 작성됨
-- [ ] PR 8개가 `main`에 머지됨
+- [x] 장바구니 → 주문서 → 모의 결제(승인·실패) → 주문 내역 → 부분 취소 → 구매 확정 → 적립금 → 리뷰가 브라우저에서 동작 (데모 회원 주문 BM20261203-8C84AD로 Task마다 확인)
+- [x] `vendor/bin/phpunit` 전체 통과: 135개
+- [x] `check-checkout.sh` 33단계, `check-legacy-shop.sh` 56단계, `check-shared-login.sh` 13단계 → `ALL CHECKS PASSED`
+- [x] 동시성 증명(재고 100 / 요청 1,000) 결과: `docs/results/2026-12-concurrency.md` (3회 모두 규칙 위반 0)
+- [x] 리뷰 포인트 1~9가 테스트나 검증 스크립트로 확인됨
+- [x] ADR 002(레거시↔CI4 경계) 작성됨
+- [x] PR 8개 머지: #31·#33·#35·#37·#39·#41·#43·#45 (Task 7에 적립금 내역·소멸 예정 안내 메일 추가)
