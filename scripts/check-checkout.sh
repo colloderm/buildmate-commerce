@@ -2,14 +2,15 @@
 #
 # CI4 주문 흐름 끝-끝 검증 (3단계, Task마다 단계를 늘려 간다)
 #
-# 무엇을: 실제 HTTP 요청으로 레거시 장바구니 → CI4 주문서(/checkout) 흐름을 확인한다.
-#         로그인 공유(bm_auth), 재고 선점·재사용, 주문할 수 없는 상품 제외, CI4 공통 레이아웃.
+# 무엇을: 실제 HTTP 요청으로 레거시 장바구니 → CI4 주문서(/checkout) → 모의 결제 흐름을 확인한다.
+#         로그인 공유(bm_auth), 재고 선점·재사용, 주문할 수 없는 상품 제외, CI4 공통 레이아웃 (Task 4)
+#         주문 거부, 같은 주문서 동시 제출 → 주문 1건, 동시 승인 → 한 번만 처리, 결제 실패 → 재고 반환 (Task 5)
 # 전제:   CatalogSeeder 샘플 데이터 기준 (spark db:seed CatalogSeeder)
 # 실행:   docker compose exec php bash /var/www/scripts/check-checkout.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 하나라도 실패하면 이유를 출력하고 종료 코드 1
 #
-# 정리: 실행마다 새 테스트 회원을 만들고, 끝나면(실패해도) 그 회원이 잡은 재고를 되돌린 뒤 지운다.
-#       선점은 회원·상품을 삭제 금지(RESTRICT)로 가리키므로, 선점을 먼저 풀고 지워야 회원을 지울 수 있다.
+# 정리: 실행마다 새 테스트 회원을 만들고, 끝나면(실패해도) 그 회원이 잡은·산 재고를 되돌린 뒤 지운다.
+#       주문·결제·선점은 회원·상품을 삭제 금지(RESTRICT)로 가리키므로, 자식 기록부터 지워야 회원을 지울 수 있다.
 #
 set -u
 
@@ -18,6 +19,7 @@ BASE="${BASE_URL:-http://nginx}"
 HDR="$(mktemp)"
 BODY="$(mktemp)"
 JAR="$(mktemp)"   # 쿠키 저장 파일 (브라우저 역할: 레거시 세션 + bm_auth + CI4 CSRF 쿠키)
+PAR="$(mktemp)"   # 동시 요청 결과 파일 이름의 앞부분 (요청마다 $PAR.1, $PAR.2 …)
 
 TEST_EMAIL="checkout-$(date +%s)-$$@buildmate.local"
 TEST_PW='check-pass-1234'
@@ -31,13 +33,22 @@ sql_one() {
 }
 
 cleanup() {
-    rm -f "$HDR" "$BODY" "$JAR"
-    # 1) 살아 있는 선점의 재고를 상품에 되돌린다 (StockReservation::release와 같은 효과, 개발 DB 재고를 원래대로)
+    rm -f "$HDR" "$BODY" "$JAR" "$PAR"*
+    # 1) 잡고 있거나(active) 결제로 팔린(consumed) 재고를 상품에 되돌린다 (개발 DB 재고를 원래대로. released는 이미 돌아옴)
     sql_one "UPDATE products p JOIN stock_reservations r ON r.product_id = p.id JOIN members m ON m.id = r.member_id
-                SET p.stock = p.stock + r.quantity WHERE m.email = ? AND r.status = 'active'" "$TEST_EMAIL" >/dev/null 2>&1 || true
-    # 2) 선점 기록을 지운다 (회원을 삭제 금지로 가리킴)  3) 회원을 지운다 (로그인 토큰·장바구니는 CASCADE로 함께)
-    sql_one "DELETE r FROM stock_reservations r JOIN members m ON m.id = r.member_id WHERE m.email = ?" "$TEST_EMAIL" >/dev/null 2>&1 || true
-    sql_one "DELETE FROM members WHERE email = ?" "$TEST_EMAIL" >/dev/null 2>&1 || true
+                SET p.stock = p.stock + r.quantity WHERE m.email = ? AND r.status IN ('active', 'consumed')" "$TEST_EMAIL" >/dev/null 2>&1 || true
+    # 2) 자식 기록부터 지운다: 결제 취소 → 결제 → 상태 이력 → 주문 상품 → 선점 → 주문  3) 회원 (로그인 토큰·장바구니는 CASCADE)
+    local q
+    for q in \
+        "DELETE c FROM payment_cancels c JOIN payments y ON y.id = c.payment_id JOIN orders o ON o.id = y.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
+        "DELETE y FROM payments y JOIN orders o ON o.id = y.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
+        "DELETE l FROM order_item_status_logs l JOIN order_items i ON i.id = l.order_item_id JOIN orders o ON o.id = i.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
+        "DELETE i FROM order_items i JOIN orders o ON o.id = i.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
+        "DELETE r FROM stock_reservations r JOIN members m ON m.id = r.member_id WHERE m.email = ?" \
+        "DELETE o FROM orders o JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
+        "DELETE FROM members WHERE email = ?"; do
+        sql_one "$q" "$TEST_EMAIL" >/dev/null 2>&1 || true
+    done
 }
 trap cleanup EXIT
 
@@ -77,6 +88,10 @@ PID=$(sql_one "SELECT id FROM products WHERE brand = ? AND name = ?" "삼성전�
 HIDDEN=$(sql_one "SELECT id FROM products WHERE name = ?" "MAXWELL PRO 600W 80PLUS 스탠다드")     # 숨김(판매 중지) 상품
 [ -n "$PID" ] && [ -n "$HIDDEN" ] || { echo "샘플 데이터가 없습니다. spark db:seed CatalogSeeder 후 다시 실행하세요."; exit 1; }
 
+# 다른 회원(예: 화면 확인 때 데모 회원)이 남긴 만료 선점을 먼저 푼다. 안 그러면 주문서를 여는 순간 그 재고가 함께
+# 돌아와 "재고가 2 줄었나" 계산이 어긋난다 (2026-12-03 실제로 79 → 78로 보임). www-data로 실행: root로 돌리면 로그 파일 권한이 꼬인다
+su -s /bin/sh www-data -c 'cd /var/www/app-ci4 && php spark reservations:release' >/dev/null || { echo "만료 선점 정리 실패"; exit 1; }
+
 # ===== 3단계 Task 4: 원페이지 주문서 =====
 
 # 1. 비로그인으로 주문서 → 레거시 로그인 화면, 돌아올 주소(/checkout)를 담아서
@@ -113,13 +128,14 @@ next; jreq GET /checkout
 [ "$(stock "$PID")" = $((BEFORE - 2)) ] && [ "$(active_res)" = "$RES" ] || fail "새로고침 뒤 재고·선점이 바뀌면 안 됨"
 pass "새로고침 → 같은 선점 #${RES}, 재고 그대로"
 
-# 6. 주문서 폼: CI4 CSRF 토큰, 주문 키(64글자), 결제하기는 아직 비활성(Task 5에서 연결), 시뮬레이션 안내
+# 6. 주문서 폼: CI4 CSRF 토큰, 주문 키(64글자), 상품 합계(숨은 칸), 결제하기 버튼(Task 5에서 연결), 시뮬레이션 안내
 next
 grep -qE 'name="csrf_test_name" value="[0-9a-f]+"' "$BODY" || fail "CI4 CSRF 토큰 칸이 없음"
 grep -qE 'name="order_key" value="[0-9a-f]{64}"' "$BODY" || fail "주문 키(64글자)가 없음"
-grep -qE '<button class="btn pay" type="submit" disabled>결제하기</button>' "$BODY" || fail "결제하기 버튼(비활성)이 없음"
+grep -qF 'name="items_total" value="124000"' "$BODY" || fail "상품 합계(124,000원) 숨은 칸이 없음"
+grep -qF '<button class="btn pay" type="submit">결제하기</button>' "$BODY" || fail "결제하기 버튼이 없음"
 grep -qF '시뮬레이션 주문입니다' "$BODY" || fail "배송지 시뮬레이션 안내가 없음"
-pass "CSRF 토큰, 주문 키, 결제하기(비활성), 시뮬레이션 안내"
+pass "CSRF 토큰, 주문 키, 상품 합계, 결제하기, 시뮬레이션 안내"
 
 # 7. CI4 화면도 레거시와 같은 공통 레이아웃: 머리글·카테고리 줄·바닥글, 같은 shop.css, 회원 이름·장바구니 개수
 next
@@ -147,5 +163,94 @@ jreq POST /login.php --data-urlencode "_csrf=$(extract_csrf)" --data-urlencode "
 jreq GET /checkout
 [ "$STATUS" = 200 ] && [ "$(active_res)" = "$RES" ] || fail "다시 로그인해도 같은 선점을 써야 함"
 pass "로그인 → /checkout으로 복귀, 같은 선점"
+
+# ===== 3단계 Task 5: 주문 생성과 모의 결제 =====
+
+field()       { sed -n "s/.*name=\"$1\" value=\"\([^\"]*\)\".*/\1/p" "$BODY" | head -n 1; }   # 지금 화면($BODY)의 칸 값
+orders()      { sql_one "SELECT COUNT(*) FROM orders WHERE member_id = ?" "$(member_id)"; }
+last_order()  { sql_one "SELECT order_no FROM orders WHERE member_id = ? ORDER BY id DESC LIMIT 1" "$(member_id)"; }
+cart_rows()   { sql_one "SELECT COUNT(*) FROM cart_items WHERE member_id = ?" "$(member_id)"; }
+pay_status()  { sql_one "SELECT y.status FROM payments y JOIN orders o ON o.id = y.order_id WHERE o.order_no = ?" "$1"; }
+# 지금 화면이 주문서일 때, 그 폼의 숨은 칸(CSRF 토큰·주문 키·상품 합계) 그대로 제출할 값
+order_args() {
+    ORDER_ARGS=(--data-urlencode "csrf_test_name=$(field csrf_test_name)" --data-urlencode "order_key=$(field order_key)"
+        --data-urlencode "items_total=$(field items_total)" --data-urlencode "receiver_name=주문검증"
+        --data-urlencode "receiver_phone=010-0000-0000" --data-urlencode "address=가상시 부품구 1 (시뮬레이션)" --data-urlencode "points_used=0")
+}
+# 같은 POST를 동시에 N번 보낸다 (연타·여러 탭 흉내). 쿠키는 읽기만 해서(-b) 요청끼리 쿠키 파일을 다투지 않는다.
+# 결과: 요청마다 "$PAR.i"에 "HTTP상태 이동주소" 한 줄
+burst() {
+    local n=$1 path=$2 i
+    shift 2
+    for i in $(seq 1 "$n"); do
+        curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -b "$JAR" -X POST "$@" "${BASE}${path}" > "${PAR}.${i}" &
+    done
+    wait
+}
+# POST 뒤 이동은 303 (CI4가 HTTP/1.1 POST 응답의 이동에 303 See Other를 쓴다: 브라우저가 GET으로 따라간다)
+burst_results() { cat "${PAR}".[0-9]* | sed 's#http://[^/]*##' | sort | uniq -c | sed 's/^ *//'; }
+
+# 10. 장바구니에 판매 중지 상품이 남아 있으면 주문을 거부한다 (주문서를 다시 보여 주며 이유, 주문 0건)
+next; order_args
+jreq POST /checkout "${ORDER_ARGS[@]}"
+[ "$STATUS" = 422 ] && grep -qF '판매 중지된 상품이 있습니다' "$BODY" || fail "판매 중지 상품이 있으면 422 + 이유여야 함"
+[ "$(orders)" = 0 ] || fail "거부된 주문이 생기면 안 됨: $(orders)건"
+sql_one "DELETE FROM cart_items WHERE member_id = ? AND product_id = ?" "$(member_id)" "$HIDDEN" >/dev/null
+pass "판매 중지 상품이 남은 장바구니 → 422 + 이유, 주문 0건 (이후 장바구니에서 뺌)"
+
+# 11. 같은 주문서를 동시에 10번 제출 (연타·새로고침) → 주문은 1건, 10개 응답 모두 같은 결제창으로
+next; jreq GET /checkout; order_args
+burst 10 /checkout "${ORDER_ARGS[@]}"
+RESULTS=$(burst_results)
+ORDER_NO=$(last_order)
+[ "$(orders)" = 1 ] || fail "주문은 1건이어야 함: $(orders)건 / 응답: ${RESULTS}"
+[ "$RESULTS" = "10 303 /checkout/pay/${ORDER_NO}" ] || fail "10개 모두 같은 결제창으로 가야 함: ${RESULTS}"
+[ "$(stock "$PID")" = $((BEFORE - 2)) ] || fail "재고는 주문서에서 잡은 2개만 빠져 있어야 함: $(stock "$PID")"
+pass "동시 제출 10번 → 주문 1건(${ORDER_NO}), 모두 303 같은 결제창, 재고 그대로"
+
+# 12. 모의 결제창: 쇼핑몰 머리글 없이 주문 번호·금액, 결제 버튼, 시뮬레이션 안내
+next; jreq GET "/checkout/pay/${ORDER_NO}"
+[ "$STATUS" = 200 ] && grep -qF "$ORDER_NO" "$BODY" && grep -qF '124,000원 결제하기' "$BODY" || fail "결제창에 주문 번호·금액 버튼이 없음"
+grep -qF '시뮬레이션' "$BODY" && ! grep -q 'class="site-head"' "$BODY" || fail "결제창은 시뮬레이션 표기 + 쇼핑몰 머리글 없음이어야 함"
+pass "결제창 200, 주문 번호, 124,000원 결제하기, 시뮬레이션 표기"
+
+# 13. 결제를 동시에 10번 누름 → 승인 1번: 상태 이력 1줄, 재고 확정 1건(재고 더 안 빠짐), 장바구니 비움
+next; PAY_CSRF=$(field csrf_test_name)
+burst 10 "/checkout/pay/${ORDER_NO}" --data-urlencode "csrf_test_name=${PAY_CSRF}" --data-urlencode "outcome=approve"
+RESULTS=$(burst_results)
+[ "$RESULTS" = "10 303 /checkout/complete/${ORDER_NO}" ] || fail "10개 모두 결과 화면으로 가야 함: ${RESULTS}"
+[ "$(pay_status "$ORDER_NO")" = approved ] || fail "결제가 승인되어야 함: $(pay_status "$ORDER_NO")"
+PAID_LOGS=$(sql_one "SELECT COUNT(*) FROM order_item_status_logs l JOIN order_items i ON i.id = l.order_item_id JOIN orders o ON o.id = i.order_id WHERE o.order_no = ? AND l.to_status = 'paid'" "$ORDER_NO")
+[ "$PAID_LOGS" = 1 ] || fail "결제완료 이력은 1줄이어야 함: ${PAID_LOGS}"
+[ "$(stock "$PID")" = $((BEFORE - 2)) ] || fail "재고가 더 빠지면 안 됨: $(stock "$PID")"
+[ "$(sql_one "SELECT status FROM stock_reservations WHERE id = ?" "$RES")" = consumed ] || fail "선점 #${RES}가 확정(consumed)되어야 함"
+[ "$(cart_rows)" = 0 ] || fail "산 상품은 장바구니에서 빠져야 함: $(cart_rows)줄"
+pass "동시 승인 10번 → 승인 1번, 결제완료 이력 1줄, 선점 확정, 재고 그대로, 장바구니 비움"
+
+# 14. 결과 화면 = 결제 완료. 결제창을 다시 열면(뒤로 가기) 결과 화면으로
+next; jreq GET "/checkout/complete/${ORDER_NO}"
+[ "$STATUS" = 200 ] && grep -qF '결제가 완료되었습니다' "$BODY" && grep -qF '결제완료' "$BODY" || fail "결과 화면에 결제 완료가 없음"
+jreq GET "/checkout/pay/${ORDER_NO}"
+[ "$STATUS" = 302 ] && [[ "$(location)" == */checkout/complete/${ORDER_NO} ]] || fail "끝난 결제의 결제창은 결과 화면으로 가야 함: $(location)"
+pass "결과 화면 결제 완료, 끝난 결제창 → 결과 화면"
+
+# 15. 결제창에서 실패 → 결과 화면에 이유, 잡았던 재고는 돌아오고 장바구니는 그대로
+next; add_to_cart "$PID" 1
+jreq GET /checkout; order_args
+[ "$(stock "$PID")" = $((BEFORE - 3)) ] || fail "새 주문서에서 1개를 잡아야 함: $(stock "$PID")"
+jreq POST /checkout "${ORDER_ARGS[@]}"
+FAIL_NO=$(last_order)
+jreq GET "/checkout/pay/${FAIL_NO}"
+jreq POST "/checkout/pay/${FAIL_NO}" --data-urlencode "csrf_test_name=$(field csrf_test_name)" --data-urlencode "outcome=fail"
+jreq GET "/checkout/complete/${FAIL_NO}"
+grep -qF '결제하지 못했습니다' "$BODY" && grep -qF '잔액 부족' "$BODY" || fail "결과 화면에 실패와 이유가 없음"
+[ "$(pay_status "$FAIL_NO")" = failed ] && [ "$(stock "$PID")" = $((BEFORE - 2)) ] && [ "$(cart_rows)" = 1 ] \
+    || fail "실패 뒤: 결제 failed, 재고 $((BEFORE - 2)), 장바구니 1줄이어야 함 ($(pay_status "$FAIL_NO"), $(stock "$PID"), $(cart_rows))"
+pass "결제 실패 → 이유 표시, 재고 반환(${BEFORE}-2), 장바구니 그대로"
+
+# 16. 없는 주문 번호의 결제창 → 404 (남의 주문도 같은 404, 단위 테스트에서 확인)
+next; jreq GET /checkout/pay/BM00000000-000000
+[ "$STATUS" = 404 ] || fail "없는 주문은 404여야 함"
+pass "없는 주문 번호 → 404"
 
 echo "ALL CHECKS PASSED"
