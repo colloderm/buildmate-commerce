@@ -21,6 +21,8 @@ $version    = static fn (string $file): string => (string) filemtime($legacyRoot
 $menu = [
     ['/admin', '오늘 할 일', 'dashboard.view'],
     ['/admin/admins', '관리자 계정', 'admins.manage'],
+    ['/admin/logs', '작업 로그', 'logs.view'],
+    ['/admin/password', '내 비밀번호', 'dashboard.view'],
 ];
 $here = '/' . trim(service('request')->getPath(), '/');
 ?>
@@ -47,7 +49,9 @@ $here = '/' . trim(service('request')->getPath(), '/');
             <?php foreach ($menu as [$href, $label, $permission]): ?>
                 <?php if (AdminPermissions::allows($admin['role'], $permission)): ?>
                     <?php // 주소는 위 $menu의 상수라 HTML 이스케이프로 충분하다 ('attr'은 /까지 &#x2F;로 바꿔 소스가 읽기 어려워짐) ?>
-                    <li><a href="<?= esc($href) ?>"<?= $here === $href ? ' aria-current="page"' : '' ?>><?= esc($label) ?></a></li>
+                    <?php // 하위 화면(/admin/admins/5)에서도 그 메뉴를 켠다. /admin은 모든 주소의 앞부분이라 정확히 같을 때만 ?>
+                    <?php $_navCurrent = $here === $href || ($href !== '/admin' && str_starts_with($here, $href . '/')) ?>
+                    <li><a href="<?= esc($href) ?>"<?= $_navCurrent ? ' aria-current="page"' : '' ?>><?= esc($label) ?></a></li>
                 <?php endif ?>
             <?php endforeach ?>
         </ul>

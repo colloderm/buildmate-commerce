@@ -54,7 +54,7 @@ final class AdminAccessTest extends CIUnitTestCase
 
     private function createAdmin(string $role): int
     {
-        return Services::adminAuth(false)->create("{$role}@test.local", "{$role} 관리자", $role, self::PASSWORD);
+        return Services::adminAccounts(false)->create(null, "{$role}@test.local", "{$role} 관리자", $role, self::PASSWORD);
     }
 
     /** 그 역할의 관리자로 로그인한 세션을 만든다 (로그인 화면 자체는 따로 테스트) */
