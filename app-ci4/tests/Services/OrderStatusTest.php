@@ -119,6 +119,26 @@ final class OrderStatusTest extends CIUnitTestCase
         $this->assertSame($this->memberId, (int) $log['actor_id']);
     }
 
+    /**
+     * 개발용 배송 진행(spark orders:advance, Task 7): 결제완료 → 상품준비중 → 배송중 → 배송완료를 한 칸씩, 시스템이 바꾼 것으로 기록.
+     * 결제 전·배송완료 뒤(구매 확정은 고객이 한다)·취소는 움직이지 않는다
+     */
+    public function test_advance_delivery_moves_one_step_at_a_time(): void
+    {
+        $this->assertNull(OrderStatus::advanceDelivery($this->database, $this->itemId));   // 결제대기
+        OrderStatus::transition($this->database, $this->itemId, 'pending_payment', 'paid', 'member', $this->memberId);
+
+        $steps = [];
+        for ($i = 0; $i < 4; $i++) {
+            $steps[] = OrderStatus::advanceDelivery($this->database, $this->itemId);
+        }
+
+        $this->assertSame(['preparing', 'shipping', 'delivered', null], $steps);
+        $this->assertSame('delivered', $this->itemStatus());
+        $last = $this->database->table('order_item_status_logs')->where('order_item_id', $this->itemId)->orderBy('id', 'DESC')->get()->getRowArray();
+        $this->assertSame(['shipping', 'delivered', 'system'], [$last['from_status'], $last['to_status'], $last['actor_type']]);
+    }
+
     /** 규칙에 없는 변경(결제대기 → 배송완료)은 예외, DB와 기록은 그대로 */
     public function test_disallowed_transition_throws_and_changes_nothing(): void
     {

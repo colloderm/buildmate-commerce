@@ -46,6 +46,7 @@ $status = $order['payment']['status'];
                 <p class="summary-row"><span>배송비</span><span>무료</span></p>
                 <p class="summary-row"><span>적립금 사용</span><span><?= number_format((int) $order['points_used']) ?>원</span></p>
                 <p class="summary-total">결제 금액 <strong><?= number_format((int) $order['paid_total']) ?><small>원</small></strong></p>
+                <a class="btn pay" href="/orders/<?= esc($order['order_no'], 'url') ?>">주문 상세 보기</a>
                 <a class="btn ghost pay" href="/products">쇼핑 계속하기</a>
             </aside>
         </div>

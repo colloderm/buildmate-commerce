@@ -204,6 +204,32 @@ final class StockReservation
         }
     }
 
+    /**
+     * 팔린(consumed) 선점을 되돌린다: 주문 상품 취소 (Task 7).
+     *
+     * consumed → released로 바꾸는 데 성공했을 때만 재고를 되돌린다 (취소 연타에도 재고는 한 번만).
+     * released가 되면 특가 "1인 1개" 칸(deal_key는 active·consumed만 셈)도 비어 그 특가를 다시 살 수 있다.
+     * 호출한 쪽의 트랜잭션 안에서 쓴다 (취소 전체가 한 덩어리).
+     *
+     * @return bool 이번 호출로 되돌렸으면 true
+     */
+    public function returnConsumed(int $reservationId): bool
+    {
+        $this->db->table('stock_reservations')
+            ->where('id', $reservationId)
+            ->where('status', 'consumed')
+            ->update(['status' => 'released', 'updated_at' => date('Y-m-d H:i:s')]);
+        if ($this->db->affectedRows() !== 1) {
+            return false;
+        }
+
+        $row      = $this->db->table('stock_reservations')->select('product_id, quantity')->where('id', $reservationId)->get()->getRowArray();
+        $products = $this->db->prefixTable('products');
+        $this->db->query("UPDATE {$products} SET stock = stock + ? WHERE id = ?", [(int) $row['quantity'], (int) $row['product_id']]);
+
+        return true;
+    }
+
     /** 회원·상품의 잡는 중인 선점 (없으면 null) */
     private function activeReservation(int $memberId, int $productId): ?array
     {

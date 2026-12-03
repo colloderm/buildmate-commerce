@@ -4,7 +4,7 @@
  *
  * - 회원 정보: 이름, 이메일, 가입일 (본인에게만 보이는 화면이라 이메일을 보여 준다)
  * - 장바구니 요약: 담긴 상품 종류 수
- * - 주문 내역·적립금: 3단계(주문/결제)에서 채운다. 지금은 숨기지 않고 "준비 중"으로 분명히 표시한다 (설계 2.3)
+ * - 최근 주문 3건과 적립금 잔액 (3단계 Task 7). 주문 내역 전체·취소·구매 확정은 CI4 화면(/orders)으로 보낸다
  */
 require_once __DIR__ . '/../inc/bootstrap.php';
 
@@ -14,6 +14,26 @@ $member = require_member('/mypage.php', '마이페이지는 로그인한 뒤 볼
 $stmt = db()->prepare('SELECT name, email, created_at FROM members WHERE id = ?');
 $stmt->execute([$member['id']]);
 $profile = $stmt->fetch();
+
+// 최근 주문 3건 (3단계 Task 7). 결제가 승인된 주문만: CI4 주문 내역(/orders)과 같은 기준. 전체 목록·취소는 CI4 화면에서
+$stmt = db()->prepare(
+    "SELECT o.order_no, o.paid_total,
+            (SELECT product_name FROM order_items WHERE order_id = o.id ORDER BY id LIMIT 1) AS first_name,
+            (SELECT COUNT(*) FROM order_items WHERE order_id = o.id) AS item_count
+       FROM orders o
+       JOIN payments p ON p.order_id = o.id
+      WHERE o.member_id = ? AND p.status = 'approved'
+      ORDER BY o.id DESC
+      LIMIT 3"
+);
+$stmt->execute([$member['id']]);
+$recent_orders = $stmt->fetchAll();
+
+// 적립금 잔액: 만료되지 않은 적립 건의 남은 금액 합. CI4 PointLedger::balance()와 같은 계산을 레거시에 한 번 더 쓴다
+// (레거시는 CI4 클래스를 부르지 않는다. 두 값이 같은지는 scripts/check-checkout.sh가 확인한다)
+$stmt = db()->prepare("SELECT COALESCE(SUM(remaining), 0) FROM point_entries WHERE member_id = ? AND type = 'earn' AND expires_at > ?");
+$stmt->execute([$member['id'], date('Y-m-d H:i:s')]);
+$point_balance = (int) $stmt->fetchColumn();
 
 $page_title = '마이페이지';
 require __DIR__ . '/../inc/layout_header.php';
@@ -42,15 +62,29 @@ require __DIR__ . '/../inc/layout_header.php';
             <a class="btn ghost" href="/cart.php">장바구니 보기</a>
         </section>
 
-        <!-- 아직 없는 기능: 점선 테두리로 "준비 중"임을 구조로도 보여 준다 -->
-        <section class="panel is-pending">
-            <h2>주문 내역</h2>
-            <p>주문 기능과 함께 열립니다. 주문한 상품의 배송 상태와 취소를 여기에서 확인할 수 있게 됩니다.</p>
+        <section class="panel">
+            <h2>최근 주문</h2>
+            <?php if ($recent_orders === []): ?>
+                <p class="panel-figure">아직 결제한 주문이 없습니다.</p>
+            <?php else: ?>
+                <ul class="mini-orders">
+                    <?php foreach ($recent_orders as $order): ?>
+                        <li>
+                            <a href="/orders/<?= e(rawurlencode($order['order_no'])) ?>"><?= e($order['order_no']) ?></a>
+                            <span><?= e($order['first_name']) ?><?= (int) $order['item_count'] > 1 ? ' 외 ' . ((int) $order['item_count'] - 1) . '건' : '' ?></span>
+                            <span class="amount"><?= number_format((int) $order['paid_total']) ?>원</span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+            <a class="btn ghost" href="/orders">주문 내역 전체 보기</a>
         </section>
 
-        <section class="panel is-pending">
+        <section class="panel">
             <h2>적립금</h2>
-            <p>주문 기능과 함께 열립니다. 구매를 확정하면 결제 금액의 1%가 쌓이고, 다음 주문에서 쓸 수 있습니다.</p>
+            <p class="panel-figure">쓸 수 있는 적립금 <strong><?= number_format($point_balance) ?></strong>원</p>
+            <p>구매를 확정하면 결제 금액의 1%가 쌓이고 1년 동안 쓸 수 있습니다. 주문서에서 사용합니다.</p>
+            <a class="btn ghost panel-link" href="/points.php">적립금 내역 보기</a>
         </section>
     </div>
 </main>

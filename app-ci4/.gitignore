@@ -54,6 +54,9 @@ Vagrantfile
 /writable/logs/*
 !/writable/logs/index.html
 
+# 개발용 메일 보관함 (FileMailer, 3단계 Task 7): 회원 메일 주소가 담기므로 올리지 않는다
+/writable/mail/
+
 /writable/session/*
 !/writable/session/index.html
 

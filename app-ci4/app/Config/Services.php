@@ -3,6 +3,7 @@
 namespace Config;
 
 use App\Services\Checkout;
+use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\SharedAuth;
@@ -65,6 +66,19 @@ class Services extends BaseService
         }
 
         return new Checkout(db_connect(), new MockPaymentGateway(), static::specialDeals());
+    }
+
+    /**
+     * 주문 상품 부분 취소·구매 확정 (3단계 Task 7). 사용: service('orders')
+     * 취소 환불은 결제를 승인한 것과 같은 모의 PG로 보낸다.
+     */
+    public static function orders(bool $getShared = true): OrderCancellation
+    {
+        if ($getShared) {
+            return static::getSharedInstance('orders');
+        }
+
+        return new OrderCancellation(db_connect(), new MockPaymentGateway());
     }
 
     /**

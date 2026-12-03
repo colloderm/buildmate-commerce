@@ -396,4 +396,73 @@ body > .pg-window { flex: 0 0 auto; width: auto; }
 .cart-row .price.is-deal { font-size: 15px; }
 @media (max-width: 640px) { .row .price.is-deal { align-items: flex-start; } }
 
+/* ===== 주문 내역·상세 (3단계 Task 7, CI4 /orders) =====
+ * 눈에 띄는 것은 한 곳: 주문 상품마다 진행 막대(결제완료 → 구매확정 5칸). 메인보드 슬롯 접점처럼 칸이 코발트로 채워진다.
+ * 나머지는 결제 결과 화면과 같은 줄·금액 모양을 그대로 쓴다. */
+.order-list { list-style: none; padding: 0; }
+.order-list-row { display: grid; grid-template-columns: 200px 1fr auto 140px; gap: 16px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--solder); }
+.order-list-row:first-child { border-top: 0; }
+.order-no { font-weight: 700; color: var(--action); text-decoration: none; }
+.order-no:hover { text-decoration: underline; }
+.order-state { font-size: 14px; font-weight: 500; }
+.order-state.is-cancelled, .order-state.is-refunded { color: var(--ink-soft); }
+.order-lines { list-style: none; padding: 0; }
+.order-line { padding: 16px 0; border-top: 1px solid var(--solder); }
+.order-line:first-child { border-top: 0; padding-top: 0; }
+.order-line .order-row { padding: 0; border-top: 0; }
+.track { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 14px 0 0; padding: 0; }
+.track li { position: relative; padding-top: 12px; font-size: 12px; color: var(--ink-soft); text-align: center; }
+.track li::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 6px; border: 1px solid var(--solder); border-radius: 1px; background: var(--surface); }
+.track li.is-done { color: var(--ink); }
+.track li.is-done::before { background: var(--action); border-color: var(--action); }
+.track li[aria-current="step"] { font-weight: 700; }
+/* .panel p(회색, 여백 0)보다 구체적으로 */
+.order-line .line-closed { margin: 10px 0 0; font-size: 14px; }
+.order-line .line-closed strong { color: var(--ink); margin-right: 6px; }
+.line-action { margin-top: 12px; }
+.line-action summary { list-style: none; }
+.line-action summary::-webkit-details-marker { display: none; }
+details.line-action form { margin-top: 10px; padding: 12px; border-radius: var(--radius); background: var(--thumb-bg); }
+.order-line details.line-action p { margin: 0 0 10px; font-size: 14px; color: var(--ink); }
+form.line-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.line-action .field-note { font-size: 13px; color: var(--ink-soft); }
+/* 마이페이지(레거시) 최근 주문 3건 */
+.mini-orders { list-style: none; margin: 0 0 16px; padding: 0; font-size: 14px; }
+.mini-orders li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; padding: 8px 0; border-top: 1px solid var(--solder); }
+.mini-orders li:first-child { border-top: 0; padding-top: 0; }
+.mini-orders a { color: var(--action); font-weight: 500; text-decoration: none; }
+.mini-orders a:hover { text-decoration: underline; }
+.mini-orders span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); }
+.mini-orders .amount { color: var(--ink); font-weight: 500; }
+/* ===== 적립금 내역 (3단계 Task 7 추가, 레거시 /points.php) =====
+   한 줄 = 날짜 | 무엇 때문에 | 금액. 적립 줄에는 "남은 금액 막대": 적립 건마다 소멸일이 따로 있다는 정책을 눈으로 보이게 한다.
+   30일 안에 소멸하는 건은 막대가 재고 적음과 같은 주황(--amber). 오렌지 강조(#F26A1B)는 메인 한 곳만 쓰므로 여기서는 안 쓴다 */
+.panel-link { margin-top: 16px; }
+.panel-figure.is-expiring strong { color: var(--amber); }
+.point-rows { list-style: none; margin: 0 0 32px; padding: 0; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.point-row { display: grid; grid-template-columns: 88px 1fr auto; gap: 16px; align-items: start; padding: 16px 20px; border-top: 1px solid var(--solder); }
+.point-row:first-child { border-top: 0; }
+.point-date { font-size: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.point-body { min-width: 0; }
+.point-body strong { display: block; font-weight: 600; }
+.point-desc { display: block; margin-top: 2px; font-size: 14px; color: var(--ink-soft); }
+.point-amount { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-soft); }
+.point-amount.is-plus { color: var(--ok); }
+.lot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 13px; color: var(--ink-soft); }
+.lot-gauge { width: 120px; height: 6px; border-radius: 3px; background: var(--thumb-bg); overflow: hidden; }
+.lot-gauge span { display: block; height: 100%; background: var(--action); }
+.lot.is-soon .lot-gauge span { background: var(--amber); }
+.lot.is-soon .lot-text { color: var(--amber); font-weight: 500; }
+.point-policy { margin: 0 0 56px; padding: 24px; border: 1px dashed var(--solder); border-radius: var(--radius); }
+.point-policy h2 { margin: 0 0 12px; font-size: 18px; }
+.point-policy ul { margin: 0; padding-left: 18px; color: var(--ink-soft); font-size: 14px; line-height: 1.7; }
+
+@media (max-width: 640px) {
+    .point-row { grid-template-columns: 1fr auto; gap: 4px 12px; }
+    .point-date { grid-column: 1 / -1; }
+    .order-list-row { grid-template-columns: 1fr auto; gap: 6px 12px; }
+    .order-list-row .name { grid-column: 1 / -1; grid-row: 2; }
+    .track li { font-size: 11px; }
+}
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
