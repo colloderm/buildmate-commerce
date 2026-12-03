@@ -223,4 +223,28 @@ final class OrdersTest extends CIUnitTestCase
         $this->assertStringContainsString('1,000원 적립', $body);
         $this->assertStringContainsString('구매확정', $body);
     }
+
+    // ----- 리뷰 (3단계 Task 8) -----
+
+    /** 구매 확정한 줄에만 "리뷰 쓰기"(레거시 화면으로). 리뷰를 쓴 뒤에는 버튼 대신 "리뷰를 썼습니다" */
+    public function test_confirmed_item_links_to_review_until_written(): void
+    {
+        $orderNo = $this->paidOrder();
+        $itemId  = $this->itemId($orderNo);
+        $this->advanceTo($itemId, OrderStatus::DELIVERED);
+        $this->login();
+        $this->assertStringNotContainsString('/review_write.php', $this->body($this->get("orders/{$orderNo}")));   // 확정 전: 없음
+
+        $this->postWithCsrf("orders/{$orderNo}/items/{$itemId}/confirm");
+        $this->assertStringContainsString("href=\"/review_write.php?item={$itemId}\"", $this->body($this->get("orders/{$orderNo}")));
+
+        $now = date('Y-m-d H:i:s');
+        $this->database->table('reviews')->insert([
+            'order_item_id' => $itemId, 'member_id' => $this->memberIds['buyer'], 'product_id' => $this->productId,
+            'rating' => 5, 'content' => '조용하고 시원합니다.', 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $body = $this->body($this->get("orders/{$orderNo}"));
+        $this->assertStringNotContainsString('/review_write.php', $body);
+        $this->assertStringContainsString('리뷰를 썼습니다', $body);
+    }
 }

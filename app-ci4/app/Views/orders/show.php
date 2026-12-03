@@ -105,6 +105,15 @@ $restore = array_sum(array_map(static fn ($c) => (int) $c['points_restored'], $c
                                 <button type="submit" class="btn small">구매 확정</button>
                                 <span class="field-note">적립금 <?= number_format(PointLedger::earnAmountFor((int) $item['paid_amount'])) ?>원이 쌓입니다. 확정한 뒤에는 취소할 수 없습니다.</span>
                             </form>
+                        <?php elseif ($item['status'] === OrderStatus::CONFIRMED): ?>
+                            <!-- 리뷰 (3단계 Task 8): 쓰는 화면은 레거시. 구매 확정한 상품 하나에 리뷰 하나 -->
+                            <div class="line-action">
+                                <?php if (isset($reviewed[$item['id']])): ?>
+                                    <span class="field-note">리뷰를 썼습니다. <a href="/products/<?= (int) $item['product_id'] ?>#reviews">상품 페이지에서 보기</a></span>
+                                <?php else: ?>
+                                    <a class="btn ghost small" href="/review_write.php?item=<?= (int) $item['id'] ?>">리뷰 쓰기</a>
+                                <?php endif; ?>
+                            </div>
                         <?php endif; ?>
                     </li>
                 <?php endforeach; ?>

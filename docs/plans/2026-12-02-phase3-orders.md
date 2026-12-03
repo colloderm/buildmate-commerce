@@ -222,6 +222,8 @@ docs/results/2026-12-concurrency.md      # 동시성 측정 환경·방법·결�
 - [ ] **Step 2:** 구현 → 스크립트 통과 → 브라우저 확인(구매 확정한 상품에 사진 리뷰)
 - [ ] **Step 3:** 작업 보고 → 커밋·PR (`feat: 레거시 상품 리뷰`)
 
+**계획서와 다른 점 (2026-12-03 승인):** 검증 단계는 `check-checkout.sh` 26~33단계(리뷰에는 구매 확정한 상품이 필요해서 그 흐름이 있는 스크립트에) · 이미지 검사는 `finfo` + `getimagesize()`(PHP 컨테이너에 GD가 없어 재인코딩 안 함, 대신 웹 루트 밖 저장 + 형식 고정 + nosniff + CSP) · 업로드 한도 PHP `upload_max_filesize 5M`·`post_max_size 16M`, nginx `client_max_body_size 16m` · 저장 폴더 `legacy/storage/review-photos/`(git 제외, `www-data` 소유로 만들어 둠) · CI4 주문 상세에 "리뷰 쓰기"/"리뷰를 썼습니다" · 하지 않음: 리뷰 수정·삭제, 리뷰 적립금, 목록 쪽 나누기(최근 20건), 평균 별점 미리 저장
+
 ---
 
 ## 3단계 완료 체크

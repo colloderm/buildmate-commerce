@@ -111,11 +111,19 @@ class Orders extends BaseController
             'order_item_id',
         );
 
+        // 리뷰를 이미 쓴 주문 상품 (3단계 Task 8): 구매 확정한 줄에 "리뷰 쓰기" 대신 "리뷰를 썼습니다"
+        $reviewed = array_flip(array_column(
+            $db->table('reviews')->select('order_item_id')->whereIn('order_item_id', array_column($order['items'], 'id'))
+                ->get()->getResultArray(),
+            'order_item_id',
+        ));
+
         return view('orders/show', $this->shopLayoutData($member) + [
             'pageTitle' => "주문 {$orderNo}",
             'order'     => $order,
             'summary'   => OrderStatus::summarize(array_column($order['items'], 'status')),
             'cancels'   => $cancels,
+            'reviewed'  => $reviewed,
             'notice'    => $this->notice($order, $cancels, (int) $member['id']),
             'error'     => $error,
         ]);
