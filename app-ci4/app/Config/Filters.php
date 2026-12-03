@@ -2,6 +2,7 @@
 
 namespace Config;
 
+use App\Filters\AdminFilter;
 use App\Filters\MemberFilter;
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
@@ -37,6 +38,8 @@ class Filters extends BaseFilters
         'performance'   => PerformanceMetrics::class,
         // 회원 전용 화면: 비로그인이면 레거시 로그인으로 (3단계 Task 4)
         'member'        => MemberFilter::class,
+        // 관리자 화면: 관리자 로그인 + 역할 권한. 반드시 권한 이름을 붙여 쓴다 (admin:orders.view) (4단계 Task 1)
+        'admin'         => AdminFilter::class,
     ];
 
     /**

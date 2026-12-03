@@ -1,0 +1,103 @@
+/*
+ * BuildMate 관리자 화면 스타일 (4단계 Task 1)
+ *
+ * shop.css 다음에 읽는다. 색·글꼴·버튼(.btn)·포커스 테두리는 shop.css 토큰(:root)을 그대로 쓰고,
+ * 여기에는 관리자 화면에만 있는 것(왼쪽 메뉴, 윗줄, 촘촘한 표, 작업 목록)만 둔다. 색을 새로 만들지 않는다.
+ *
+ * 쇼핑몰과 같은 회사 도구로 보이되, 하루 종일 쓰는 업무 화면이라 글자를 14px로 줄이고 표 줄 간격을 좁혔다.
+ * 눈에 띄는 장식은 하나: 지금 보고 있는 메뉴 왼쪽의 금색 접점 줄 (메인 화면 슬롯과 같은 금도금 단자, "여기에 꽂혀 있다").
+ */
+
+/* ===== 뼈대: 왼쪽 메뉴 + 오른쪽 본문 ===== */
+body.admin { font-size: 14px; }
+.admin-shell { flex: 1 0 auto; display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+
+.admin-nav { background: var(--brand); color: var(--brand-ink); padding: 20px 0; }
+.admin-nav .logo { padding: 0 20px 20px; font-size: 18px; }
+.admin-nav .logo small { font-size: 13px; font-weight: 500; opacity: .75; }
+.admin-nav ul { list-style: none; margin: 0; padding: 0; }
+.admin-nav a {
+    position: relative; display: block; padding: 10px 20px; text-decoration: none; color: #C9D1DD;
+}
+.admin-nav a:hover { color: var(--brand-ink); background: rgba(255, 255, 255, .06); }
+.admin-nav a[aria-current="page"] { color: var(--brand-ink); font-weight: 700; background: rgba(255, 255, 255, .08); }
+/* 금색 접점 줄: 지금 화면 */
+.admin-nav a[aria-current="page"]::before {
+    content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px;
+    background: repeating-linear-gradient(to bottom, var(--gold) 0 3px, transparent 3px 6px);
+}
+
+.admin-main { min-width: 0; display: flex; flex-direction: column; }
+.admin-top {
+    display: flex; align-items: center; gap: 16px; padding: 0 24px; height: 56px;
+    background: var(--surface); border-bottom: 1px solid var(--solder);
+}
+.admin-top h1 { margin: 0; font-size: 18px; flex: 1; }
+.admin-who { display: flex; align-items: center; gap: 10px; color: var(--ink-soft); white-space: nowrap; }
+.admin-who strong { color: var(--ink); font-weight: 500; }
+.admin-who form { margin: 0; }
+.admin-content { padding: 24px; max-width: 1200px; }
+
+/* 역할 표시: 조회 전용은 "못 바꾼다"가 바로 보이게 점선 */
+.role-tag {
+    display: inline-block; padding: 0 8px; border: 1px solid var(--solder); border-radius: 2px;
+    font-size: 12px; font-weight: 500; color: var(--ink-soft); background: var(--silk);
+}
+.role-tag.role-owner { border-color: var(--action); color: var(--action); background: var(--surface); }
+.role-tag.role-viewer { border-style: dashed; }
+
+/* ===== 오늘 할 일: 포장 작업표처럼 "할 일 … 건수" 줄 ===== */
+.worklist { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); max-width: 640px; }
+.worklist li { display: flex; align-items: baseline; gap: 12px; padding: 16px 20px; }
+.worklist li + li { border-top: 1px solid var(--solder); }
+.worklist .what { flex: 1; }
+.worklist .what strong { display: block; font-size: 15px; }
+.worklist .what span { color: var(--ink-soft); font-size: 13px; }
+.worklist .count { font-size: 28px; font-weight: 700; line-height: 1; }
+.worklist .unit { color: var(--ink-soft); }
+.worklist .count.is-zero { color: var(--ink-soft); font-weight: 500; }
+.admin-note { margin: 12px 0 0; color: var(--ink-soft); font-size: 13px; }
+
+/* ===== 촘촘한 표 (목록 화면 공통) ===== */
+.admin-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--solder); }
+.admin-table th, .admin-table td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--solder); vertical-align: middle; }
+.admin-table th { background: var(--silk); font-weight: 500; color: var(--ink-soft); font-size: 13px; white-space: nowrap; }
+.admin-table tbody tr:hover { background: #F7F9FB; }
+.admin-table .num { text-align: right; }
+.admin-table .muted { color: var(--ink-soft); }
+.state-off { color: var(--red); font-weight: 500; }
+
+/* ===== 로그인·권한 없음: 메뉴 없이 가운데 한 장 ===== */
+.admin-gate { flex: 1 0 auto; display: grid; place-items: center; padding: 24px; }
+.gate-card {
+    width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--solder);
+    border-top: 4px solid var(--brand); border-radius: var(--radius); padding: 28px;
+}
+.gate-card .logo { color: var(--ink); font-size: 20px; margin-bottom: 4px; }
+.gate-card .logo small { font-size: 14px; font-weight: 500; color: var(--ink-soft); }
+.gate-card p { margin: 0 0 20px; color: var(--ink-soft); }
+.gate-card label { display: block; margin-bottom: 14px; font-weight: 500; }
+.gate-card input {
+    display: block; width: 100%; height: 40px; margin-top: 6px; padding: 0 10px;
+    border: 1px solid var(--solder); border-radius: var(--radius); font: inherit;
+}
+.gate-card .btn { width: 100%; margin-top: 6px; }
+.gate-card .form-error { margin: 0 0 16px; padding: 10px 12px; border-left: 4px solid var(--red); background: #FDF1F0; color: var(--red); font-weight: 500; }
+
+.forbidden { max-width: 560px; padding: 24px; background: var(--surface); border: 1px solid var(--solder); border-left: 4px solid var(--red); border-radius: var(--radius); }
+.forbidden h2 { margin: 0 0 8px; font-size: 17px; }
+.forbidden p { margin: 0 0 16px; color: var(--ink-soft); }
+
+/* ===== 좁은 화면: 메뉴를 위로 올려 가로로 ===== */
+@media (max-width: 760px) {
+    /* 줄 높이를 정하지 않으면 화면 높이(100vh)의 남는 공간을 메뉴 줄도 나눠 가져 메뉴가 화면 절반을 차지한다 */
+    .admin-shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .admin-nav { padding: 12px 0 0; }
+    .admin-nav .logo { padding: 0 16px 8px; }
+    .admin-nav ul { display: flex; overflow-x: auto; }
+    .admin-nav a { white-space: nowrap; padding: 10px 16px; }
+    .admin-nav a[aria-current="page"]::before { left: 8px; right: 8px; top: auto; bottom: 0; width: auto; height: 4px;
+        background: repeating-linear-gradient(90deg, var(--gold) 0 3px, transparent 3px 6px); }
+    .admin-top { padding: 0 16px; flex-wrap: wrap; height: auto; padding-block: 10px; }
+    .admin-content { padding: 16px; overflow-x: auto; }
+}

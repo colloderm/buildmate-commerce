@@ -2,13 +2,18 @@
 
 namespace Config;
 
+use App\Libraries\AdminSession;
+use App\Services\AdminAuth;
 use App\Services\Checkout;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
 use BuildMate\Shared\Db;
+use BuildMate\Shared\LoginThrottle;
 use BuildMate\Shared\SharedAuth;
 use BuildMate\Shared\SpecialDeals;
 use CodeIgniter\Config\BaseService;
+use CodeIgniter\Session\Handlers\FileHandler;
+use Config\Session as SessionConfig;
 
 /**
  * Services Configuration file.
@@ -95,5 +100,51 @@ class Services extends BaseService
         $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
 
         return new SpecialDeals(Db::connect($database));
+    }
+
+    /**
+     * 관리자 로그인 (4단계 Task 1). 사용: service('adminAuth')
+     *
+     * 관리자 계정은 CI4 쿼리 빌더로, 실패 제한은 고객과 같은 LoginThrottle(PDO, scope 'admin')로 다룬다.
+     */
+    public static function adminAuth(bool $getShared = true): AdminAuth
+    {
+        if ($getShared) {
+            return static::getSharedInstance('adminAuth');
+        }
+
+        $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
+
+        return new AdminAuth(db_connect(), new LoginThrottle(Db::connect($database), 'admin'));
+    }
+
+    /**
+     * CI4 기본 세션 대신 관리자 세션(App\Libraries\AdminSession: 쿠키 Path=/admin, SameSite=Strict)을 만든다 (4단계 Task 1).
+     *
+     * 프레임워크의 Services::session()과 같은 순서이고, 세션을 쓰는 곳이 관리자 화면뿐이라 파일 저장(FileHandler)만 둔다.
+     * shortcut: Config\Session의 driver 설정을 보지 않는다, DB·Redis 세션으로 바꿀 때(7단계 서버 여러 대) 이 함수도 고친다.
+     * 테스트에서는 CIUnitTestCase가 이 서비스를 MockSession으로 바꿔 끼우므로 여기까지 오지 않는다.
+     */
+    public static function session(?SessionConfig $config = null, bool $getShared = true): AdminSession
+    {
+        if ($getShared) {
+            return static::getSharedInstance('session', $config);
+        }
+
+        $config ??= config(SessionConfig::class);
+
+        $driver = new FileHandler($config, service('request')->getIPAddress());
+        $driver->setLogger(service('logger'));
+
+        $session = new AdminSession($driver, $config);
+        $session->setLogger(service('logger'));
+
+        if (session_status() === PHP_SESSION_NONE) {
+            // PHP 세션이 캐시 금지 머리글을 직접 보내므로 CI4 기본 Cache-Control은 뺀다 (프레임워크와 같은 처리)
+            service('response')->removeHeader('Cache-Control');
+            $session->start();
+        }
+
+        return $session;
     }
 }

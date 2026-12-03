@@ -66,6 +66,7 @@ now_ms() { echo $(( $(date +%s%N) / 1000000 )); }
 echo "준비: 회원 ${MEMBERS}명, 특가 재고 ${DEAL_STOCK}개, 동시 ${PARALLEL}, 두 탭 ${TWO_TABS}명, 만료 ${EXPIRE}건"
 read -r PRODUCT DEAL < <(php -r '
     require "/var/www/shared/src/Db.php";
+    require "/var/www/shared/src/LoginThrottle.php";
     require "/var/www/shared/src/SharedAuth.php";
     [, $run, $members, $stock, $out] = $argv;
     $pdo = BuildMate\Shared\Db::connect(getenv("DB_NAME"));

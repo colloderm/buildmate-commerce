@@ -9,6 +9,7 @@
 
 // 레거시는 composer 자동 로딩을 쓰지 않으므로 공유 클래스를 직접 불러온다 (CI4와 같은 파일)
 require_once __DIR__ . '/../../shared/src/Db.php';
+require_once __DIR__ . '/../../shared/src/LoginThrottle.php';   // SharedAuth가 쓰는 로그인 실패 제한 (4단계 Task 1에서 분리)
 require_once __DIR__ . '/../../shared/src/SharedAuth.php';
 require_once __DIR__ . '/../../shared/src/SpecialDeals.php';
 require_once __DIR__ . '/csrf.php';
