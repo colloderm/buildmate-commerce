@@ -3,7 +3,6 @@
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
-use BuildMate\Shared\SharedAuth;
 use CodeIgniter\HTTP\ResponseInterface;
 
 /**
@@ -21,11 +20,9 @@ class Me extends BaseController
      */
     public function show(): ResponseInterface
     {
-        $token = $this->request->getCookie(SharedAuth::COOKIE_NAME);
-
-        // PHP는 "bm_auth[]=x" 같은 쿠키를 배열로 만든다. 문자열이 아니면 비로그인으로 본다.
-        // (그대로 넘기면 문자열만 받는 memberFromToken()에서 타입 에러 → 500이 난다)
-        $member = service('sharedAuth')->memberFromToken(is_string($token) ? $token : null);
+        // 쿠키 확인(배열 쿠키 방어 포함)은 로그인 필터·주문서와 같은 도우미 하나로 한다 (3단계 Task 4)
+        helper('member');
+        $member = current_member();
 
         if ($member === null) {
             return $this->response->setStatusCode(401)->setJSON(['member' => null]);

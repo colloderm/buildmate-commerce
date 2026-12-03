@@ -2,6 +2,7 @@
 
 namespace Config;
 
+use App\Filters\MemberFilter;
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
 use CodeIgniter\Filters\CSRF;
@@ -34,6 +35,8 @@ class Filters extends BaseFilters
         'forcehttps'    => ForceHTTPS::class,
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
+        // 회원 전용 화면: 비로그인이면 레거시 로그인으로 (3단계 Task 4)
+        'member'        => MemberFilter::class,
     ];
 
     /**
@@ -95,7 +98,12 @@ class Filters extends BaseFilters
      *
      * @var array<string, list<string>>
      */
-    public array $methods = [];
+    public array $methods = [
+        // 상태를 바꾸는 요청은 모두 CSRF 토큰 검사 (3단계 Task 4, 프로젝트 품질 규칙).
+        // CI4 화면의 폼에는 csrf_field()로 토큰을 넣는다. 레거시 화면은 자기 _csrf로 검사하므로 겹치지 않는다(ADR 002).
+        // 자동 라우팅은 꺼져 있어(Routes.php에 적은 경로만 열림) 다른 HTTP 메서드로 이 검사를 피할 수 없다.
+        'POST' => ['csrf'],
+    ];
 
     /**
      * List of filter aliases that should run on any

@@ -405,8 +405,10 @@ next; add_to_cart "$PID2" 2
 jreq GET /cart.php
 [ "$STATUS" = 200 ] && grep -qF '지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB' "$BODY" || fail "장바구니에 담은 상품이 없음"
 grep -q 'class="cart-total">2,821,000<small>원</small>' "$BODY" || fail "합계가 2,821,000원이 아님"
-grep -qF '주문 기능은 준비 중입니다' "$BODY" || fail "주문 준비 중 안내가 없음"
-pass "장바구니 화면: 상품 2종, 합계 2,821,000원, 주문 준비 중 안내"
+# 주문하기는 CI4 주문서로 가는 링크(GET)다 (3단계 Task 4). 여기서는 링크만 확인하고 누르지 않는다:
+# 주문서를 열면 재고를 선점하므로, 주문서 흐름은 check-checkout.sh가 따로 확인하고 정리한다
+grep -qF 'href="/checkout">주문하기</a>' "$BODY" || fail "주문하기 링크(/checkout)가 없음"
+pass "장바구니 화면: 상품 2종, 합계 2,821,000원, 주문하기 링크"
 
 # 41. 수량 변경: 2로 바꾸기 / 0·4(재고 초과)·abc는 거부
 next; CSRF=$(extract_csrf); ITEM=$(cart_item "$TEST_EMAIL" "$PID")
