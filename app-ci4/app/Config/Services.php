@@ -2,6 +2,8 @@
 
 namespace Config;
 
+use App\Services\Checkout;
+use App\Services\Payment\MockPaymentGateway;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\SharedAuth;
 use CodeIgniter\Config\BaseService;
@@ -48,5 +50,19 @@ class Services extends BaseService
         $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
 
         return new SharedAuth(Db::connect($database));
+    }
+
+    /**
+     * 주문 생성·결제 서비스 (3단계 Task 5). 사용: service('checkout')
+     *
+     * 주문서 컨트롤러와 모의 결제창 컨트롤러가 같은 방법으로 꺼내 쓴다. PG는 모의 PG만 있다 (실제 PG 연동은 범위 밖).
+     */
+    public static function checkout(bool $getShared = true): Checkout
+    {
+        if ($getShared) {
+            return static::getSharedInstance('checkout');
+        }
+
+        return new Checkout(db_connect(), new MockPaymentGateway());
     }
 }

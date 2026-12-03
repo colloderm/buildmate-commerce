@@ -16,11 +16,13 @@ final class ResetTables
 {
     /** 지우는 순서 = 자식 → 부모 */
     private const TABLES = [
+        'payment_cancels',      // 결제를 가리킴 (3단계 Task 5)
+        'payments',             // 주문을 가리킴 (3단계 Task 5)
         'point_usages',         // 주문·적립 건을 가리킴 (3단계 Task 3)
         'point_entries',        // 회원·주문·주문 상품을 가리킴 (3단계 Task 3)
-        'stock_reservations',   // 회원·상품·주문을 가리킴 (3단계 Task 2)
         'order_item_status_logs',
-        'order_items',
+        'order_items',          // 선점을 가리킴 (3단계 Task 5) → stock_reservations보다 먼저
+        'stock_reservations',   // 회원·상품·주문을 가리킴 (3단계 Task 2)
         'orders',
         'cart_items',
         'login_attempts',

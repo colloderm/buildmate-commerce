@@ -1,0 +1,320 @@
+<?php
+
+namespace App\Services;
+
+use App\Services\Payment\PaymentDeclined;
+use App\Services\Payment\PaymentGateway;
+use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\Database\Exceptions\DatabaseException;
+use CodeIgniter\Exceptions\PageNotFoundException;
+use RuntimeException;
+
+/**
+ * 주문 생성과 결제 (3단계 Task 5, 설계 5.3 · 9.2). 주문서 POST와 모의 결제창이 이 클래스만 부른다.
+ *
+ * 흐름: placeOrder(주문 + 결제 준비, 결제대기) → 고객이 결제창에서 결제 → approve(승인) 또는 fail(실패)
+ *
+ * 중복을 막는 세 장치 (모두 "읽고 판단"이 아니라 DB가 한 건만 통과시킨다)
+ * - 주문: order_key 유일 제약. 같은 키로 연타·새로고침하면 처음 주문 번호를 돌려준다
+ * - 승인: 결제 상태를 "ready일 때만 processing으로" 조건부 UPDATE. 통과한 요청 하나만 PG 승인을 부른다
+ * - 상태: OrderStatus::transition도 "지금 상태일 때만" 바꾼다
+ *
+ * 승인 뒤 우리 쪽 처리(재고 확정, 적립금 사용, 상태 변경, 장바구니 비우기)는 한 트랜잭션이다.
+ * 하나라도 실패하면 전부 되돌리고, 이미 승인된 결제는 망취소해서 "돈은 나갔는데 주문은 없는" 상태를 남기지 않는다.
+ */
+final class Checkout
+{
+    private readonly StockReservation $reservations;
+    private readonly PointLedger $points;
+
+    public function __construct(private readonly BaseConnection $db, private readonly PaymentGateway $gateway)
+    {
+        $this->reservations = new StockReservation($db);
+        $this->points       = new PointLedger($db);
+    }
+
+    /**
+     * 장바구니 전체로 주문을 만든다: 주문 + 주문 상품(결제대기) + 결제(준비). 적립금은 아직 빼지 않는다(승인 때).
+     *
+     * @param array{name: string, phone: string, address: string} $receiver 형식 검사는 컨트롤러가 끝낸 값
+     * @param int $expectedTotal 고객이 본 주문서의 상품 합계. 그사이 가격·수량이 바뀌었으면 다른 금액으로 결제되지 않게 거부한다
+     *
+     * @return string 주문 번호
+     *
+     * @throws CheckoutRejected 주문할 수 없음 (주문은 하나도 생기지 않는다)
+     */
+    public function placeOrder(int $memberId, string $orderKey, array $receiver, int $points, int $expectedTotal): string
+    {
+        $existing = $this->orderNoByKey($memberId, $orderKey);
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $lines = $this->db->table('cart_items ci')
+            ->select('ci.product_id, ci.quantity, p.name, p.price, p.status')
+            ->join('products p', 'p.id = ci.product_id')
+            ->where('ci.member_id', $memberId)
+            ->orderBy('ci.product_id')
+            ->get()->getResultArray();
+        if ($lines === []) {
+            throw new CheckoutRejected('장바구니가 비어 있습니다.');
+        }
+
+        $total = 0;
+        foreach ($lines as &$line) {
+            if ($line['status'] !== 'on_sale') {
+                throw new CheckoutRejected("판매 중지된 상품이 있습니다: {$line['name']}. 장바구니에서 빼 주세요.");
+            }
+            $line['line_total'] = (int) $line['price'] * (int) $line['quantity'];
+            $total += $line['line_total'];
+        }
+        unset($line);
+
+        if ($total !== $expectedTotal) {
+            throw new CheckoutRejected('주문서를 연 뒤 장바구니나 가격이 바뀌었습니다. 주문서를 다시 확인해 주세요.');
+        }
+        if ($points < 0 || $points > $total) {
+            throw new CheckoutRejected('적립금은 0원부터 상품 합계까지 쓸 수 있습니다.');
+        }
+        if ($points > $this->points->balance($memberId)) {
+            throw new CheckoutRejected('보유 적립금보다 많이 쓸 수 없습니다.');
+        }
+
+        // 재고 선점은 주문 트랜잭션 밖에서: reserve()는 스스로 트랜잭션을 열고 닫는다 (안에 넣으면 실패 시 되돌리기가 바깥에 묶인다).
+        // 주문서를 열 때 이미 잡았으면 같은 선점을 그대로 돌려받는다
+        foreach ($lines as &$line) {
+            $line['reservation_id'] = $this->reservations->reserve($memberId, (int) $line['product_id'], (int) $line['quantity']);
+            if ($line['reservation_id'] === null) {
+                throw new CheckoutRejected("재고가 부족합니다: {$line['name']}. 장바구니에서 수량을 확인해 주세요.");
+            }
+        }
+        unset($line);
+
+        $shares  = self::splitPoints($points, array_column($lines, 'line_total'));
+        $orderNo = 'BM' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+        $paid    = $total - $points;
+        $tid     = $this->gateway->prepare($orderNo, $paid);
+        $now     = date('Y-m-d H:i:s');
+
+        $this->db->transBegin();
+        try {
+            $this->db->table('orders')->insert([
+                'order_no' => $orderNo, 'member_id' => $memberId, 'order_key' => $orderKey,
+                'items_total' => $total, 'points_used' => $points, 'paid_total' => $paid,
+                'receiver_name' => $receiver['name'], 'receiver_phone' => $receiver['phone'], 'address' => $receiver['address'],
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+            $orderId = (int) $this->db->insertID();
+
+            foreach ($lines as $i => $line) {
+                $this->db->table('order_items')->insert([
+                    'order_id' => $orderId, 'product_id' => $line['product_id'],
+                    'product_name' => $line['name'], 'unit_price' => $line['price'], 'quantity' => $line['quantity'],
+                    'reservation_id' => $line['reservation_id'], 'line_total' => $line['line_total'],
+                    'points_used' => $shares[$i], 'paid_amount' => $line['line_total'] - $shares[$i],
+                    'status' => OrderStatus::PENDING_PAYMENT, 'created_at' => $now, 'updated_at' => $now,
+                ]);
+            }
+
+            $this->db->table('payments')->insert([
+                'order_id' => $orderId, 'provider' => 'mock', 'tid' => $tid, 'amount' => $paid,
+                'status' => 'ready', 'created_at' => $now, 'updated_at' => $now,
+            ]);
+
+            $this->db->transCommit();
+
+            return $orderNo;
+        } catch (DatabaseException $e) {
+            $this->db->transRollback();
+            // 1062 = 유일 제약 위반: 같은 주문 키로 동시에 들어온 다른 요청이 먼저 만들었다. 그 주문을 돌려준다
+            if ($e->getCode() === 1062 && ($first = $this->orderNoByKey($memberId, $orderKey)) !== null) {
+                return $first;
+            }
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            throw $e;
+        }
+    }
+
+    /**
+     * 결제 승인. 고객이 모의 결제창에서 "결제"를 눌렀을 때.
+     *
+     * @return string 결제 상태: approved | failed | processing(다른 요청이 처리 중)
+     *
+     * @throws PageNotFoundException 없는 주문이거나 남의 주문
+     */
+    public function approve(int $memberId, string $orderNo): string
+    {
+        $order   = $this->findOrder($memberId, $orderNo);
+        $payment = $this->paymentOf((int) $order['id']);
+
+        // 승인 요청은 한 건만 통과: ready → processing에 성공한 요청만 아래로 내려간다 (연타·새로고침·동시 요청)
+        $this->db->table('payments')->where('id', $payment['id'])->where('status', 'ready')
+            ->update(['status' => 'processing', 'updated_at' => date('Y-m-d H:i:s')]);
+        if ($this->db->affectedRows() !== 1) {
+            return $this->paymentOf((int) $order['id'])['status'];
+        }
+
+        try {
+            $this->gateway->approve($payment['tid'], (int) $payment['amount']);
+        } catch (PaymentDeclined $e) {
+            // 거절: 돈이 빠져나가지 않았으니 취소 기록 없이 실패 처리만
+            return $this->failPayment($order, (int) $payment['id'], 'processing', $e->getMessage(), 'system', null);
+        }
+
+        $items = $this->db->table('order_items')->where('order_id', $order['id'])->orderBy('id')->get()->getResultArray();
+        $now   = date('Y-m-d H:i:s');
+
+        $this->db->transBegin();
+        try {
+            foreach ($items as $item) {
+                // 선점이 만료로 풀렸어도 재고가 남아 있으면 다시 잡아 확정한다. 재고가 없으면 여기서 실패
+                if ($item['reservation_id'] === null || ! $this->reservations->consume((int) $item['reservation_id'], (int) $order['id'])) {
+                    throw new RuntimeException("재고 확정 실패: 주문 상품 {$item['id']}");
+                }
+            }
+            if ((int) $order['points_used'] > 0) {
+                $this->points->use($memberId, (int) $order['points_used'], (int) $order['id']);   // 그사이 잔액이 줄었으면 예외
+            }
+            foreach ($items as $item) {
+                OrderStatus::transition($this->db, (int) $item['id'], OrderStatus::PENDING_PAYMENT, OrderStatus::PAID, 'member', $memberId);
+            }
+            // 산 상품만 장바구니에서 뺀다 (주문 뒤에 새로 담은 상품은 남긴다)
+            $this->db->table('cart_items')->where('member_id', $memberId)
+                ->whereIn('product_id', array_column($items, 'product_id'))->delete();
+            $this->db->table('payments')->where('id', $payment['id'])->where('status', 'processing')
+                ->update(['status' => 'approved', 'approved_at' => $now, 'updated_at' => $now]);
+
+            $this->db->transCommit();
+
+            return 'approved';
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            log_message('error', "결제 승인 후 처리 실패, 망취소함 (주문 {$orderNo}): {$e->getMessage()}");
+
+            // 망취소: 돈은 이미 승인됐으므로 바로 취소하고 기록을 남긴다
+            $reason = '주문 처리 중 문제가 생겨 결제를 취소했습니다. 재고나 적립금을 확인한 뒤 다시 주문해 주세요.';
+            $this->gateway->cancel($payment['tid'], (int) $payment['amount'], $reason);
+            $this->db->table('payment_cancels')->insert([
+                'payment_id' => $payment['id'], 'amount' => $payment['amount'], 'reason' => $reason, 'created_at' => date('Y-m-d H:i:s'),
+            ]);
+
+            return $this->failPayment($order, (int) $payment['id'], 'processing', $reason, 'system', null);
+        }
+    }
+
+    /**
+     * 결제창에서 실패 (잔액 부족 흉내, 결제 포기). 주문 상품은 취소, 재고는 반환. 적립금은 아직 쓰지 않았으니 그대로.
+     *
+     * @return string 결제 상태: failed, 이미 승인·처리 중이면 그 상태 (늦게 도착한 실패 요청은 아무것도 바꾸지 않는다)
+     *
+     * @throws PageNotFoundException 없는 주문이거나 남의 주문
+     */
+    public function fail(int $memberId, string $orderNo, string $reason): string
+    {
+        $order = $this->findOrder($memberId, $orderNo);
+
+        return $this->failPayment($order, (int) $this->paymentOf((int) $order['id'])['id'], 'ready', $reason, 'member', $memberId);
+    }
+
+    /**
+     * 화면용 주문 조회: 주문 + items(주문 상품) + payment(결제).
+     *
+     * @throws PageNotFoundException 없는 주문이거나 남의 주문
+     */
+    public function order(int $memberId, string $orderNo): array
+    {
+        $order            = $this->findOrder($memberId, $orderNo);
+        $order['items']   = $this->db->table('order_items')->where('order_id', $order['id'])->orderBy('id')->get()->getResultArray();
+        $order['payment'] = $this->paymentOf((int) $order['id']);
+
+        return $order;
+    }
+
+    /**
+     * 적립금을 줄 금액 비율로 나눈다 (원 미만 버림, 남는 원은 마지막 줄).
+     * 합계는 언제나 $points와 같고, 어느 줄도 그 줄 금액을 넘지 않는다 (실결제액이 음수가 되지 않게).
+     *
+     * @param list<int> $lineTotals
+     * @return list<int>
+     */
+    private static function splitPoints(int $points, array $lineTotals): array
+    {
+        $total  = array_sum($lineTotals);
+        $last   = count($lineTotals) - 1;
+        $shares = [];
+        foreach ($lineTotals as $i => $lineTotal) {
+            $shares[$i] = $i === $last ? $points - array_sum($shares) : intdiv($points * $lineTotal, $total);
+        }
+
+        // 적립금이 합계에 가까우면 버린 원이 쌓여 마지막 줄 몫이 그 줄 금액을 넘을 수 있다 → 넘친 만큼 앞줄의 남는 칸으로 옮긴다
+        $over = $shares[$last] - $lineTotals[$last];
+        for ($i = 0; $over > 0 && $i < $last; $i++) {
+            $move = min($over, $lineTotals[$i] - $shares[$i]);
+            $shares[$i]    += $move;
+            $shares[$last] -= $move;
+            $over          -= $move;
+        }
+
+        return $shares;
+    }
+
+    /**
+     * 결제를 실패로 끝낸다: 결제 실패(이유) + 주문 상품 취소 + 선점 해제를 한 트랜잭션으로.
+     * 결제가 $from 상태일 때만 바꾼다. 아니면(이미 승인·실패) 아무것도 바꾸지 않고 지금 상태를 돌려준다.
+     */
+    private function failPayment(array $order, int $paymentId, string $from, string $reason, string $actorType, ?int $actorId): string
+    {
+        $now = date('Y-m-d H:i:s');
+
+        $this->db->transBegin();
+        try {
+            $this->db->table('payments')->where('id', $paymentId)->where('status', $from)
+                ->update(['status' => 'failed', 'fail_reason' => mb_substr($reason, 0, 200), 'updated_at' => $now]);
+            if ($this->db->affectedRows() !== 1) {
+                $this->db->transRollback();
+
+                return $this->paymentOf((int) $order['id'])['status'];
+            }
+
+            $items = $this->db->table('order_items')->where('order_id', $order['id'])
+                ->where('status', OrderStatus::PENDING_PAYMENT)->get()->getResultArray();
+            foreach ($items as $item) {
+                OrderStatus::transition($this->db, (int) $item['id'], OrderStatus::PENDING_PAYMENT, OrderStatus::CANCELLED, $actorType, $actorId);
+                if ($item['reservation_id'] !== null) {
+                    $this->reservations->release((int) $item['reservation_id']);   // 이미 풀린 선점이면 아무 일도 없다
+                }
+            }
+
+            $this->db->transCommit();
+
+            return 'failed';
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            throw $e;
+        }
+    }
+
+    /** 내 주문만 찾는다. 남의 주문 번호는 "없는 주문"과 똑같이 404 (주문이 있다는 사실도 알려 주지 않는다) */
+    private function findOrder(int $memberId, string $orderNo): array
+    {
+        $order = $this->db->table('orders')->where('order_no', $orderNo)->where('member_id', $memberId)->get()->getRowArray();
+
+        return $order ?? throw PageNotFoundException::forPageNotFound();
+    }
+
+    private function paymentOf(int $orderId): array
+    {
+        return $this->db->table('payments')->where('order_id', $orderId)->get()->getRowArray()
+            ?? throw new RuntimeException("결제가 없는 주문입니다: {$orderId}");
+    }
+
+    private function orderNoByKey(int $memberId, string $orderKey): ?string
+    {
+        $row = $this->db->table('orders')->select('order_no')
+            ->where('order_key', $orderKey)->where('member_id', $memberId)->get()->getRow();
+
+        return $row?->order_no;
+    }
+}
