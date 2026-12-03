@@ -2,10 +2,10 @@
 
 namespace App\Commands;
 
+use App\Services\AdminActionRejected;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 use Config\AdminPermissions;
-use InvalidArgumentException;
 
 /**
  * 관리자 계정 만들기 (4단계 Task 1). 첫 owner는 화면이 아니라 이 명령으로만 만든다.
@@ -14,7 +14,8 @@ use InvalidArgumentException;
  *   비밀번호는 옵션으로 받지 않고 물어본다(옵션이면 셸 기록·프로세스 목록에 남는다). 터미널이면 입력이 화면에 보이지 않고
  *   한 번 더 확인한다. 파이프로 넣을 수도 있다: printf '%s\n' "$PW" | php spark admin:create … (검증 스크립트용)
  *
- * 비밀번호를 시더·저장소에 넣지 않으려는 것이 이 명령을 두는 이유다. 규칙(12자 이상 등)은 AdminAuth::create 한 곳에 있다.
+ * 비밀번호를 시더·저장소에 넣지 않으려는 것이 이 명령을 두는 이유다. 규칙(12자 이상 등)은 AdminAccounts::create 한 곳에 있고,
+ * 작업 로그에는 "서버 명령"(admin_id 없음)으로 남는다 (Task 2).
  */
 class CreateAdmin extends BaseCommand
 {
@@ -42,8 +43,8 @@ class CreateAdmin extends BaseCommand
         }
 
         try {
-            $id = service('adminAuth')->create($email, $name, $role, $password);
-        } catch (InvalidArgumentException $e) {
+            $id = service('adminAccounts')->create(null, $email, $name, $role, $password);
+        } catch (AdminActionRejected $e) {
             CLI::error($e->getMessage());
 
             return EXIT_USER_INPUT;

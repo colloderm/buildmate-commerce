@@ -5,11 +5,9 @@ namespace App\Services;
 use BuildMate\Shared\LoginThrottle;
 use BuildMate\Shared\SharedAuth;
 use CodeIgniter\Database\BaseConnection;
-use Config\AdminPermissions;
-use InvalidArgumentException;
 
 /**
- * 관리자 로그인 (4단계 Task 1). 사용: service('adminAuth')
+ * 관리자 로그인 (4단계 Task 1). 사용: service('adminAuth'). 계정 만들기·수정은 AdminAccounts (Task 2에서 옮김)
  *
  * 고객 로그인(SharedAuth: 토큰 테이블 + bm_auth 쿠키)과 완전히 분리한다(ADR 003).
  * 관리자 화면은 전부 CI4라서 레거시와 로그인을 나눌 필요가 없으므로 CI4 세션(쿠키 bm_admin, Path=/admin)을 쓴다.
@@ -26,8 +24,6 @@ final class AdminAuth
     public const IDLE_SECONDS = 1800;
     /** 로그인한 지 이 시간(8시간)이 지나면 계속 쓰고 있어도 로그아웃 (하루 근무 한 번 로그인) */
     public const MAX_SESSION_SECONDS = 28800;
-    /** 관리자 권한이 더 커서 고객(8자)보다 길게 */
-    public const MIN_PASSWORD_LENGTH = 12;
 
     private const SESSION_KEYS = ['admin_id', 'admin_login_at', 'admin_seen_at'];
 
@@ -35,48 +31,6 @@ final class AdminAuth
         private readonly BaseConnection $db,
         private readonly LoginThrottle $throttle,
     ) {
-    }
-
-    /**
-     * 관리자 계정을 만든다 (spark admin:create, Task 2의 계정 관리 화면이 함께 씀).
-     *
-     * @throws InvalidArgumentException 화면·명령에 그대로 보여 줄 이유
-     */
-    public function create(string $email, string $name, string $role, string $password): int
-    {
-        $email = trim($email);
-        $name  = trim($name);
-
-        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || mb_strlen($email) > 190) {
-            throw new InvalidArgumentException('이메일 형식이 맞지 않습니다.');
-        }
-        if ($name === '' || mb_strlen($name) > 50) {
-            throw new InvalidArgumentException('이름은 1~50자로 적어 주세요.');
-        }
-        if (! isset(AdminPermissions::ROLES[$role])) {
-            throw new InvalidArgumentException('역할은 ' . implode(', ', array_keys(AdminPermissions::ROLES)) . ' 중 하나입니다.');
-        }
-        if (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
-            throw new InvalidArgumentException('비밀번호는 ' . self::MIN_PASSWORD_LENGTH . '자 이상이어야 합니다.');
-        }
-        // 이메일 비교는 DB 정렬 규칙(대소문자 무시)을 따른다. 동시에 같은 이메일을 만들면 UNIQUE 키가 둘째를 막는다
-        // shortcut: 그때 둘째는 이 문구 대신 DB 오류로 끝난다, 계정 만들기는 owner 한두 명만 하는 일이라 그대로 둔다
-        if ($this->db->table('admins')->where('email', $email)->countAllResults() > 0) {
-            throw new InvalidArgumentException('이미 등록된 이메일입니다.');
-        }
-
-        $now = date('Y-m-d H:i:s');
-        $this->db->table('admins')->insert([
-            'email'         => $email,
-            'name'          => $name,
-            'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-            'role'          => $role,
-            'is_active'     => 1,
-            'created_at'    => $now,
-            'updated_at'    => $now,
-        ]);
-
-        return (int) $this->db->insertID();
     }
 
     /**

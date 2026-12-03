@@ -32,5 +32,13 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->post('login', 'Admin\Auth::login');
     $routes->post('logout', 'Admin\Auth::logout');
     $routes->get('/', 'Admin\Home::index', ['filter' => 'admin:dashboard.view']);         // 첫 화면 (오늘 할 일)
-    $routes->get('admins', 'Admin\Admins::index', ['filter' => 'admin:admins.manage']);   // 관리자 계정 목록 (Task 2에서 만들기·수정)
+    // 관리자 계정 목록·만들기·역할/사용 여부 수정 (Task 1 목록, Task 2 나머지). 변경은 작업 로그에 남는다
+    $routes->get('admins', 'Admin\Admins::index', ['filter' => 'admin:admins.manage']);
+    $routes->post('admins', 'Admin\Admins::create', ['filter' => 'admin:admins.manage']);
+    $routes->get('admins/(:num)', 'Admin\Admins::edit/$1', ['filter' => 'admin:admins.manage']);
+    $routes->post('admins/(:num)', 'Admin\Admins::update/$1', ['filter' => 'admin:admins.manage']);
+    $routes->get('logs', 'Admin\Logs::index', ['filter' => 'admin:logs.view']);                  // 작업 로그 (Task 2, owner만)
+    // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
+    $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
+    $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);
 });

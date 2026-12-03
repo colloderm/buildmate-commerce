@@ -3,6 +3,8 @@
 namespace Config;
 
 use App\Libraries\AdminSession;
+use App\Services\AdminAccounts;
+use App\Services\AdminActivity;
 use App\Services\AdminAuth;
 use App\Services\Checkout;
 use App\Services\OrderCancellation;
@@ -116,6 +118,26 @@ class Services extends BaseService
         $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
 
         return new AdminAuth(db_connect(), new LoginThrottle(Db::connect($database), 'admin'));
+    }
+
+    /** 관리자 작업 로그 쓰기 (4단계 Task 2). 사용: service('adminActivity'). 변경과 같은 트랜잭션 안에서만 쓴다 */
+    public static function adminActivity(bool $getShared = true): AdminActivity
+    {
+        if ($getShared) {
+            return static::getSharedInstance('adminActivity');
+        }
+
+        return new AdminActivity(db_connect());
+    }
+
+    /** 관리자 계정 만들기·역할·사용 여부·비밀번호 (4단계 Task 2). 사용: service('adminAccounts') */
+    public static function adminAccounts(bool $getShared = true): AdminAccounts
+    {
+        if ($getShared) {
+            return static::getSharedInstance('adminAccounts');
+        }
+
+        return new AdminAccounts(db_connect(), static::adminActivity());
     }
 
     /**

@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 #
-# 관리자 로그인·권한 끝-끝 검증 (4단계 Task 1)
+# 관리자 로그인·권한·계정 관리 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계 추가)
 #
 # 무엇을: 실제 HTTP 요청으로 관리자 로그인 흐름과 경계를 확인한다.
 #   - 비로그인·고객 쿠키만 있는 요청은 관리자 로그인으로
 #   - 관리자 세션 쿠키 bm_admin 속성(Path=/admin, HttpOnly, SameSite=Strict), 로그인하면 세션 번호가 바뀜(세션 고정 방지)
 #   - 역할별 메뉴와 403 (viewer → 관리자 계정 화면), 로그아웃 후 옛 쿠키로 못 들어옴, 5번 실패 → 잠김 문구
-#   (로그인 없는 POST → 401은 아직 권한이 필요한 POST 화면이 없어 phpunit AdminAccessTest가 시험용 경로로 확인한다)
+#   - (Task 2) viewer의 계정 만들기 POST → 403, owner가 만든 계정·끈 계정이 작업 로그에 남음, 꺼진 계정의 열린 세션이 끊김,
+#     자기 계정 끄기 → 422
 # 왜:     phpunit은 MockSession을 써서 실제 세션 쿠키 머리글·nginx 경로 분기를 못 본다. 그건 실제 요청으로만 확인된다.
 # 실행:   docker compose exec php bash /var/www/scripts/check-admin.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 실패하면 이유와 응답 일부를 보여 주고 종료 코드 1
-# 정리:   이 실행이 만든 임시 관리자 2명·고객 1명·실패 기록을 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
+# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명·실패 기록을 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
 #
 set -u
 
@@ -18,12 +19,14 @@ BASE="${BASE_URL:-http://nginx}"
 RUN="$(date +%s)-$$"
 OWNER_EMAIL="check-owner-${RUN}@buildmate.test"
 VIEWER_EMAIL="check-viewer-${RUN}@buildmate.test"
+STAFF_EMAIL="check-staff-${RUN}@buildmate.test"   # Task 2: owner가 화면에서 만드는 계정
 CUSTOMER_EMAIL="check-customer-${RUN}@buildmate.test"
 LOCK_EMAIL="check-lock-${RUN}@buildmate.test"   # 없는 관리자 이메일: 잠김 확인용 (진짜 계정을 잠그지 않으려고)
 PASSWORD="check-$(head -c 9 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # 실행마다 새로 만드는 24자 비밀번호
 FAIL_MSG='이메일 또는 비밀번호가 맞지 않습니다.'
 
 JAR="$(mktemp)"
+STAFF_JAR="$(mktemp)"   # 두 번째 브라우저 (만든 계정으로 로그인)
 HDR="$(mktemp)"
 BODY="$(mktemp)"
 
@@ -39,12 +42,17 @@ sql_one() {
 spark() { su -s /bin/sh www-data -c "cd /var/www/app-ci4 && php spark $*"; }
 
 cleanup() {
-    rm -f "$JAR" "$HDR" "$BODY"
+    rm -f "$JAR" "$STAFF_JAR" "$HDR" "$BODY"
     local email
-    for email in "$OWNER_EMAIL" "$VIEWER_EMAIL" "$LOCK_EMAIL" "$CUSTOMER_EMAIL"; do
+    for email in "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" "$LOCK_EMAIL" "$CUSTOMER_EMAIL"; do
         sql_one "DELETE FROM login_attempts WHERE email_hash = SHA2(LOWER(?), 256)" "$email" >/dev/null 2>&1 || true
     done
-    sql_one "DELETE FROM admins WHERE email IN (?, ?)" "$OWNER_EMAIL" "$VIEWER_EMAIL" >/dev/null 2>&1 || true
+    # 작업 로그가 관리자를 RESTRICT로 가리키므로 임시 관리자가 남긴·받은 로그를 먼저 지운다 (화면에는 로그 지우기가 없다, 검증용 정리만)
+    sql_one "DELETE FROM admin_action_logs
+              WHERE admin_id IN (SELECT id FROM admins WHERE email IN (?, ?, ?))
+                 OR (target_type = 'admin' AND target_id IN (SELECT id FROM admins WHERE email IN (?, ?, ?)))" \
+        "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" >/dev/null 2>&1 || true
+    sql_one "DELETE FROM admins WHERE email IN (?, ?, ?)" "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" >/dev/null 2>&1 || true
     sql_one "DELETE FROM members WHERE email = ?" "$CUSTOMER_EMAIL" >/dev/null 2>&1 || true   # 로그인 토큰은 CASCADE
 }
 trap cleanup EXIT
@@ -175,5 +183,58 @@ done
 [ "$STATUS" = 422 ] && grep -qF '10분' "$BODY" || fail "5번 실패 뒤 잠김 문구가 없음"
 [ "$(sql_one "SELECT COUNT(*) FROM login_attempts WHERE scope = 'admin' AND email_hash = SHA2(LOWER(?), 256)" "$LOCK_EMAIL")" = 5 ] || fail "관리자 실패 기록이 scope=admin으로 5줄이 아님"
 pass "5번 실패 → 잠김 문구, 기록은 scope=admin"
+
+# ----- Task 2: 계정 관리와 작업 로그 -----
+
+# 13. viewer는 계정을 못 만든다: 403, 계정·로그 그대로
+next; : > "$JAR"
+login_as "$VIEWER_EMAIL"
+req GET /admin
+req POST /admin/admins --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "email=${STAFF_EMAIL}" \
+    --data-urlencode "name=몰래" --data-urlencode "role=owner" --data-urlencode "password=${PASSWORD}"
+[ "$STATUS" = 403 ] || fail "viewer의 계정 만들기 POST는 403이어야 함"
+[ "$(sql_one "SELECT COUNT(*) FROM admins WHERE email = ?" "$STAFF_EMAIL")" = 0 ] || fail "viewer POST로 계정이 생김"
+pass "viewer 계정 만들기 POST → 403, 계정 안 생김"
+
+# 14. owner가 화면에서 운영자를 만든다 → 303, 작업 로그 1줄(누가 = 검증 대표, 비밀번호 없음)
+next; : > "$JAR"
+login_as "$OWNER_EMAIL"
+OWNER_ID=$(sql_one "SELECT id FROM admins WHERE email = ?" "$OWNER_EMAIL")
+req GET /admin/admins
+req POST /admin/admins --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "email=${STAFF_EMAIL}" \
+    --data-urlencode "name=검증 운영자" --data-urlencode "role=operator" --data-urlencode "password=${PASSWORD}"
+STAFF_ID=$(sql_one "SELECT id FROM admins WHERE email = ?" "$STAFF_EMAIL")
+[ "$STATUS" = 303 ] && [ -n "$STAFF_ID" ] && [ "$(location)" = "/admin/admins?created=${STAFF_ID}" ] || fail "owner 계정 만들기는 303 → ?created= 이어야 함 (Location: $(location))"
+[ "$(sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE admin_id = ? AND action = 'admin.create' AND target_id = ?" "$OWNER_ID" "$STAFF_ID")" = 1 ] || fail "만들기 작업 로그가 1줄이 아님"
+[ "$(sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE target_id = ? AND (after_data LIKE ? OR after_data LIKE '%\$2y\$%')" "$STAFF_ID" "%${PASSWORD}%")" = 0 ] || fail "작업 로그에 비밀번호가 들어감"
+pass "owner 화면에서 계정 만들기 → 303, 작업 로그 1줄(비밀번호 없음)"
+
+# 15. 만든 계정으로 다른 브라우저에서 로그인 → owner가 끄면 그 세션은 다음 요청에서 로그인 화면으로
+next; OWNER_JAR="$JAR"; JAR="$STAFF_JAR"
+login_as "$STAFF_EMAIL"
+[ "$STATUS" = 303 ] || fail "새 운영자 로그인 실패"
+req GET /admin
+[ "$STATUS" = 200 ] || fail "새 운영자 /admin이 200이 아님"
+JAR="$OWNER_JAR"
+req GET "/admin/admins/${STAFF_ID}"
+req POST "/admin/admins/${STAFF_ID}" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "role=viewer"   # 사용 중 상자 안 보냄 = 끄기
+[ "$STATUS" = 303 ] && [ "$(location)" = "/admin/admins?updated=${STAFF_ID}" ] || fail "owner 계정 수정은 303 → ?updated= 이어야 함"
+JAR="$STAFF_JAR"
+req GET /admin
+[ "$STATUS" = 302 ] && [[ "$(location)" == /admin/login* ]] || fail "꺼진 계정의 세션으로 /admin이 열림"
+JAR="$OWNER_JAR"
+pass "owner가 끈 계정: 열려 있던 세션이 다음 요청에서 로그인 화면으로"
+
+# 16. 작업 로그 화면에 수정 내용이 사람 말로 보이고, 자기 계정 끄기는 422
+next; req GET /admin/logs
+[ "$STATUS" = 200 ] || fail "owner /admin/logs가 200이 아님"
+for text in '계정 만들기' '계정 수정' '역할: 운영자 → 조회 전용' '상태: 사용 중 → 꺼짐' '검증 운영자'; do
+    grep -qF "$text" "$BODY" || fail "작업 로그 화면에 '${text}'가 없음"
+done
+req GET "/admin/admins/${OWNER_ID}"
+req POST "/admin/admins/${OWNER_ID}" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "role=owner"
+[ "$STATUS" = 422 ] && grep -qF '자기 계정' "$BODY" || fail "자기 계정 끄기는 422 + '자기 계정'이어야 함"
+[ "$(sql_one "SELECT is_active FROM admins WHERE id = ?" "$OWNER_ID")" = 1 ] || fail "자기 계정 끄기가 실제로 적용됨"
+pass "작업 로그: '역할: 운영자 → 조회 전용', '상태: 사용 중 → 꺼짐' / 자기 계정 끄기 → 422"
 
 echo "ALL CHECKS PASSED"
