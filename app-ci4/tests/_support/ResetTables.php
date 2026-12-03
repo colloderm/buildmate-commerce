@@ -29,6 +29,7 @@ final class ResetTables
         'special_deals',        // 상품을 가리킴 (3단계 Task 6)
         'cart_items',
         'login_attempts',
+        'admins',               // 관리자 계정 (4단계 Task 1). 작업 로그(Task 2)가 생기면 그보다 뒤에 둔다
         'auth_tokens',
         'members',
         'products',

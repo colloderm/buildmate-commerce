@@ -24,3 +24,13 @@ $routes->group('orders', ['filter' => 'member'], static function (RouteCollectio
     $routes->post('(:segment)/items/(:num)/cancel', 'Orders::cancel/$1/$2');    // 주문 상품 한 줄 취소
     $routes->post('(:segment)/items/(:num)/confirm', 'Orders::confirm/$1/$2');  // 주문 상품 한 줄 구매 확정
 });
+
+// 관리자 (4단계). 고객 로그인과 분리된 관리자 세션. 로그인·로그아웃 말고는 전부 'admin:권한' 필터를 붙인다:
+// 빼먹으면 Tests\Feature\Admin\AdminAccessTest가 실패한다. 권한 이름은 Config\AdminPermissions 표에 있는 것만
+$routes->group('admin', static function (RouteCollection $routes): void {
+    $routes->get('login', 'Admin\Auth::form');                    // 관리자 로그인 화면
+    $routes->post('login', 'Admin\Auth::login');
+    $routes->post('logout', 'Admin\Auth::logout');
+    $routes->get('/', 'Admin\Home::index', ['filter' => 'admin:dashboard.view']);         // 첫 화면 (오늘 할 일)
+    $routes->get('admins', 'Admin\Admins::index', ['filter' => 'admin:admins.manage']);   // 관리자 계정 목록 (Task 2에서 만들기·수정)
+});

@@ -31,7 +31,8 @@ class Session extends BaseConfig
      *
      * The session cookie name, must contain only [0-9a-z_-] characters
      */
-    public string $cookieName = 'ci_session';
+    // 관리자 로그인 세션 쿠키 (4단계 Task 1). CI4 세션은 관리자 화면에서만 쓴다(App\Libraries\AdminSession)
+    public string $cookieName = 'bm_admin';
 
     /**
      * --------------------------------------------------------------------------
@@ -41,7 +42,8 @@ class Session extends BaseConfig
      * The number of SECONDS you want the session to last.
      * Setting to 0 (zero) means expire when the browser is closed.
      */
-    public int $expiration = 7200;
+    // 세션 파일·쿠키 수명 = 관리자 로그인 최대 8시간(AdminAuth::MAX_SESSION_SECONDS). 30분 무활동은 AdminAuth가 따로 검사한다
+    public int $expiration = 28800;
 
     /**
      * --------------------------------------------------------------------------
