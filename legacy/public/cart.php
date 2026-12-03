@@ -8,7 +8,7 @@
  * 수정·삭제는 항상 "WHERE id = ? AND member_id = (로그인한 회원)"으로 한다.
  * 항목 번호만 바꿔 보내서 다른 회원의 장바구니를 건드리는 공격이 와도 바뀌는 줄이 0개가 된다.
  *
- * 주문하기는 3단계(CI4 주문서)에서 생긴다. 지금은 "준비 중"으로 분명히 표시한다 (설계 2.3).
+ * 주문하기는 CI4 주문서(/checkout)로 가는 링크다 (3단계 Task 4). 주문할 수 있는 상품이 있을 때만 보인다.
  */
 require_once __DIR__ . '/../inc/bootstrap.php';
 
@@ -155,7 +155,14 @@ require __DIR__ . '/../inc/layout_header.php';
             <aside class="cart-summary" aria-label="합계">
                 <p class="summary-line">주문할 수 있는 상품 <?= $orderable ?>종</p>
                 <p class="summary-total">합계 <strong class="cart-total"><?= format_price($total) ?><small>원</small></strong></p>
-                <p class="summary-note">주문 기능은 준비 중입니다. 담아 둔 상품은 그대로 저장됩니다.</p>
+                <?php if ($orderable > 0): ?>
+                    <!-- 주문서는 CI4 화면이다. 레거시 → CI4는 링크(GET)로만 넘어간다 (ADR 002).
+                         주문서를 여는 순간 재고를 30분 잡아 두므로, 그 사실을 미리 알려 준다 -->
+                    <a class="btn pay" href="/checkout">주문하기</a>
+                    <p class="summary-note">주문서를 열면 담은 상품의 재고를 30분 동안 잡아 둡니다.</p>
+                <?php else: ?>
+                    <p class="summary-note">지금 주문할 수 있는 상품이 없습니다. 위 안내에 따라 장바구니를 정리해 주세요.</p>
+                <?php endif; ?>
             </aside>
         </div>
     <?php endif; ?>

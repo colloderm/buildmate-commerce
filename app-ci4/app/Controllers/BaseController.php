@@ -46,4 +46,23 @@ abstract class BaseController extends Controller
         // Preload any models, libraries, etc, here.
         // $this->session = service('session');
     }
+
+    /**
+     * 쇼핑몰 공통 레이아웃(Views/layouts/shop.php)에 넘길 값 (3단계 Task 4).
+     *
+     * 머리글은 레거시와 같은 모양이어야 하므로 레거시 layout_header.php가 보여 주는 것과 같은 값을 모은다:
+     * 회원 이름, 장바구니에 담긴 상품 종류 수(배지), 카테고리 줄. 뷰는 DB를 직접 읽지 않고 이 값만 쓴다.
+     *
+     * @param array{id: int, name: string} $member 로그인 회원 (current_member())
+     */
+    protected function shopLayoutData(array $member): array
+    {
+        $db = db_connect();
+
+        return [
+            'member'     => $member,
+            'cartCount'  => $db->table('cart_items')->where('member_id', $member['id'])->countAllResults(),
+            'categories' => $db->table('categories')->select('slug, name')->orderBy('sort_order')->get()->getResultArray(),
+        ];
+    }
 }
