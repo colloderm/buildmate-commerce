@@ -36,6 +36,47 @@ if ($product === false) {
 $deal    = deals()->active([(int) $product['id']])[(int) $product['id']] ?? null;
 $max_qty = min($deal === null ? MAX_CART_QTY : \BuildMate\Shared\SpecialDeals::MAX_PER_MEMBER, (int) $product['stock']);
 
+// 리뷰 (3단계 Task 8): 숨기지 않은 리뷰의 수·평균과 최근 20건, 그 사진들
+$stmt = db()->prepare('SELECT COUNT(*) AS total, AVG(rating) AS average FROM reviews WHERE product_id = ? AND is_hidden = 0');
+$stmt->execute([$product['id']]);
+$review_stats = $stmt->fetch();
+
+// shortcut: 최근 20건만 보여 준다(쪽 나누기 없음). 리뷰가 많은 상품이 생기면 목록 화면처럼 page를 붙인다
+$stmt = db()->prepare(
+    'SELECT r.id, r.rating, r.content, r.created_at, m.name
+       FROM reviews r
+       JOIN members m ON m.id = r.member_id
+      WHERE r.product_id = ? AND r.is_hidden = 0
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT 20'
+);
+$stmt->execute([$product['id']]);
+$reviews = $stmt->fetchAll();
+
+$review_photos = [];   // 리뷰 번호 → 사진 번호 목록
+if ($reviews !== []) {
+    $ids  = array_column($reviews, 'id');
+    $stmt = db()->prepare(
+        'SELECT id, review_id FROM review_photos WHERE review_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY review_id, sort_order'
+    );
+    $stmt->execute($ids);
+    foreach ($stmt->fetchAll() as $photo) {
+        $review_photos[$photo['review_id']][] = (int) $photo['id'];
+    }
+}
+
+/** 별점을 슬롯 접점 5개로 그린다 (채운 접점 = 점수). 화면 읽기 프로그램에는 글로 알려 준다 */
+function rating_pins(float $score, string $label): string
+{
+    $filled = (int) round($score);
+    $pins   = '';
+    for ($i = 1; $i <= 5; $i++) {
+        $pins .= '<span class="' . ($i <= $filled ? 'is-on' : '') . '"></span>';
+    }
+
+    return '<span class="pins" role="img" aria-label="' . e($label) . '">' . $pins . '</span>';
+}
+
 $page_title       = $product['name'];
 $current_category = $product['category_slug'];   // 카테고리 메뉴에서 이 상품의 카테고리를 강조
 require __DIR__ . '/../inc/layout_header.php';
@@ -82,5 +123,44 @@ require __DIR__ . '/../inc/layout_header.php';
             <p><?= nl2br(e($product['description'])) ?></p>
         </section>
     <?php endif; ?>
+
+    <!-- 리뷰 (3단계 Task 8). 쓰기는 구매 확정한 고객만, 주문 상세의 "리뷰 쓰기"에서. 작성자 이름은 첫 글자만 보인다 -->
+    <section class="reviews" id="reviews" aria-labelledby="reviews-title">
+        <div class="reviews-head">
+            <h2 id="reviews-title">리뷰 <span class="total"><?= (int) $review_stats['total'] ?></span></h2>
+            <?php if ((int) $review_stats['total'] > 0): ?>
+                <?php $average = number_format((float) $review_stats['average'], 1); ?>
+                <p class="reviews-average"><strong><?= e($average) ?></strong><?= rating_pins((float) $review_stats['average'], "평균 별점 5점 중 {$average}점") ?></p>
+            <?php endif; ?>
+        </div>
+
+        <?php if ($reviews === []): ?>
+            <p class="reviews-empty">아직 리뷰가 없습니다. 이 상품을 사고 구매를 확정하면 주문 상세에서 리뷰를 쓸 수 있습니다.</p>
+        <?php else: ?>
+            <ul class="review-list">
+                <?php foreach ($reviews as $review): ?>
+                    <li class="review">
+                        <p class="review-meta">
+                            <?= rating_pins((float) $review['rating'], "별점 5점 중 {$review['rating']}점") ?>
+                            <span class="review-score"><?= (int) $review['rating'] ?>점</span>
+                            <span><?= e(mb_substr($review['name'], 0, 1)) ?>**</span>
+                            <span><?= e(date('Y.m.d', strtotime($review['created_at']))) ?></span>
+                        </p>
+                        <p class="review-text"><?= nl2br(e($review['content'])) ?></p>
+                        <?php if (isset($review_photos[$review['id']])): ?>
+                            <div class="review-photos">
+                                <?php foreach ($review_photos[$review['id']] as $n => $photo_id): ?>
+                                    <a href="/review_photo.php?id=<?= $photo_id ?>" target="_blank" rel="noopener">
+                                        <img src="/review_photo.php?id=<?= $photo_id ?>" alt="리뷰 사진 <?= $n + 1 ?>" width="88" height="88" loading="lazy">
+                                    </a>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+        <p class="reviews-note">구매를 확정한 고객만 리뷰를 쓸 수 있습니다.</p>
+    </section>
 </main>
 <?php require __DIR__ . '/../inc/layout_footer.php'; ?>

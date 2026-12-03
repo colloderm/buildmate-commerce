@@ -22,6 +22,9 @@ application/logs/*
 .env.*
 !.env.example
 
+# 회원이 올린 리뷰 사진 (3단계 Task 8, 웹 루트 밖 저장 폴더)
+/legacy/storage/
+
 # 에디터 / OS 자동 생성 파일
 .idea/
 .vscode/

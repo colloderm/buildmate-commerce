@@ -281,6 +281,14 @@ function stock_status(int $stock): array
 const MAX_CART_QTY = 99;
 
 /**
+ * 리뷰 사진 (3단계 Task 8). 저장은 review_write.php, 내려 주기는 review_photo.php.
+ * 폴더는 웹 루트(legacy/public) 밖이라 주소로 직접 열 수 없다. 파일은 무작위 이름으로만 저장한다.
+ * 형식은 확장자가 아니라 파일 내용으로 판별한 값만 받고, 내려 줄 때 그 값으로 Content-Type을 고정한다.
+ */
+const REVIEW_PHOTO_DIR   = __DIR__ . '/../storage/review-photos';
+const REVIEW_PHOTO_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+
+/**
  * 로그인한 회원을 돌려준다. 로그인하지 않았으면 로그인 화면으로 보내고 끝낸다.
  * $return: 로그인한 뒤 돌아올 주소 (safe_return_path()로 다시 검사한다)
  * $reason: 로그인 화면에 보여 줄 안내 (화면마다 왜 로그인이 필요한지 다르게 알려 준다, 2단계 Task 7)

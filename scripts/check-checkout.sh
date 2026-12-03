@@ -25,6 +25,8 @@ PAR="$(mktemp)"   # 동시 요청 결과 파일 이름의 앞부분 (요청마�
 TEST_EMAIL="checkout-$(date +%s)-$$@buildmate.local"
 TEST_PW='check-pass-1234'
 MAIL_DIR=/var/www/app-ci4/writable/mail   # 안내 메일 보관함 (FileMailer, 시뮬레이션)
+PHOTO_DIR=/var/www/legacy/storage/review-photos   # 리뷰 사진 저장 폴더 (웹 루트 밖)
+IMG_DIR="$(mktemp -d)"   # 시험용 사진 파일
 
 # DB에서 값 하나를 조회·변경한다 (check-legacy-shop.sh와 같은 방식: 공유 Db 클래스 + 바인딩)
 sql_one() {
@@ -37,6 +39,13 @@ sql_one() {
 cleanup() {
     rm -f "$HDR" "$BODY" "$JAR" "$PAR"*
     grep -l -F "To: ${TEST_EMAIL}" "$MAIL_DIR"/*.txt 2>/dev/null | xargs -r rm -f   # 이 확인이 만든 안내 메일만 지운다
+    rm -rf "$IMG_DIR"
+    # 이 회원의 리뷰 사진 파일을 지운다 (리뷰 줄은 아래에서 주문 상품보다 먼저 지운다. 사진 줄은 CASCADE)
+    local photo
+    for photo in $(sql_one "SELECT GROUP_CONCAT(p.file_name SEPARATOR ' ') FROM review_photos p JOIN reviews r ON r.id = p.review_id
+                             JOIN members m ON m.id = r.member_id WHERE m.email = ?" "$TEST_EMAIL" 2>/dev/null); do
+        rm -f "${PHOTO_DIR}/${photo}"
+    done
     # 1) 잡고 있거나(active) 결제로 팔린(consumed) 재고를 상품에 되돌린다 (개발 DB 재고를 원래대로. released는 이미 돌아옴)
     #    상품별 합계로 더한다: JOIN UPDATE는 같은 상품 줄을 한 번만 바꾸므로, 한 상품에 선점이 둘 이상이면(Task 7: 두 번째 주문 +
     #    주문서 선점) 하나만 되돌려져 재고가 샌다 (2026-12-03 실제로 79 → 78)
@@ -51,6 +60,7 @@ cleanup() {
         "DELETE u FROM point_usages u JOIN orders o ON o.id = u.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
         "DELETE e FROM point_entries e JOIN members m ON m.id = e.member_id WHERE m.email = ? AND e.earn_entry_id IS NOT NULL" \
         "DELETE e FROM point_entries e JOIN members m ON m.id = e.member_id WHERE m.email = ?" \
+        "DELETE r FROM reviews r JOIN members m ON m.id = r.member_id WHERE m.email = ?" \
         "DELETE l FROM order_item_status_logs l JOIN order_items i ON i.id = l.order_item_id JOIN orders o ON o.id = i.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
         "DELETE i FROM order_items i JOIN orders o ON o.id = i.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
         "DELETE r FROM stock_reservations r JOIN members m ON m.id = r.member_id WHERE m.email = ?" \
@@ -357,5 +367,107 @@ pass "소멸 10일 전 → 안내 메일 1통(두 번 실행해도 1통), 화면
 next; STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' "${BASE}/points.php")
 [ "$STATUS" = 302 ] && [[ "$(location)" == */login.php\?return=%2Fpoints.php* ]] || fail "비회원은 로그인으로 가야 함: ${STATUS} $(location)"
 pass "비회원 /points.php → 로그인(return=/points.php)"
+
+# ===== 3단계 Task 8: 상품 리뷰 (레거시) =====
+# 21에서 구매 확정한 두 번째 주문 상품(ITEM2, DDR5)에 리뷰를 쓴다. 취소한 ITEM1에는 못 쓴다
+
+reviews()      { sql_one "SELECT COUNT(*) FROM reviews WHERE member_id = ?" "$(member_id)"; }
+photo_files()  { find "$PHOTO_DIR" -type f 2>/dev/null | wc -l; }   # 저장 폴더의 파일 수 (실패한 업로드가 파일을 남기지 않는지)
+review_form()  { jreq GET "/review_write.php?item=$1"; }
+REVIEW_TEXT='XMP 프로필을 켜니 바로 5600MHz로 잡히고 발열도 낮습니다.'
+# 시험용 사진: 진짜 1×1 PNG, PNG처럼 이름만 바꾼 PHP 코드, 6MB 파일
+printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d > "$IMG_DIR/ok.png"
+printf '%s' '<?php echo "uploaded code runs"; ?>' > "$IMG_DIR/fake.jpg"
+head -c 6291456 /dev/zero > "$IMG_DIR/big.jpg"
+review_post() {   # $1 = 주문 상품 번호, 나머지 = 사진 등 추가 필드. 결과: $STATUS, $BODY
+    local item=$1
+    shift
+    jreq POST "/review_write.php?item=${item}" --form-string "_csrf=${REVIEW_CSRF}" --form-string "rating=4" \
+        --form-string "content=${REVIEW_TEXT}" "$@"
+}
+
+# 26. 구매 확정한 줄에 "리뷰 쓰기" → 레거시 리뷰 쓰기 화면 (상품 이름, 별점, 사진 칸)
+next; jreq GET "/orders/${SECOND_NO}"
+grep -qF "href=\"/review_write.php?item=${ITEM2}\"" "$BODY" || fail "구매 확정한 줄에 리뷰 쓰기 링크가 없음"
+review_form "$ITEM2"; REVIEW_CSRF=$(extract_csrf)
+[ "$STATUS" = 200 ] && grep -qF 'DDR5-5600 16GB' "$BODY" && grep -qF 'name="rating"' "$BODY" && grep -qF 'name="photos[]"' "$BODY" \
+    && grep -qF 'enctype="multipart/form-data"' "$BODY" && [ -n "$REVIEW_CSRF" ] || fail "리뷰 쓰기 화면에 상품·별점·사진 칸이 없음"
+pass "구매 확정 줄 → 리뷰 쓰기 화면 200 (상품, 별점, 사진 칸)"
+
+# 27. 남의 주문 상품·없는 번호 → 404, 취소한 주문 상품 → 422 + 이유 (폼 없음)
+next; OTHER_ITEM=$(sql_one "SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.member_id <> ? ORDER BY i.id LIMIT 1" "$(member_id)")
+for item in ${OTHER_ITEM:-} 999999999; do
+    review_form "$item"; [ "$STATUS" = 404 ] || fail "남의·없는 주문 상품(${item})은 404여야 함: ${STATUS}"
+done
+review_form "$ITEM1"
+[ "$STATUS" = 422 ] && grep -qF '구매를 확정한 상품만 리뷰를 쓸 수 있습니다' "$BODY" && ! grep -qF 'name="rating"' "$BODY" || fail "취소한 상품은 422 + 이유, 폼 없음이어야 함: ${STATUS}"
+review_post "$ITEM1"
+[ "$STATUS" = 422 ] && [ "$(reviews)" = 0 ] || fail "취소한 상품에 POST해도 422, 리뷰 0건이어야 함: ${STATUS} $(reviews)"
+pass "남의·없는 주문 상품 → 404, 취소한 상품 → 422 + 이유 (GET·POST 모두)"
+
+# 28. 확장자만 .jpg인 PHP 코드 → 422, 리뷰 0건, 저장 폴더에 파일 안 생김
+next; FILES_BEFORE=$(photo_files)
+review_post "$ITEM2" -F "photos[]=@${IMG_DIR}/fake.jpg;type=image/jpeg"
+[ "$STATUS" = 422 ] && grep -qF 'jpg·png·webp 사진만 올릴 수 있습니다' "$BODY" || fail "가짜 jpg는 422 + 이유여야 함: ${STATUS}"
+[ "$(reviews)" = 0 ] && [ "$(photo_files)" = "$FILES_BEFORE" ] || fail "가짜 jpg로 리뷰·파일이 생기면 안 됨 ($(reviews), 파일 $(photo_files))"
+grep -qF "$REVIEW_TEXT" "$BODY" || fail "거부해도 쓴 글은 다시 채워 보여 줘야 함"
+pass "PHP 코드를 .jpg로 → 422, 리뷰·파일 안 생김, 쓴 글 유지"
+
+# 29. 6MB 사진 → 422, 사진 4장 → 422, 글 9자 → 422 (모두 리뷰·파일 안 생김)
+next; review_post "$ITEM2" -F "photos[]=@${IMG_DIR}/big.jpg;type=image/jpeg"
+[ "$STATUS" = 422 ] && grep -qF '5MB보다 큰 사진은 올릴 수 없습니다' "$BODY" || fail "6MB 사진은 422 + 이유여야 함: ${STATUS}"
+review_post "$ITEM2" -F "photos[]=@${IMG_DIR}/ok.png;type=image/png" -F "photos[]=@${IMG_DIR}/ok.png;type=image/png" \
+    -F "photos[]=@${IMG_DIR}/ok.png;type=image/png" -F "photos[]=@${IMG_DIR}/ok.png;type=image/png"
+[ "$STATUS" = 422 ] && grep -qF '사진은 3장까지 올릴 수 있습니다' "$BODY" || fail "사진 4장은 422 + 이유여야 함: ${STATUS}"
+jreq POST "/review_write.php?item=${ITEM2}" --form-string "_csrf=${REVIEW_CSRF}" --form-string "rating=4" --form-string "content=아홉 글자 리뷰다"
+[ "$STATUS" = 422 ] && grep -qF '10자 이상' "$BODY" || fail "9자 리뷰는 422 + 이유여야 함: ${STATUS}"
+[ "$(reviews)" = 0 ] && [ "$(photo_files)" = "$FILES_BEFORE" ] || fail "거부된 리뷰·파일이 남으면 안 됨 ($(reviews), 파일 $(photo_files))"
+pass "6MB 사진·사진 4장·9자 글 → 모두 422 + 이유, 리뷰·파일 안 생김"
+
+# 30. CSRF 토큰 없는 리뷰 → 400. 정상 리뷰(별점 4, 사진 1장)를 동시에 5번 → 등록 1번(303 상품 상세), 나머지 422,
+#     리뷰 1건·사진 1장, 진 요청이 옮겨 둔 파일은 지워져 폴더에는 1개만 늘어남
+next; jreq POST "/review_write.php?item=${ITEM2}" --form-string "rating=4" --form-string "content=${REVIEW_TEXT}"
+[ "$STATUS" = 400 ] && [ "$(reviews)" = 0 ] || fail "토큰 없는 리뷰는 400이어야 함: ${STATUS}"
+burst 5 "/review_write.php?item=${ITEM2}" --form-string "_csrf=${REVIEW_CSRF}" --form-string "rating=4" \
+    --form-string "content=${REVIEW_TEXT}" -F "photos[]=@${IMG_DIR}/ok.png;type=image/png"
+RESULTS=$(burst_results)
+[ "$(echo "$RESULTS" | awk '$2 == 303 { print $1, $3 }')" = "1 /products/${PID}#reviews" ] \
+    && [ "$(echo "$RESULTS" | awk '$2 == 422 { print $1 }')" = 4 ] || fail "등록 1번(303)·나머지 422여야 함: ${RESULTS}"
+REVIEW_PHOTOS=$(sql_one "SELECT COUNT(*) FROM review_photos p JOIN reviews r ON r.id = p.review_id WHERE r.member_id = ?" "$(member_id)")
+[ "$(reviews)" = 1 ] && [ "$REVIEW_PHOTOS" = 1 ] && [ "$(photo_files)" = $((FILES_BEFORE + 1)) ] \
+    || fail "리뷰 1건·사진 1장·파일 1개만 늘어야 함 ($(reviews), ${REVIEW_PHOTOS}, 파일 $(photo_files)-${FILES_BEFORE})"
+pass "토큰 없음 → 400, 동시 5번 → 등록 1번(303 상품 상세), 4번 422, 리뷰·사진·파일 1개씩"
+
+# 31. 상품 상세: 리뷰 1개, 평균 4.0, 가린 이름(주**), 글, 사진. 사진 주소는 형식 고정 + nosniff
+next; jreq GET "/products/${PID}"
+[ "$STATUS" = 200 ] && grep -qF 'id="reviews"' "$BODY" && grep -qF '평균 별점 5점 중 4.0점' "$BODY" && grep -qF '주**' "$BODY" \
+    && grep -qF "$REVIEW_TEXT" "$BODY" || fail "상품 상세에 리뷰(평균 4.0, 주**, 글)가 없음"
+# 머리글에는 로그인한 본인 이름("주문검증님")이 나오므로, 리뷰 영역 안에서만 이름이 가려졌는지 본다
+! sed -n '/id="reviews"/,$p' "$BODY" | grep -qF '주문검증' || fail "리뷰 영역에 작성자 이름이 그대로 보임"
+PHOTO_ID=$(sql_one "SELECT p.id FROM review_photos p JOIN reviews r ON r.id = p.review_id WHERE r.member_id = ?" "$(member_id)")
+grep -qF "src=\"/review_photo.php?id=${PHOTO_ID}\"" "$BODY" || fail "상품 상세에 리뷰 사진이 없음"
+jreq GET "/review_photo.php?id=${PHOTO_ID}"
+[ "$STATUS" = 200 ] && grep -qi '^content-type: image/png' "$HDR" && grep -qi '^x-content-type-options: nosniff' "$HDR" || fail "사진은 200 + image/png + nosniff여야 함: ${STATUS}"
+pass "상품 상세 리뷰(평균 4.0, 주**, 글, 사진), 사진 200 image/png + nosniff"
+
+# 32. 저장 폴더는 웹에서 열리지 않음. 숨긴 리뷰(4단계 관리자 기능 자리)는 목록·사진에서 빠짐
+next; PHOTO_FILE=$(sql_one "SELECT file_name FROM review_photos WHERE id = ?" "$PHOTO_ID")
+for path in "/storage/review-photos/${PHOTO_FILE}" "/../storage/review-photos/${PHOTO_FILE}"; do
+    STATUS=$(curl -s -o /dev/null -w '%{http_code}' --path-as-is "${BASE}${path}")
+    [ "$STATUS" = 404 ] || [ "$STATUS" = 400 ] || fail "저장 폴더(${path})가 웹에서 열리면 안 됨: ${STATUS}"
+done
+sql_one "UPDATE reviews SET is_hidden = 1 WHERE member_id = ?" "$(member_id)" >/dev/null
+jreq GET "/review_photo.php?id=${PHOTO_ID}"; HIDDEN_PHOTO=$STATUS
+jreq GET "/products/${PID}"
+sql_one "UPDATE reviews SET is_hidden = 0 WHERE member_id = ?" "$(member_id)" >/dev/null
+[ "$HIDDEN_PHOTO" = 404 ] && ! grep -qF "$REVIEW_TEXT" "$BODY" || fail "숨긴 리뷰는 사진 404, 목록에서 빠져야 함: 사진 ${HIDDEN_PHOTO}"
+pass "저장 폴더 직접 접근 → 404, 숨긴 리뷰 → 사진 404·목록에서 빠짐"
+
+# 33. 리뷰를 쓴 뒤: 주문 상세는 "리뷰를 썼습니다", 리뷰 쓰기 화면은 422 + 이유
+next; jreq GET "/orders/${SECOND_NO}"
+grep -qF '리뷰를 썼습니다' "$BODY" && ! grep -qF "/review_write.php?item=${ITEM2}" "$BODY" || fail "주문 상세에 리뷰를 썼습니다가 없음"
+review_form "$ITEM2"
+[ "$STATUS" = 422 ] && grep -qF '이미 리뷰를 쓴 상품입니다' "$BODY" || fail "두 번째 리뷰 쓰기는 422 + 이유여야 함: ${STATUS}"
+pass "리뷰 쓴 뒤 → 주문 상세 \"리뷰를 썼습니다\", 다시 쓰기 422"
 
 echo "ALL CHECKS PASSED"

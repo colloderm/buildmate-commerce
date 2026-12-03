@@ -465,4 +465,66 @@ form.line-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px
     .track li { font-size: 11px; }
 }
 
+/* ===== 상품 리뷰 (3단계 Task 8, 레거시 review_write.php · 상품 상세) =====
+   별점 = 슬롯 금색 접점. 별 아이콘 대신 메모리 슬롯 단자처럼 세로로 긴 핀을 고른 점수까지 금색(--gold)으로 채운다.
+   쓰기 화면은 큰 핀(라디오 버튼 위에 입힘), 목록·평균은 작은 핀. 나머지는 주문 상세와 같은 흰 패널·선 */
+.review-write { max-width: 720px; margin: 8px 0 56px; padding: 28px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.review-write h1 { margin: 0 0 6px; font-size: 24px; }
+.review-target { margin: 0 0 24px; color: var(--ink-soft); font-size: 14px; }
+.review-target strong { display: block; color: var(--ink); font-size: 16px; }
+.form-error { margin: 0 0 20px; padding: 12px 14px; border-radius: var(--radius); background: #FCEDEB; color: var(--red); font-size: 14px; }
+.form-error ul { margin: 0; padding-left: 18px; font-weight: 500; }
+.form-error p { margin: 6px 0 0; }
+p.form-error { font-weight: 500; }
+.review-write .field-label { display: block; margin: 20px 0 6px; font-size: 14px; font-weight: 500; }
+.review-write .field-label small, .rating label small { font-weight: 400; color: var(--ink-soft); }
+.review-write textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--solder); border-radius: var(--radius); font: inherit; line-height: 1.6; resize: vertical; }
+.review-write input[type="file"] { font: inherit; font-size: 14px; }
+.review-write .field-hint { margin: 6px 0 0; font-size: 13px; color: var(--ink-soft); }
+.form-actions { display: flex; gap: 8px; margin-top: 28px; }
+
+.rating { margin: 0; padding: 0; border: 0; }
+.rating legend { padding: 0; margin-bottom: 10px; font-size: 14px; font-weight: 500; }
+.rating-pins { display: flex; gap: 8px; }
+.rating-pins input { position: absolute; opacity: 0; width: 1px; height: 1px; }   /* 화면에서는 숨기되 키보드·읽기 프로그램은 그대로 쓴다 */
+.rating-pins label { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 72px; font-size: 14px; font-weight: 500; text-align: center; cursor: pointer; }
+.rating-pins label small { font-size: 12px; }
+.rating-pins .pin { width: 28px; height: 44px; border: 1px solid var(--solder); border-radius: 3px 3px 0 0; background: var(--thumb-bg); transition: background-color .12s; }
+.rating-pins label:hover .pin { border-color: var(--gold); }
+.rating-pins input:focus-visible + label .pin { outline: 3px solid var(--accent); outline-offset: 2px; }
+.rating-pins input:checked + label { color: var(--gold-ink); }
+/* 고른 점수까지 채운다: 3점을 고르면 1~3번 핀 */
+.rating-pins:has(#rating-1:checked) label:nth-of-type(-n+1) .pin,
+.rating-pins:has(#rating-2:checked) label:nth-of-type(-n+2) .pin,
+.rating-pins:has(#rating-3:checked) label:nth-of-type(-n+3) .pin,
+.rating-pins:has(#rating-4:checked) label:nth-of-type(-n+4) .pin,
+.rating-pins:has(#rating-5:checked) label:nth-of-type(-n+5) .pin { background: var(--gold); border-color: var(--gold-ink); }
+
+.pins { display: inline-flex; gap: 2px; vertical-align: middle; }
+.pins span { width: 7px; height: 13px; border-radius: 1px 1px 0 0; background: var(--solder); }
+.pins span.is-on { background: var(--gold); }
+.reviews { max-width: 75ch; margin-bottom: 56px; }
+.reviews-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+.reviews-head h2 { margin: 0; font-size: 20px; }
+.reviews-head .total { color: var(--ink-soft); font-weight: 400; }
+.reviews-average { display: flex; align-items: center; gap: 10px; margin: 0; }
+.reviews-average strong { font-size: 28px; font-variant-numeric: tabular-nums; }
+.reviews-average .pins span { width: 9px; height: 17px; }
+.reviews-empty { margin: 0; padding: 24px; background: var(--surface); border: 1px dashed var(--solder); border-radius: var(--radius); color: var(--ink-soft); }
+.review-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.review { padding: 18px 20px; border-top: 1px solid var(--solder); }
+.review:first-child { border-top: 0; }
+.review-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 8px; font-size: 13px; color: var(--ink-soft); }
+.review-score { color: var(--gold-ink); font-weight: 600; }
+.review-text { margin: 0; line-height: 1.7; }
+.review-photos { display: flex; gap: 8px; margin-top: 12px; }
+.review-photos img { display: block; width: 88px; height: 88px; object-fit: cover; border: 1px solid var(--solder); border-radius: var(--radius); background: var(--thumb-bg); }
+.reviews-note { margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
+@media (max-width: 640px) {
+    .review-write { padding: 20px 16px; }
+    .rating-pins { gap: 2px; }
+    .rating-pins label { width: auto; flex: 1; }
+    .rating-pins label small { display: none; }   /* 좁은 화면에서는 "4점"만 (낱말은 고른 뒤 핀 색으로 충분) */
+}
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
