@@ -24,6 +24,7 @@ PAR="$(mktemp)"   # 동시 요청 결과 파일 이름의 앞부분 (요청마�
 
 TEST_EMAIL="checkout-$(date +%s)-$$@buildmate.local"
 TEST_PW='check-pass-1234'
+MAIL_DIR=/var/www/app-ci4/writable/mail   # 안내 메일 보관함 (FileMailer, 시뮬레이션)
 
 # DB에서 값 하나를 조회·변경한다 (check-legacy-shop.sh와 같은 방식: 공유 Db 클래스 + 바인딩)
 sql_one() {
@@ -35,6 +36,7 @@ sql_one() {
 
 cleanup() {
     rm -f "$HDR" "$BODY" "$JAR" "$PAR"*
+    grep -l -F "To: ${TEST_EMAIL}" "$MAIL_DIR"/*.txt 2>/dev/null | xargs -r rm -f   # 이 확인이 만든 안내 메일만 지운다
     # 1) 잡고 있거나(active) 결제로 팔린(consumed) 재고를 상품에 되돌린다 (개발 DB 재고를 원래대로. released는 이미 돌아옴)
     #    상품별 합계로 더한다: JOIN UPDATE는 같은 상품 줄을 한 번만 바꾸므로, 한 상품에 선점이 둘 이상이면(Task 7: 두 번째 주문 +
     #    주문서 선점) 하나만 되돌려져 재고가 샌다 (2026-12-03 실제로 79 → 78)
@@ -326,5 +328,34 @@ add_to_cart "$PID" 1; jreq GET /checkout
 grep -qF '보유 적립금 <strong>620원</strong>' "$BODY" || fail "CI4 주문서 보유 적립금이 620원이어야 함 (마이페이지와 같아야 함)"
 pass "마이페이지 적립금 620원 = CI4 주문서 보유 적립금, 최근 주문 링크"
 
+# ===== 3단계 Task 7 추가 (2026-12-03 사용자 요청): 적립금 내역 화면, 소멸 30일 전 안내 메일 =====
+
+# 이 회원에게 간 안내 메일 수 (FileMailer 보관함: 메일 한 통 = 파일 하나)
+mails() { grep -l -F "To: ${TEST_EMAIL}" "$MAIL_DIR"/*.txt 2>/dev/null | wc -l; }
+
+# 23. 적립금 내역: 21의 구매 확정 적립(620원, 주문 번호·상품), 남은 금액·소멸일, 정책. 마이페이지에서 링크
+next; jreq GET /mypage.php
+grep -qF 'href="/points.php"' "$BODY" || fail "마이페이지에 적립금 내역 링크가 없음"
+jreq GET /points.php
+[ "$STATUS" = 200 ] && grep -qF '구매 확정 적립' "$BODY" && grep -qF "$SECOND_NO" "$BODY" && grep -qF '+620원' "$BODY" \
+    && grep -qF '사용 가능: 남은 620원' "$BODY" && grep -qF '받은 날부터 1년 동안만' "$BODY" || fail "적립금 내역에 620원 적립 줄·정책이 없음"
+pass "적립금 내역 200: 구매 확정 적립 +620원(${SECOND_NO}), 남은 620원, 정책"
+
+# 24. 소멸일을 10일 뒤로 당기고 안내 메일 실행 → 이 회원에게 1통, 다시 실행해도 그대로 1통(같은 건은 한 번만), 화면에 "소멸 예정"
+#     (개발 DB의 다른 회원도 30일 안에 소멸할 적립금이 있으면 함께 안내된다: 시뮬레이션 보관함이라 문제없음)
+next; SOON=$(php -r 'echo date("Y-m-d H:i:s", strtotime("+10 days"));')
+sql_one "UPDATE point_entries SET expires_at = ? WHERE member_id = ? AND type = 'earn'" "$SOON" "$(member_id)" >/dev/null
+spark points:notify-expiring >/dev/null || fail "points:notify-expiring 실패"
+spark points:notify-expiring >/dev/null || fail "points:notify-expiring 두 번째 실행 실패"
+[ "$(mails)" = 1 ] || fail "안내 메일이 1통이어야 함: $(mails)통"
+grep -h -A 20 -F "To: ${TEST_EMAIL}" "$MAIL_DIR"/*.txt | grep -qF '소멸 예정 적립금 620원 안내' || fail "메일 제목에 620원이 없음"
+jreq GET /points.php
+grep -qF '소멸 예정: 남은 620원' "$BODY" && grep -qF 'class="panel-figure is-expiring"' "$BODY" || fail "적립금 내역에 소멸 예정 표시가 없음"
+pass "소멸 10일 전 → 안내 메일 1통(두 번 실행해도 1통), 화면에 소멸 예정 620원"
+
+# 25. 로그인 안 한 사람 → 로그인 화면으로, 로그인 뒤 적립금 내역으로 돌아오게
+next; STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' "${BASE}/points.php")
+[ "$STATUS" = 302 ] && [[ "$(location)" == */login.php\?return=%2Fpoints.php* ]] || fail "비회원은 로그인으로 가야 함: ${STATUS} $(location)"
+pass "비회원 /points.php → 로그인(return=/points.php)"
 
 echo "ALL CHECKS PASSED"

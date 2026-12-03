@@ -206,6 +206,8 @@ docs/results/2026-12-concurrency.md      # 동시성 측정 환경·방법·결�
 - [ ] **Step 2:** 구현 → 통과 → 화면(`frontend-design`) → 브라우저 확인(주문 → 한 줄 취소 → `orders:advance` → 구매 확정 → 적립금 증가)
 - [ ] **Step 3:** 작업 보고 → 커밋·PR (`feat: 주문 내역·부분 취소·구매 확정`)
 
+**작업 중 추가 (2026-12-03 사용자 요청, 같은 PR):** 적립금 내역 화면 `legacy/public/points.php`(설계 6.1 마이페이지 "적립금 내역", 이 계획서에서 빠져 있던 것) · 소멸 30일 전 안내 메일(새 정책, 설계 7 반영): `point_entries.expiry_notified_at`, `Services/PointExpiryNotice.php`, `Services/Mail/{Mailer,FileMailer}`(보관함 `writable/mail/`, 시뮬레이션), `spark points:notify-expiring` · `check-checkout.sh` 23~25단계. 커밋 `feat: 적립금 내역과 소멸 예정 안내 메일`
+
 **계획서와 다른 점:** `payment_cancels`에 `order_item_id`·`points_restored`·`points_forfeited`(취소 안내를 기록에서 읽으려고) · `orders:advance`는 주문 번호도 받음 · 두 탭 개선: `Checkout::approve`가 PG 승인 전에 "선점이 다른 주문에서 이미 결제됨"을 거절(Task 6 후속)
 
 ### Task 8: 상품 리뷰 (레거시)

@@ -84,6 +84,7 @@ require __DIR__ . '/../inc/layout_header.php';
             <h2>적립금</h2>
             <p class="panel-figure">쓸 수 있는 적립금 <strong><?= number_format($point_balance) ?></strong>원</p>
             <p>구매를 확정하면 결제 금액의 1%가 쌓이고 1년 동안 쓸 수 있습니다. 주문서에서 사용합니다.</p>
+            <a class="btn ghost panel-link" href="/points.php">적립금 내역 보기</a>
         </section>
     </div>
 </main>
