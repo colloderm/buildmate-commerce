@@ -396,4 +396,48 @@ body > .pg-window { flex: 0 0 auto; width: auto; }
 .cart-row .price.is-deal { font-size: 15px; }
 @media (max-width: 640px) { .row .price.is-deal { align-items: flex-start; } }
 
+/* ===== 주문 내역·상세 (3단계 Task 7, CI4 /orders) =====
+ * 눈에 띄는 것은 한 곳: 주문 상품마다 진행 막대(결제완료 → 구매확정 5칸). 메인보드 슬롯 접점처럼 칸이 코발트로 채워진다.
+ * 나머지는 결제 결과 화면과 같은 줄·금액 모양을 그대로 쓴다. */
+.order-list { list-style: none; padding: 0; }
+.order-list-row { display: grid; grid-template-columns: 200px 1fr auto 140px; gap: 16px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--solder); }
+.order-list-row:first-child { border-top: 0; }
+.order-no { font-weight: 700; color: var(--action); text-decoration: none; }
+.order-no:hover { text-decoration: underline; }
+.order-state { font-size: 14px; font-weight: 500; }
+.order-state.is-cancelled, .order-state.is-refunded { color: var(--ink-soft); }
+.order-lines { list-style: none; padding: 0; }
+.order-line { padding: 16px 0; border-top: 1px solid var(--solder); }
+.order-line:first-child { border-top: 0; padding-top: 0; }
+.order-line .order-row { padding: 0; border-top: 0; }
+.track { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 14px 0 0; padding: 0; }
+.track li { position: relative; padding-top: 12px; font-size: 12px; color: var(--ink-soft); text-align: center; }
+.track li::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 6px; border: 1px solid var(--solder); border-radius: 1px; background: var(--surface); }
+.track li.is-done { color: var(--ink); }
+.track li.is-done::before { background: var(--action); border-color: var(--action); }
+.track li[aria-current="step"] { font-weight: 700; }
+/* .panel p(회색, 여백 0)보다 구체적으로 */
+.order-line .line-closed { margin: 10px 0 0; font-size: 14px; }
+.order-line .line-closed strong { color: var(--ink); margin-right: 6px; }
+.line-action { margin-top: 12px; }
+.line-action summary { list-style: none; }
+.line-action summary::-webkit-details-marker { display: none; }
+details.line-action form { margin-top: 10px; padding: 12px; border-radius: var(--radius); background: var(--thumb-bg); }
+.order-line details.line-action p { margin: 0 0 10px; font-size: 14px; color: var(--ink); }
+form.line-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.line-action .field-note { font-size: 13px; color: var(--ink-soft); }
+/* 마이페이지(레거시) 최근 주문 3건 */
+.mini-orders { list-style: none; margin: 0 0 16px; padding: 0; font-size: 14px; }
+.mini-orders li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; padding: 8px 0; border-top: 1px solid var(--solder); }
+.mini-orders li:first-child { border-top: 0; padding-top: 0; }
+.mini-orders a { color: var(--action); font-weight: 500; text-decoration: none; }
+.mini-orders a:hover { text-decoration: underline; }
+.mini-orders span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); }
+.mini-orders .amount { color: var(--ink); font-weight: 500; }
+@media (max-width: 640px) {
+    .order-list-row { grid-template-columns: 1fr auto; gap: 6px 12px; }
+    .order-list-row .name { grid-column: 1 / -1; grid-row: 2; }
+    .track li { font-size: 11px; }
+}
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -205,6 +205,19 @@ final class Checkout
             return $this->paymentOf((int) $order['id'])['status'];
         }
 
+        $items = $this->db->table('order_items')->where('order_id', $order['id'])->orderBy('id')->get()->getResultArray();
+
+        // 두 탭 구매(Task 6 측정에서 발견, Task 7): 같은 선점을 다른 주문이 이미 확정했으면 PG 승인 전에 거절한다.
+        // 고객에게 "승인 → 취소" 문자가 가지 않게. 읽기 검사라 두 탭이 같은 순간 승인하면 통과할 수 있는데,
+        // 그때는 아래 consume()이 막고 망취소한다 (최종 보장은 그대로 조건부 UPDATE)
+        $reservationIds = array_filter(array_column($items, 'reservation_id'));
+        if ($reservationIds !== [] && $this->db->table('stock_reservations')->whereIn('id', $reservationIds)
+            ->where('status', 'consumed')->where('order_id !=', $order['id'])->countAllResults() > 0) {
+            $reason = '같은 상품을 다른 주문에서 이미 결제했습니다. 주문 내역을 확인해 주세요.';
+
+            return $this->failPayment($order, (int) $payment['id'], 'processing', $reason, 'system', null);
+        }
+
         try {
             $this->gateway->approve($payment['tid'], (int) $payment['amount']);
         } catch (PaymentDeclined $e) {
@@ -212,8 +225,7 @@ final class Checkout
             return $this->failPayment($order, (int) $payment['id'], 'processing', $e->getMessage(), 'system', null);
         }
 
-        $items = $this->db->table('order_items')->where('order_id', $order['id'])->orderBy('id')->get()->getResultArray();
-        $now   = date('Y-m-d H:i:s');
+        $now = date('Y-m-d H:i:s');
 
         $this->db->transBegin();
         try {

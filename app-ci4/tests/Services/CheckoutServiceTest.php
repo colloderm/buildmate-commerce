@@ -370,6 +370,34 @@ final class CheckoutServiceTest extends CIUnitTestCase
         $this->assertSame([5, 5], [$this->stock($this->gpu), $this->stock($this->ssd)]);
     }
 
+    /**
+     * 두 탭에서 같은 선점으로 주문을 하나씩 만들고 둘 다 결제하면 (Task 6 측정에서 50건):
+     * 먼저 승인된 탭이 선점을 가져가고, 나머지 탭은 PG 승인을 부르기 전에 거절한다 (승인 → 망취소 문자가 가지 않게, Task 7)
+     */
+    public function test_second_tab_is_rejected_before_pg_approval(): void
+    {
+        $first  = $this->placeStandardOrder(0, 'a');
+        $second = $this->checkout()->placeOrder($this->memberId, $this->key('b'), self::RECEIVER, 0, 200000);   // 장바구니 그대로, 같은 선점
+        $this->assertSame('approved', $this->checkout()->approve($this->memberId, $first));
+        $spy = new class () extends MockPaymentGateway {
+            public int $approvals = 0;
+
+            public function approve(string $tid, int $amount): void
+            {
+                $this->approvals++;
+            }
+        };
+
+        $result = $this->checkout($spy)->approve($this->memberId, $second);
+
+        $this->assertSame('failed', $result);
+        $this->assertSame(0, $spy->approvals);
+        $this->assertStringContainsString('다른 주문', $this->payment($second)['fail_reason']);
+        $this->assertSame(0, $this->countRows('payment_cancels'));
+        $this->assertSame(['paid', 'paid'], array_column($this->items($first), 'status'));
+        $this->assertSame([4, 3], [$this->stock($this->gpu), $this->stock($this->ssd)]);
+    }
+
     // ----- 결제창에서 실패 -----
 
     /** 결제창에서 실패: 주문 상품 취소, 재고 반환, 결제 실패(이유), 적립금·장바구니 그대로 */

@@ -479,9 +479,12 @@ jreq GET "/products/${PID2}"; CSRF=$(extract_csrf); add_to_cart "$PID2" 1
 jreq GET /mypage.php; grep -qF '담긴 상품 <strong>1</strong>종' "$BODY" || fail "상품을 담은 뒤 요약이 1종이어야 함"
 pass "장바구니 요약 (0종 → 담은 뒤 1종)"
 
-# 48. 아직 없는 기능(주문 내역·적립금)은 숨기지 않고 "준비 중"으로 분명히 표시 (설계 2.3)
-next; [ "$(grep -c '주문 기능과 함께 열립니다' "$BODY")" -eq 2 ] || fail "주문 내역·적립금 두 곳에 준비 중 안내가 있어야 함"
-pass "주문 내역·적립금 → 준비 중 안내"
+# 48. 최근 주문·적립금 (3단계 Task 7에서 "준비 중"을 실제 값으로 바꿈). 주문이 없는 새 회원: 빈 안내, 주문 내역 링크, 적립금 0원
+#     (주문이 있을 때의 값은 scripts/check-checkout.sh 22단계가 확인)
+next; grep -qF '아직 결제한 주문이 없습니다.' "$BODY" || fail "주문이 없으면 빈 안내가 있어야 함"
+grep -qF 'href="/orders"' "$BODY" || fail "주문 내역(/orders) 링크가 없음"
+grep -qF '쓸 수 있는 적립금 <strong>0</strong>원' "$BODY" || fail "새 회원 적립금은 0원이어야 함"
+pass "최근 주문 없음 안내, 주문 내역 링크, 적립금 0원"
 
 # ===== Task 8: 로그인 시도 제한 (같은 이메일 10분 안에 5번 틀리면 10분 잠금) =====
 LOCK_MSG='로그인 시도가 너무 많습니다. 10분 뒤에 다시 시도해 주세요.'

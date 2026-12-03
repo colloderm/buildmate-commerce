@@ -16,3 +16,11 @@ $routes->group('checkout', ['filter' => 'member'], static function (RouteCollect
     $routes->post('pay/(:segment)', 'MockPg::submit/$1');     // 결제창에서 결제 / 실패
     $routes->get('complete/(:segment)', 'Checkout::complete/$1');   // 결제 결과
 });
+
+// 주문 내역·상세·부분 취소·구매 확정 (3단계 Task 7). 회원 전용, POST는 전역 CSRF 필터가 먼저 검사한다
+$routes->group('orders', ['filter' => 'member'], static function (RouteCollection $routes): void {
+    $routes->get('/', 'Orders::index');                                     // 주문 내역 (10건씩)
+    $routes->get('(:segment)', 'Orders::show/$1');                          // 주문 상세
+    $routes->post('(:segment)/items/(:num)/cancel', 'Orders::cancel/$1/$2');    // 주문 상품 한 줄 취소
+    $routes->post('(:segment)/items/(:num)/confirm', 'Orders::confirm/$1/$2');  // 주문 상품 한 줄 구매 확정
+});

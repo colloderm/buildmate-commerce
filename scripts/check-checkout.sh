@@ -5,6 +5,7 @@
 # 무엇을: 실제 HTTP 요청으로 레거시 장바구니 → CI4 주문서(/checkout) → 모의 결제 흐름을 확인한다.
 #         로그인 공유(bm_auth), 재고 선점·재사용, 주문할 수 없는 상품 제외, CI4 공통 레이아웃 (Task 4)
 #         주문 거부, 같은 주문서 동시 제출 → 주문 1건, 동시 승인 → 한 번만 처리, 결제 실패 → 재고 반환 (Task 5)
+#         주문 내역, 부분 취소(환불·재고 반환, 연타해도 한 번), 배송 진행 → 구매 확정 → 적립, 마이페이지 적립금 (Task 7)
 # 전제:   CatalogSeeder 샘플 데이터 기준 (spark db:seed CatalogSeeder)
 # 실행:   docker compose exec php bash /var/www/scripts/check-checkout.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 하나라도 실패하면 이유를 출력하고 종료 코드 1
@@ -35,13 +36,19 @@ sql_one() {
 cleanup() {
     rm -f "$HDR" "$BODY" "$JAR" "$PAR"*
     # 1) 잡고 있거나(active) 결제로 팔린(consumed) 재고를 상품에 되돌린다 (개발 DB 재고를 원래대로. released는 이미 돌아옴)
-    sql_one "UPDATE products p JOIN stock_reservations r ON r.product_id = p.id JOIN members m ON m.id = r.member_id
-                SET p.stock = p.stock + r.quantity WHERE m.email = ? AND r.status IN ('active', 'consumed')" "$TEST_EMAIL" >/dev/null 2>&1 || true
+    #    상품별 합계로 더한다: JOIN UPDATE는 같은 상품 줄을 한 번만 바꾸므로, 한 상품에 선점이 둘 이상이면(Task 7: 두 번째 주문 +
+    #    주문서 선점) 하나만 되돌려져 재고가 샌다 (2026-12-03 실제로 79 → 78)
+    sql_one "UPDATE products p JOIN (SELECT r.product_id, SUM(r.quantity) AS qty FROM stock_reservations r JOIN members m ON m.id = r.member_id
+                WHERE m.email = ? AND r.status IN ('active', 'consumed') GROUP BY r.product_id) t ON t.product_id = p.id
+                SET p.stock = p.stock + t.qty" "$TEST_EMAIL" >/dev/null 2>&1 || true
     # 2) 자식 기록부터 지운다: 결제 취소 → 결제 → 상태 이력 → 주문 상품 → 선점 → 주문  3) 회원 (로그인 토큰·장바구니는 CASCADE)
     local q
     for q in \
         "DELETE c FROM payment_cancels c JOIN payments y ON y.id = c.payment_id JOIN orders o ON o.id = y.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
         "DELETE y FROM payments y JOIN orders o ON o.id = y.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
+        "DELETE u FROM point_usages u JOIN orders o ON o.id = u.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
+        "DELETE e FROM point_entries e JOIN members m ON m.id = e.member_id WHERE m.email = ? AND e.earn_entry_id IS NOT NULL" \
+        "DELETE e FROM point_entries e JOIN members m ON m.id = e.member_id WHERE m.email = ?" \
         "DELETE l FROM order_item_status_logs l JOIN order_items i ON i.id = l.order_item_id JOIN orders o ON o.id = i.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
         "DELETE i FROM order_items i JOIN orders o ON o.id = i.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
         "DELETE r FROM stock_reservations r JOIN members m ON m.id = r.member_id WHERE m.email = ?" \
@@ -182,6 +189,7 @@ order_args() {
 burst() {
     local n=$1 path=$2 i
     shift 2
+    rm -f "${PAR}".[0-9]*   # 앞 단계의 결과 파일이 남아 섞이지 않게 (요청 수가 다를 수 있다)
     for i in $(seq 1 "$n"); do
         curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -b "$JAR" -X POST "$@" "${BASE}${path}" > "${PAR}.${i}" &
     done
@@ -252,5 +260,71 @@ pass "결제 실패 → 이유 표시, 재고 반환(${BEFORE}-2), 장바구니 
 next; jreq GET /checkout/pay/BM00000000-000000
 [ "$STATUS" = 404 ] || fail "없는 주문은 404여야 함"
 pass "없는 주문 번호 → 404"
+
+# ===== 3단계 Task 7: 주문 내역·부분 취소·구매 확정 =====
+
+spark()       { su -s /bin/sh www-data -c "cd /var/www/app-ci4 && php spark $*"; }   # www-data로 (root면 로그 권한이 꼬인다)
+item_of()     { sql_one "SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.order_no = ? ORDER BY i.id LIMIT 1" "$1"; }
+item_status() { sql_one "SELECT status FROM order_items WHERE id = ?" "$1"; }
+cancels()     { sql_one "SELECT COUNT(*) FROM payment_cancels c JOIN payments y ON y.id = c.payment_id JOIN orders o ON o.id = y.order_id WHERE o.member_id = ? AND c.order_item_id IS NOT NULL" "$(member_id)"; }
+# CI4 CSRF는 쿠키 방식이라 지금 쿠키 값이 곧 토큰이다 (POST마다 새 토큰으로 바뀐다)
+jar_csrf()    { awk '$6 == "csrf_cookie_name" { v = $7 } END { print v }' "$JAR"; }
+
+# 17. 남은 장바구니(1개)로 두 번째 주문을 결제한다 → 주문 내역에는 결제한 두 주문만 (15의 결제 실패 주문은 없음)
+next; jreq GET /checkout; order_args
+jreq POST /checkout "${ORDER_ARGS[@]}"
+SECOND_NO=$(last_order)
+jreq GET "/checkout/pay/${SECOND_NO}"
+jreq POST "/checkout/pay/${SECOND_NO}" --data-urlencode "csrf_test_name=$(field csrf_test_name)" --data-urlencode "outcome=approve"
+[ "$(pay_status "$SECOND_NO")" = approved ] && [ "$(stock "$PID")" = $((BEFORE - 3)) ] || fail "두 번째 주문 결제 실패: $(pay_status "$SECOND_NO"), 재고 $(stock "$PID")"
+jreq GET /orders
+[ "$STATUS" = 200 ] && grep -qF "$ORDER_NO" "$BODY" && grep -qF "$SECOND_NO" "$BODY" || fail "주문 내역에 결제한 두 주문이 있어야 함"
+! grep -qF "$FAIL_NO" "$BODY" || fail "결제 실패 주문(${FAIL_NO})은 주문 내역에 없어야 함"
+pass "주문 내역 200: 결제한 ${ORDER_NO}·${SECOND_NO}, 실패한 ${FAIL_NO}는 없음"
+
+# 18. 첫 주문(2개, 124,000원) 취소 → 303으로 상세, 환불 안내, 재고 2개 반환, 줄 취소 기록 1건
+next; ITEM1=$(item_of "$ORDER_NO")
+jreq GET "/orders/${ORDER_NO}"
+grep -qF "action=\"/orders/${ORDER_NO}/items/${ITEM1}/cancel\"" "$BODY" || fail "상세에 취소 폼이 없음"
+jreq POST "/orders/${ORDER_NO}/items/${ITEM1}/cancel" --data-urlencode "csrf_test_name=$(field csrf_test_name)"
+[ "$STATUS" = 303 ] && [[ "$(location)" == */orders/${ORDER_NO}\?cancelled=${ITEM1} ]] || fail "취소 뒤 303으로 상세에 가야 함: ${STATUS} $(location)"
+jreq GET "/orders/${ORDER_NO}?cancelled=${ITEM1}"
+grep -qF '124,000원 환불' "$BODY" || fail "취소 안내에 124,000원 환불이 없음"
+[ "$(item_status "$ITEM1")" = cancelled ] && [ "$(stock "$PID")" = $((BEFORE - 1)) ] && [ "$(cancels)" = 1 ] \
+    || fail "취소 뒤: cancelled, 재고 $((BEFORE - 1)), 취소 기록 1건이어야 함 ($(item_status "$ITEM1"), $(stock "$PID"), $(cancels))"
+pass "취소 → 303, 124,000원 환불 안내, 재고 반환(${BEFORE}-1), 취소 기록 1건"
+
+# 19. 예전 화면에서 같은 취소를 동시에 5번 (연타) → 모두 422(이미 취소), 환불 기록·재고 그대로
+next; burst 5 "/orders/${ORDER_NO}/items/${ITEM1}/cancel" --data-urlencode "csrf_test_name=$(jar_csrf)"
+RESULTS=$(burst_results)
+[ "$(echo "$RESULTS" | awk '{ print $1, $2 }')" = "5 422" ] || fail "5개 모두 422여야 함: ${RESULTS}"
+[ "$(cancels)" = 1 ] && [ "$(stock "$PID")" = $((BEFORE - 1)) ] || fail "연타 뒤 취소 기록 1건·재고 그대로여야 함 ($(cancels), $(stock "$PID"))"
+pass "취소 연타 5번 → 모두 422, 환불 1번, 재고 그대로"
+
+# 20. CSRF 토큰 없는 취소 → 403, 두 번째 주문은 그대로 결제완료
+next; ITEM2=$(item_of "$SECOND_NO")
+jreq POST "/orders/${SECOND_NO}/items/${ITEM2}/cancel"
+[ "$STATUS" = 403 ] && [ "$(item_status "$ITEM2")" = paid ] || fail "토큰 없는 취소는 403이고 상태 그대로여야 함: ${STATUS} $(item_status "$ITEM2")"
+pass "토큰 없는 취소 → 403, 상태 그대로"
+
+# 21. 개발용 배송 진행 3번(결제완료 → 상품준비중 → 배송중 → 배송완료) → 구매 확정 → 62,000원의 1% = 620원 적립
+next; for _ in 1 2 3; do spark orders:advance "$SECOND_NO" >/dev/null || fail "orders:advance 실패"; done
+[ "$(item_status "$ITEM2")" = delivered ] || fail "배송완료여야 함: $(item_status "$ITEM2")"
+jreq GET "/orders/${SECOND_NO}"
+grep -qF "action=\"/orders/${SECOND_NO}/items/${ITEM2}/confirm\"" "$BODY" && grep -qF '적립금 620원이 쌓입니다' "$BODY" || fail "배송완료 상품에 구매 확정 폼·적립 예정액이 없음"
+jreq POST "/orders/${SECOND_NO}/items/${ITEM2}/confirm" --data-urlencode "csrf_test_name=$(field csrf_test_name)"
+[ "$STATUS" = 303 ] && [[ "$(location)" == */orders/${SECOND_NO}\?confirmed=${ITEM2} ]] || fail "확정 뒤 303으로 상세에 가야 함: ${STATUS} $(location)"
+jreq GET "/orders/${SECOND_NO}?confirmed=${ITEM2}"
+grep -qF '적립금 620원 적립' "$BODY" && [ "$(item_status "$ITEM2")" = confirmed ] || fail "확정 안내·상태가 맞지 않음: $(item_status "$ITEM2")"
+pass "orders:advance ×3 → 배송완료 → 구매 확정 303, 620원 적립"
+
+# 22. 레거시 마이페이지 적립금 = CI4 주문서의 보유 적립금 = 620원 (같은 계산을 두 쪽에 썼으므로 값이 같은지 확인), 최근 주문
+next; jreq GET /mypage.php
+grep -qF '쓸 수 있는 적립금 <strong>620</strong>원' "$BODY" || fail "마이페이지 적립금이 620원이어야 함"
+grep -qF "href=\"/orders/${SECOND_NO}\"" "$BODY" && grep -qF 'href="/orders"' "$BODY" || fail "마이페이지에 최근 주문·주문 내역 링크가 없음"
+add_to_cart "$PID" 1; jreq GET /checkout
+grep -qF '보유 적립금 <strong>620원</strong>' "$BODY" || fail "CI4 주문서 보유 적립금이 620원이어야 함 (마이페이지와 같아야 함)"
+pass "마이페이지 적립금 620원 = CI4 주문서 보유 적립금, 최근 주문 링크"
+
 
 echo "ALL CHECKS PASSED"

@@ -206,6 +206,8 @@ docs/results/2026-12-concurrency.md      # 동시성 측정 환경·방법·결�
 - [ ] **Step 2:** 구현 → 통과 → 화면(`frontend-design`) → 브라우저 확인(주문 → 한 줄 취소 → `orders:advance` → 구매 확정 → 적립금 증가)
 - [ ] **Step 3:** 작업 보고 → 커밋·PR (`feat: 주문 내역·부분 취소·구매 확정`)
 
+**계획서와 다른 점:** `payment_cancels`에 `order_item_id`·`points_restored`·`points_forfeited`(취소 안내를 기록에서 읽으려고) · `orders:advance`는 주문 번호도 받음 · 두 탭 개선: `Checkout::approve`가 PG 승인 전에 "선점이 다른 주문에서 이미 결제됨"을 거절(Task 6 후속)
+
 ### Task 8: 상품 리뷰 (레거시)
 
 **왜:** 설계 6.1 "구매 확정 고객만 작성, 사진 첨부". 2단계에서 옮겨 온 항목입니다(로드맵). 관리자 숨김·답변은 4단계.

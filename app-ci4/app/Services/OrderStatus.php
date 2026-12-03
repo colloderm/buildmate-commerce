@@ -127,6 +127,30 @@ final class OrderStatus
         }
     }
 
+    /** 배송 흐름의 다음 칸 (개발용 배송 진행). 구매 확정은 고객이 하므로 배송완료에서 멈춘다 */
+    private const NEXT_DELIVERY_STEP = [
+        self::PAID      => self::PREPARING,
+        self::PREPARING => self::SHIPPING,
+        self::SHIPPING  => self::DELIVERED,
+    ];
+
+    /**
+     * 주문 상품을 배송 흐름에서 한 칸 진행한다 (시스템이 바꾼 것으로 기록). 3단계 Task 7의 `spark orders:advance`가 쓴다:
+     * 관리자 배송 처리(4단계)가 생기기 전에 화면에서 "배송완료 → 구매 확정"을 확인하기 위한 개발용 도구.
+     *
+     * @return string|null 바뀐 상태. 움직일 칸이 없으면(결제 전·배송완료 뒤·취소) null
+     */
+    public static function advanceDelivery(BaseConnection $db, int $itemId): ?string
+    {
+        $status = $db->table('order_items')->select('status')->where('id', $itemId)->get()->getRow()?->status;
+        $next   = self::NEXT_DELIVERY_STEP[$status] ?? null;
+        if ($next !== null) {
+            self::transition($db, $itemId, $status, $next, 'system', null);
+        }
+
+        return $next;
+    }
+
     /**
      * 주문 전체 상태를 주문 상품들의 상태로 계산한다 (저장하지 않음: 두 곳에 두면 어긋날 수 있다).
      *
