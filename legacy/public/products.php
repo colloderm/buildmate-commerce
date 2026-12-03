@@ -91,6 +91,9 @@ $stmt->bindValue(count($params) + 2, ($page - 1) * PER_PAGE, PDO::PARAM_INT);
 $stmt->execute();
 $products = $stmt->fetchAll();
 
+// 이 페이지 상품 중 특가 중인 것 (3단계 Task 6). 정렬·가격 필터는 정가 기준이다 (결과 문서에 한계로 적음)
+$page_deals = deals()->active(array_map('intval', array_column($products, 'id')));
+
 /**
  * 지금 조건(카테고리·검색어·정렬·페이지)에서 일부만 바꾼 목록 주소를 만든다.
  * 기본값(정렬 new, 1페이지, 빈 값)은 주소에서 빼서 짧게 유지한다. 출력할 때는 e()로 이스케이프한다.
@@ -159,7 +162,7 @@ require __DIR__ . '/../inc/layout_header.php';
                         <a class="name" href="/products/<?= (int) $product['id'] ?>"><?= e($product['name']) ?></a>
                         <div><span class="stock<?= $stock_class !== '' ? ' ' . $stock_class : '' ?>"><?= e($stock_text) ?></span></div>
                     </div>
-                    <p class="price"><?= format_price((int) $product['price']) ?><small>원</small></p>
+                    <?= price_html((int) $product['price'], $page_deals[(int) $product['id']] ?? null, 'p') ?>
                     <?php if ((int) $product['stock'] > 0): ?>
                         <!-- 1개 담기 (2단계 Task 6). 담은 뒤 지금 보는 목록(같은 조건·페이지)으로 돌아온다 -->
                         <form method="post" action="/cart_add.php">

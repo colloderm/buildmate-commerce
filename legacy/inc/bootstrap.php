@@ -10,10 +10,12 @@
 // 레거시는 composer 자동 로딩을 쓰지 않으므로 공유 클래스를 직접 불러온다 (CI4와 같은 파일)
 require_once __DIR__ . '/../../shared/src/Db.php';
 require_once __DIR__ . '/../../shared/src/SharedAuth.php';
+require_once __DIR__ . '/../../shared/src/SpecialDeals.php';
 require_once __DIR__ . '/csrf.php';
 
 use BuildMate\Shared\Db;
 use BuildMate\Shared\SharedAuth;
+use BuildMate\Shared\SpecialDeals;
 
 /** 로그인 유지 시간(초): 12시간 고정 만료. 토큰(DB)과 쿠키(브라우저)의 만료를 같은 값으로 맞춘다. */
 const AUTH_TTL = 43200;
@@ -201,6 +203,55 @@ function categories(): array
 function format_price(int $price): string
 {
     return number_format($price);
+}
+
+/** 특가 규칙 (3단계 Task 6). CI4 주문서의 service('specialDeals')와 같은 클래스라 화면 가격 = 결제 가격 */
+function deals(): SpecialDeals
+{
+    static $deals = null;
+
+    return $deals ??= new SpecialDeals(db());
+}
+
+/**
+ * 특가 남은 시간 글자: "6일 23:59:12", 하루 미만이면 "23:59:12".
+ * 처음 화면은 서버가 이 글자로 그리고, 이후 1초마다 assets/js/deal-countdown.js가 같은 모양으로 바꾼다.
+ */
+function deal_remaining_text(int $seconds): string
+{
+    $seconds = max(0, $seconds);
+    $clock   = sprintf('%02d:%02d:%02d', intdiv($seconds % 86400, 3600), intdiv($seconds % 3600, 60), $seconds % 60);
+
+    return $seconds >= 86400 ? intdiv($seconds, 86400) . '일 ' . $clock : $clock;
+}
+
+/**
+ * 가격 표시 HTML. 특가 중이면 정가(취소선)·할인율·특가 가격·남은 시간(초 단위로 줄어듦), 아니면 가격만.
+ * 메인·목록·상세·장바구니가 같은 모양을 쓰게 한 곳에 둔다. 숫자와 날짜만 들어가지만 출력 규칙대로 e()를 거친다.
+ *
+ * @param array{price: int, ends_at: string}|null $deal deals()->active()의 한 항목
+ */
+function price_html(int $price, ?array $deal, string $tag = 'span'): string
+{
+    if ($deal === null) {
+        return "<{$tag} class=\"price\">" . e(format_price($price)) . '<small>원</small></' . $tag . '>';
+    }
+
+    $off       = (int) floor(($price - $deal['price']) * 100 / $price);   // 할인율은 내림 (실제보다 크게 보이지 않게)
+    $until     = date('n월 j일 H:i', strtotime($deal['ends_at']));
+    // 남은 초는 서버 시계로 계산해 넘긴다: 고객 PC 시계가 틀려도 서버 기준으로 0이 된다 (JS는 여기서부터 센다)
+    $remaining = strtotime($deal['ends_at']) - time();
+
+    // 한 요소 안에 모두 넣는다: 목록·장바구니의 격자 칸 배치가 특가 여부와 상관없이 같게
+    return "<{$tag} class=\"price is-deal\">"
+        . '<span class="was"><s><span class="sr-only">정가 </span>' . e(format_price($price)) . '원</s> <b class="off">' . $off . '%</b></span>'
+        . '<span class="now"><span class="sr-only">특가 </span>' . e(format_price($deal['price'])) . '<small>원</small></span>'
+        // 화면 읽기 프로그램에는 1초마다 바뀌는 숫자 대신 끝나는 시각을 한 번 읽어 준다
+        . '<span class="deal-until" title="' . e($until) . '까지"><span class="deal-tag">특가</span>'
+        . '<span class="sr-only">' . e($until) . '까지</span>'
+        . '<span class="deal-clock" aria-hidden="true" data-deal-remaining="' . $remaining . '">' . e(deal_remaining_text($remaining)) . '</span>'
+        . '<span aria-hidden="true">남음</span></span>'
+        . "</{$tag}>";
 }
 
 /**

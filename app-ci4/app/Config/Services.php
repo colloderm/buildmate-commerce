@@ -6,6 +6,7 @@ use App\Services\Checkout;
 use App\Services\Payment\MockPaymentGateway;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\SharedAuth;
+use BuildMate\Shared\SpecialDeals;
 use CodeIgniter\Config\BaseService;
 
 /**
@@ -63,6 +64,22 @@ class Services extends BaseService
             return static::getSharedInstance('checkout');
         }
 
-        return new Checkout(db_connect(), new MockPaymentGateway());
+        return new Checkout(db_connect(), new MockPaymentGateway(), static::specialDeals());
+    }
+
+    /**
+     * 특가 규칙 (3단계 Task 6). 사용: service('specialDeals')
+     *
+     * 레거시와 같은 클래스라 PDO로 연결한다 (sharedAuth와 같은 방식, 테스트 중에는 테스트 DB).
+     */
+    public static function specialDeals(bool $getShared = true): SpecialDeals
+    {
+        if ($getShared) {
+            return static::getSharedInstance('specialDeals');
+        }
+
+        $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
+
+        return new SpecialDeals(Db::connect($database));
     }
 }

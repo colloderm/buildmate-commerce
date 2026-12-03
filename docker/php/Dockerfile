@@ -9,6 +9,8 @@ RUN apt-get update \
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY php.ini /usr/local/etc/php/conf.d/buildmate.ini
+# 작업자 50개 (3단계 Task 6 동시성 측정). 이유는 파일 안 설명
+COPY fpm-pool.conf /usr/local/etc/php-fpm.d/zz-buildmate.conf
 
 # docker compose exec 명령이 저장소 루트에서 시작하도록
 WORKDIR /var/www

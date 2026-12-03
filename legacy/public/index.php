@@ -3,8 +3,9 @@
  * 레거시 메인 페이지 (2단계 Task 2).
  *
  * - 카테고리 슬롯 7개: 메인보드 확장 슬롯 모양의 카테고리 바로가기 + 판매 중 상품 수
+ * - 진행 중인 특가 (3단계 Task 6): 특가가 있을 때만 보인다. 가격·기간 판단은 공용 SpecialDeals (주문서와 같은 규칙)
  * - 새로 들어온 부품 8개: 판매 중 상품을 들어온 순서(created_at) 최신순으로
- * 베스트·특가는 판매 데이터가 생기는 3단계 이후에 추가한다 (없는 데이터를 꾸며 보여 주지 않음).
+ * 베스트는 판매 데이터가 쌓인 뒤에 추가한다 (없는 데이터를 꾸며 보여 주지 않음).
  */
 require_once __DIR__ . '/../inc/bootstrap.php';
 
@@ -17,6 +18,23 @@ $new_products = db()->query(
       ORDER BY p.created_at DESC, p.id DESC
       LIMIT 8"
 )->fetchAll();
+
+// 진행 중인 특가 상품. 물음표 개수만 만들고 상품 번호는 바인딩한다
+$deals         = deals()->active();
+$deal_products = [];
+if ($deals !== []) {
+    $stmt = db()->prepare(
+        "SELECT p.id, p.name, p.brand, p.price, p.stock, c.slug AS category_slug
+           FROM products p
+           JOIN categories c ON c.id = p.category_id
+          WHERE p.status = 'on_sale' AND p.id IN (" . implode(',', array_fill(0, count($deals), '?')) . ')
+          ORDER BY p.id'
+    );
+    $stmt->execute(array_keys($deals));
+    $deal_products = $stmt->fetchAll();
+}
+// 새로 들어온 부품 중 특가인 것도 특가 가격으로 보여 준다 (주문서 금액과 같게)
+$new_deals = deals()->active(array_map('intval', array_column($new_products, 'id')));
 
 $page_title = null;   // 메인은 문서 제목을 "BuildMate"만 쓴다
 require __DIR__ . '/../inc/layout_header.php';
@@ -37,6 +55,30 @@ require __DIR__ . '/../inc/layout_header.php';
         </div>
     </section>
 
+    <?php if ($deal_products !== []): ?>
+        <!-- data-deal-section·data-deal-card: 남은 시간이 0이 되면 deal-countdown.js가 카드를, 다 끝나면 구역째 지운다 -->
+        <div data-deal-section>
+        <div class="section-title">
+            <h2>진행 중인 특가</h2>
+            <span class="section-note">한 사람이 1개씩 살 수 있습니다 (시뮬레이션 특가)</span>
+        </div>
+        <div class="grid">
+            <?php foreach ($deal_products as $product): ?>
+                <?php [$stock_class, $stock_text] = stock_status((int) $product['stock']); ?>
+                <a class="card is-deal" data-deal-card href="/products/<?= (int) $product['id'] ?>">
+                    <div class="thumb"><svg aria-hidden="true"><use href="#i-<?= e($product['category_slug']) ?>"/></svg></div>
+                    <div class="card-body">
+                        <span class="brand"><?= e($product['brand']) ?></span>
+                        <span class="card-name"><?= e($product['name']) ?></span>
+                        <span class="stock<?= $stock_class !== '' ? ' ' . $stock_class : '' ?>"><?= e($stock_text) ?></span>
+                        <?= price_html((int) $product['price'], $deals[(int) $product['id']]) ?>
+                    </div>
+                </a>
+            <?php endforeach; ?>
+        </div>
+        </div>
+    <?php endif; ?>
+
     <div class="section-title">
         <h2>새로 들어온 부품</h2>
         <a href="/products">전체 보기</a>
@@ -52,7 +94,7 @@ require __DIR__ . '/../inc/layout_header.php';
                     <span class="brand"><?= e($product['brand']) ?></span>
                     <span class="card-name"><?= e($product['name']) ?></span>
                     <span class="stock<?= $stock_class !== '' ? ' ' . $stock_class : '' ?>"><?= e($stock_text) ?></span>
-                    <span class="price"><?= format_price((int) $product['price']) ?><small>원</small></span>
+                    <?= price_html((int) $product['price'], $new_deals[(int) $product['id']] ?? null) ?>
                 </div>
             </a>
         <?php endforeach; ?>

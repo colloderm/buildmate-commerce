@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Services\Payment\PaymentDeclined;
 use App\Services\Payment\PaymentGateway;
+use BuildMate\Shared\SpecialDeals;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -21,14 +22,20 @@ use RuntimeException;
  *
  * 승인 뒤 우리 쪽 처리(재고 확정, 적립금 사용, 상태 변경, 장바구니 비우기)는 한 트랜잭션이다.
  * 하나라도 실패하면 전부 되돌리고, 이미 승인된 결제는 망취소해서 "돈은 나갔는데 주문은 없는" 상태를 남기지 않는다.
+ *
+ * 특가(Task 6): 가격은 레거시 화면과 같은 SpecialDeals로 정한다. 1인 1개는 여기서 이유를 보여 주고,
+ * 동시 요청은 선점의 deal_key 유일 제약이 막는다 (StockReservation).
  */
 final class Checkout
 {
     private readonly StockReservation $reservations;
     private readonly PointLedger $points;
 
-    public function __construct(private readonly BaseConnection $db, private readonly PaymentGateway $gateway)
-    {
+    public function __construct(
+        private readonly BaseConnection $db,
+        private readonly PaymentGateway $gateway,
+        private readonly SpecialDeals $deals,
+    ) {
         $this->reservations = new StockReservation($db);
         $this->points       = new PointLedger($db);
     }
@@ -50,22 +57,19 @@ final class Checkout
             return $existing;
         }
 
-        $lines = $this->db->table('cart_items ci')
-            ->select('ci.product_id, ci.quantity, p.name, p.price, p.status')
-            ->join('products p', 'p.id = ci.product_id')
-            ->where('ci.member_id', $memberId)
-            ->orderBy('ci.product_id')
-            ->get()->getResultArray();
+        $lines = $this->cartLines($memberId);
         if ($lines === []) {
             throw new CheckoutRejected('장바구니가 비어 있습니다.');
         }
+        // 주문 상품 순서 = 상품 번호 순 (화면 순서와 무관하게 같은 장바구니면 같은 주문)
+        usort($lines, static fn (array $a, array $b): int => $a['product_id'] <=> $b['product_id']);
 
         $total = 0;
         foreach ($lines as &$line) {
-            if ($line['status'] !== 'on_sale') {
-                throw new CheckoutRejected("판매 중지된 상품이 있습니다: {$line['name']}. 장바구니에서 빼 주세요.");
+            if ($line['issue'] !== null) {
+                throw new CheckoutRejected("{$line['name']}: {$line['issue']}");
             }
-            $line['line_total'] = (int) $line['price'] * (int) $line['quantity'];
+            $line['line_total'] = $line['unit_price'] * $line['quantity'];
             $total += $line['line_total'];
         }
         unset($line);
@@ -83,9 +87,12 @@ final class Checkout
         // 재고 선점은 주문 트랜잭션 밖에서: reserve()는 스스로 트랜잭션을 열고 닫는다 (안에 넣으면 실패 시 되돌리기가 바깥에 묶인다).
         // 주문서를 열 때 이미 잡았으면 같은 선점을 그대로 돌려받는다
         foreach ($lines as &$line) {
-            $line['reservation_id'] = $this->reservations->reserve($memberId, (int) $line['product_id'], (int) $line['quantity']);
+            $line['reservation_id'] = $this->reservations->reserve($memberId, $line['product_id'], $line['quantity'], $line['deal']['id'] ?? null);
             if ($line['reservation_id'] === null) {
-                throw new CheckoutRejected("재고가 부족합니다: {$line['name']}. 장바구니에서 수량을 확인해 주세요.");
+                throw new CheckoutRejected($line['deal'] === null
+                    ? "재고가 부족합니다: {$line['name']}. 장바구니에서 수량을 확인해 주세요."
+                    // 위 검사 뒤 다른 탭에서 먼저 산 경우도 여기로 온다 (deal_key 유일 제약)
+                    : "특가 상품을 확보하지 못했습니다: {$line['name']}. 품절이거나 이미 구매한 특가입니다 (1인 1개).");
             }
         }
         unset($line);
@@ -109,7 +116,7 @@ final class Checkout
             foreach ($lines as $i => $line) {
                 $this->db->table('order_items')->insert([
                     'order_id' => $orderId, 'product_id' => $line['product_id'],
-                    'product_name' => $line['name'], 'unit_price' => $line['price'], 'quantity' => $line['quantity'],
+                    'product_name' => $line['name'], 'unit_price' => $line['unit_price'], 'quantity' => $line['quantity'],
                     'reservation_id' => $line['reservation_id'], 'line_total' => $line['line_total'],
                     'points_used' => $shares[$i], 'paid_amount' => $line['line_total'] - $shares[$i],
                     'status' => OrderStatus::PENDING_PAYMENT, 'created_at' => $now, 'updated_at' => $now,
@@ -135,6 +142,48 @@ final class Checkout
             $this->db->transRollback();
             throw $e;
         }
+    }
+
+    /**
+     * 장바구니 줄과 그 줄의 판매 가격·주문할 수 없는 이유 (주문서 화면과 placeOrder가 같이 쓴다).
+     * 순서는 레거시 cart.php와 같다: 최근에 담은 것부터.
+     *
+     * @return list<array{product_id: int, quantity: int, name: string, brand: string, price: string, stock: string,
+     *     status: string, category_slug: string, unit_price: int, deal: array{id: int, price: int, ends_at: string}|null, issue: string|null}>
+     *     price = 정가(DB 값 그대로), unit_price = 지금 판매 가격(특가 중이면 특가), issue = null이면 주문할 수 있음
+     */
+    public function cartLines(int $memberId): array
+    {
+        $lines = $this->db->table('cart_items ci')
+            ->select('ci.quantity, p.id AS product_id, p.name, p.brand, p.price, p.stock, p.status, c.slug AS category_slug')
+            ->join('products p', 'p.id = ci.product_id')
+            ->join('categories c', 'c.id = p.category_id')
+            ->where('ci.member_id', $memberId)
+            ->orderBy('ci.created_at', 'DESC')->orderBy('ci.id', 'DESC')
+            ->get()->getResultArray();
+        if ($lines === []) {
+            return [];
+        }
+
+        $deals  = $this->deals->active(array_map('intval', array_column($lines, 'product_id')));
+        $bought = $this->deals->purchasedBy($memberId, array_column($deals, 'id'));
+
+        foreach ($lines as &$line) {
+            $line['product_id'] = (int) $line['product_id'];
+            $line['quantity']   = (int) $line['quantity'];
+            $line['deal']       = $deals[$line['product_id']] ?? null;
+            $line['unit_price'] = $line['deal']['price'] ?? (int) $line['price'];
+            $line['issue']      = match (true) {
+                $line['status'] !== 'on_sale' => '판매 중지된 상품입니다. 장바구니에서 빼 주세요.',
+                $line['deal'] === null        => null,
+                in_array($line['deal']['id'], $bought, true) => '이미 구매한 특가 상품입니다 (1인 1개). 장바구니에서 빼 주세요.',
+                $line['quantity'] > SpecialDeals::MAX_PER_MEMBER => '특가 상품은 1인 1개만 살 수 있습니다. 장바구니에서 수량을 1개로 바꿔 주세요.',
+                default                       => null,
+            };
+        }
+        unset($line);
+
+        return $lines;
     }
 
     /**

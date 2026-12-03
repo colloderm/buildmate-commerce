@@ -120,14 +120,8 @@ class Checkout extends BaseController
         $member = current_member();
         $db     = db_connect();
 
-        // 장바구니 (레거시 cart.php와 같은 순서: 최근에 담은 것부터)
-        $cart = $db->table('cart_items ci')
-            ->select('ci.quantity, p.id AS product_id, p.name, p.brand, p.price, p.stock, p.status, c.slug AS category_slug')
-            ->join('products p', 'p.id = ci.product_id')
-            ->join('categories c', 'c.id = p.category_id')
-            ->where('ci.member_id', $member['id'])
-            ->orderBy('ci.created_at', 'DESC')->orderBy('ci.id', 'DESC')
-            ->get()->getResultArray();
+        // 장바구니 줄 + 판매 가격(특가 반영) + 주문할 수 없는 이유. placeOrder와 같은 계산을 쓴다 (화면 금액 = 결제 금액)
+        $cart = service('checkout')->cartLines((int) $member['id']);
 
         if ($cart === []) {
             // 주문할 것이 없다. 장바구니 화면이 "비어 있습니다" 안내를 보여 준다
@@ -139,23 +133,21 @@ class Checkout extends BaseController
         $blocked      = [];   // 주문할 수 없는 상품과 이유
 
         foreach ($cart as $row) {
-            $quantity = (int) $row['quantity'];
-
-            if ($row['status'] !== 'on_sale') {
-                $blocked[] = $row + ['issue' => '판매 중지된 상품입니다. 장바구니에서 빼 주세요.'];
+            if ($row['issue'] !== null) {
+                $blocked[] = $row;
 
                 continue;
             }
 
-            $reservationId = $reservations->reserve((int) $member['id'], (int) $row['product_id'], $quantity);
+            $reservationId = $reservations->reserve((int) $member['id'], $row['product_id'], $row['quantity'], $row['deal']['id'] ?? null);
             if ($reservationId === null) {
-                $blocked[] = $row + ['issue' => $this->shortageReason($db, (int) $member['id'], (int) $row['product_id'])];
+                $blocked[] = ['issue' => $this->shortageReason($db, (int) $member['id'], $row['product_id'])] + $row;
 
                 continue;
             }
 
             $expiresAt = $db->table('stock_reservations')->select('expires_at')->where('id', $reservationId)->get()->getRow()->expires_at;
-            $items[]   = $row + ['line_total' => (int) $row['price'] * $quantity, 'expires_at' => $expiresAt];
+            $items[]   = $row + ['line_total' => $row['unit_price'] * $row['quantity'], 'expires_at' => $expiresAt];
         }
 
         $phone = $db->table('members')->select('phone')->where('id', $member['id'])->get()->getRow()->phone;

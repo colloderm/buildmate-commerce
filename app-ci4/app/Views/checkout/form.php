@@ -87,7 +87,12 @@ $value = static fn (string $field, string $default): string => $old[$field] ?? $
                                 <div>
                                     <div class="brand"><?= esc($item['brand']) ?></div>
                                     <a class="name" href="/products/<?= (int) $item['product_id'] ?>"><?= esc($item['name']) ?></a>
-                                    <div class="unit-price"><?= number_format((int) $item['price']) ?>원 × <?= (int) $item['quantity'] ?>개</div>
+                                    <?php if ($item['deal'] !== null): ?>
+                                        <!-- 특가 (Task 6): 레거시 화면과 같은 금색 표시. 금액은 placeOrder와 같은 cartLines 값 -->
+                                        <div class="unit-price"><span class="deal-tag">특가</span> <s><span class="sr-only">정가 </span><?= number_format((int) $item['price']) ?>원</s> <?= number_format($item['unit_price']) ?>원 × <?= (int) $item['quantity'] ?>개 (1인 1개)</div>
+                                    <?php else: ?>
+                                        <div class="unit-price"><?= number_format($item['unit_price']) ?>원 × <?= (int) $item['quantity'] ?>개</div>
+                                    <?php endif; ?>
                                     <div class="held"><?= esc($time($item['expires_at'])) ?>까지 확보</div>
                                 </div>
                                 <p class="line-total"><?= number_format($item['line_total']) ?><small>원</small></p>

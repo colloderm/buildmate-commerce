@@ -282,4 +282,77 @@ final class StockReservationTest extends CIUnitTestCase
             'expires_at' => date('Y-m-d H:i:s', time() + 1800), 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s'),
         ]);
     }
+
+    // ----- 특가 1인 1개 (3단계 Task 6) -----
+
+    /** 지금 진행 중인 특가 한 건 */
+    private function insertDeal(): int
+    {
+        $now = date('Y-m-d H:i:s');
+        $this->database->table('special_deals')->insert([
+            'product_id' => $this->productId, 'deal_price' => 70000,
+            'starts_at' => date('Y-m-d H:i:s', time() - 3600), 'ends_at' => date('Y-m-d H:i:s', time() + 3600),
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        return (int) $this->database->insertID();
+    }
+
+    /** 특가 선점은 1개만: 2개를 잡으려 하면 호출한 코드의 실수(주문서가 먼저 막아야 함) */
+    public function test_deal_reservation_must_be_single_quantity(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->reservations->reserve($this->alice, $this->productId, 2, $this->insertDeal());
+    }
+
+    /** 특가를 이미 산(결제로 확정된) 회원은 같은 특가를 다시 잡을 수 없다. 재고도 빠지지 않는다 */
+    public function test_member_cannot_reserve_deal_again_after_buying(): void
+    {
+        $dealId = $this->insertDeal();
+        $first  = $this->reservations->reserve($this->alice, $this->productId, 1, $dealId);
+        $this->reservations->consume($first, $this->insertOrder($this->alice));
+
+        $this->assertNull($this->reservations->reserve($this->alice, $this->productId, 1, $dealId));
+        $this->assertSame(2, $this->stock());
+        // 다른 회원은 그대로 살 수 있다
+        $this->assertNotNull($this->reservations->reserve($this->bob, $this->productId, 1, $dealId));
+    }
+
+    /** 결제 확정된 특가 선점이 있는데 같은 특가 선점을 또 넣으면 DB가 막는다 (두 탭 동시 결제에도 1개) */
+    public function test_database_rejects_second_claim_of_same_deal(): void
+    {
+        $dealId = $this->insertDeal();
+        $first  = $this->reservations->reserve($this->alice, $this->productId, 1, $dealId);
+        $this->reservations->consume($first, $this->insertOrder($this->alice));
+
+        $this->expectException(DatabaseException::class);
+        $this->database->table('stock_reservations')->insert([
+            'member_id' => $this->alice, 'product_id' => $this->productId, 'quantity' => 1, 'status' => 'active', 'deal_id' => $dealId,
+            'expires_at' => date('Y-m-d H:i:s', time() + 1800), 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /** 특가 전에 정가로 잡아 둔 선점은 특가가 시작되면 특가 선점으로 바꿔 잡는다 (정가 선점으로 1인 1개를 피해 가지 못하게) */
+    public function test_regular_reservation_is_replaced_by_deal_reservation(): void
+    {
+        $regular = $this->reservations->reserve($this->alice, $this->productId, 1);
+        $dealId  = $this->insertDeal();
+
+        $deal = $this->reservations->reserve($this->alice, $this->productId, 1, $dealId);
+
+        $this->assertNotSame($regular, $deal);
+        $this->assertSame('released', $this->reservation($regular)['status']);
+        $this->assertSame($dealId, (int) $this->reservation($deal)['deal_id']);
+        $this->assertSame(2, $this->stock());
+    }
+
+    /** 풀린 특가 선점(결제 안 함)은 1인 1개에 세지 않는다: 다시 잡을 수 있다 */
+    public function test_released_deal_reservation_can_be_taken_again(): void
+    {
+        $dealId = $this->insertDeal();
+        $first  = $this->reservations->reserve($this->alice, $this->productId, 1, $dealId);
+        $this->reservations->release($first);
+
+        $this->assertNotNull($this->reservations->reserve($this->alice, $this->productId, 1, $dealId));
+    }
 }
