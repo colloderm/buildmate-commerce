@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Services\ProductCatalog;
 use Config\AdminPermissions;
 use DateTimeImmutable;
 
@@ -26,15 +27,19 @@ class Logs extends BaseController
         'order_item.advance' => '주문 상태 변경',   // Task 4
         'order_item.cancel'  => '관리자 취소',
         'order_item.refund'  => '환불',
+        'product.create'     => '상품 등록',   // Task 5
+        'product.update'     => '상품 수정',
     ];
 
     /**
      * before/after 칸 이름 → 화면 이름. conditions·rows: 주문 엑셀(Task 3),
      * status·amount·reason·restock: 주문 상품 처리(Task 4. status는 주문 상품 상태, is_active는 관리자 계정 상태)
+     * category·brand·price·description: 상품(Task 5. name·status는 위 칸을 같이 쓴다. status는 판매중/숨김)
      */
     private const FIELDS = [
-        'email' => '이메일', 'name' => '이름', 'role' => '역할', 'is_active' => '상태', 'conditions' => '조건', 'rows' => '줄 수',
-        'status' => '상태', 'amount' => '금액', 'reason' => '사유', 'restock' => '재고 되돌림',
+        'email' => '이메일', 'category' => '카테고리', 'brand' => '브랜드', 'name' => '이름', 'role' => '역할', 'is_active' => '상태',
+        'conditions' => '조건', 'rows' => '줄 수', 'price' => '가격', 'status' => '상태', 'amount' => '금액', 'reason' => '사유',
+        'restock' => '재고 되돌림', 'description' => '설명',
     ];
 
     public function index(): string
@@ -70,13 +75,18 @@ class Logs extends BaseController
             ->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)
             ->get()->getResultArray();
 
-        // 주문 상품 대상 이름("주문번호 · 상품명")은 이 페이지에 나온 것만 한 번에 읽는다
-        $itemIds = array_column(array_filter($rows, static fn (array $r): bool => $r['target_type'] === 'order_item'), 'target_id');
-        $items = [];
-        if ($itemIds !== []) {
+        // 대상 이름은 이 페이지에 나온 것만 한 번에 읽는다: 주문 상품 "주문번호 · 상품명"(Task 4), 상품 "브랜드 이름"(Task 5)
+        $idsOf  = static fn (string $type): array => array_column(array_filter($rows, static fn (array $r): bool => $r['target_type'] === $type), 'target_id');
+        $labels = [];
+        if (($itemIds = $idsOf('order_item')) !== []) {
             foreach ($db->table('order_items oi')->select('oi.id, o.order_no, oi.product_name')
                 ->join('orders o', 'o.id = oi.order_id')->whereIn('oi.id', $itemIds)->get()->getResultArray() as $item) {
-                $items[$item['id']] = "{$item['order_no']} · {$item['product_name']}";
+                $labels["order_item:{$item['id']}"] = "{$item['order_no']} · {$item['product_name']}";
+            }
+        }
+        if (($productIds = $idsOf('product')) !== []) {
+            foreach ($db->table('products')->select('id, brand, name')->whereIn('id', $productIds)->get()->getResultArray() as $product) {
+                $labels["product:{$product['id']}"] = "{$product['brand']} {$product['name']}";
             }
         }
 
@@ -85,7 +95,7 @@ class Logs extends BaseController
             'at'      => substr($row['created_at'], 0, 16),
             'actor'   => $row['admin_id'] === null ? null : ($admins[$row['admin_id']]['name'] ?? '#' . $row['admin_id']),
             'action'  => self::ACTIONS[$row['action']] ?? $row['action'],
-            'target'  => $row['target_type'] === 'order_item' && isset($items[$row['target_id']]) ? $items[$row['target_id']] : self::target($row, $admins),
+            'target'  => $labels["{$row['target_type']}:{$row['target_id']}"] ?? self::target($row, $admins),
             'changes' => self::changes($row),
             'ip'      => $row['ip'],
         ], $rows);
@@ -159,8 +169,11 @@ class Logs extends BaseController
         return match ($field) {
             'role'      => AdminPermissions::ROLES[$value] ?? (string) $value,
             'is_active' => (int) $value === 1 ? '사용 중' : '꺼짐',
-            'status'    => \App\Services\OrderStatus::label((string) $value),
-            'amount'    => number_format((int) $value) . '원',
+            // 상품 판매 상태(on_sale·hidden)와 주문 상품 상태는 값이 겹치지 않아 한 칸으로 읽는다
+            'status'    => ProductCatalog::STATUSES[$value] ?? \App\Services\OrderStatus::label((string) $value),
+            'amount', 'price' => number_format((int) $value) . '원',
+            // 설명은 길 수 있어 앞부분만 (전체 값은 로그 DB에 그대로 있다)
+            'description' => $value === null ? '(없음)' : mb_strimwidth((string) $value, 0, 60, '…'),
             'restock'   => $value ? '예' : '아니오',
             default     => (string) $value,
         };

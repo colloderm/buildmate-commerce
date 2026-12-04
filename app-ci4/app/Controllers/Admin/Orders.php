@@ -414,15 +414,17 @@ class Orders extends BaseController
             // 주문 상품 중 하나라도 그 상태면 그 주문을 보인다 (상태는 주문 상품 단위)
             $builder->whereIn('o.id', static fn (BaseBuilder $sub): BaseBuilder => $sub->select('order_id')->from('order_items')->whereIn('status', $statuses));
         }
+        // 검색어의 %·_는 글자 그대로 (likeLiteral: CI4 like()는 이스케이프하지 않는다)
         if ($f['order_no'] !== '') {
-            $builder->like('o.order_no', $f['order_no'], 'after');   // 앞부분 일치: UNIQUE 색인을 탄다
+            $builder->like('o.order_no', self::likeLiteral($f['order_no']), 'after');   // 앞부분 일치: UNIQUE 색인을 탄다
         }
         if ($f['email'] !== '') {
-            $builder->like('m.email', $f['email'], 'after');         // 앞부분 일치: UNIQUE 색인을 탄다
+            $builder->like('m.email', self::likeLiteral($f['email']), 'after');         // 앞부분 일치: UNIQUE 색인을 탄다
         }
         if ($f['product'] !== '') {
             // shortcut: 상품명 중간 일치(LIKE '%…%')는 색인을 못 타 주문 상품을 전부 훑는다. 6단계 측정에서 느리면 전문 검색으로
-            $builder->whereIn('o.id', static fn (BaseBuilder $sub): BaseBuilder => $sub->select('order_id')->from('order_items')->like('product_name', $f['product']));
+            $product = self::likeLiteral($f['product']);
+            $builder->whereIn('o.id', static fn (BaseBuilder $sub): BaseBuilder => $sub->select('order_id')->from('order_items')->like('product_name', $product));
         }
 
         return $builder;

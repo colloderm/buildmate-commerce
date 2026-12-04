@@ -191,6 +191,18 @@ final class AdminOrdersTest extends CIUnitTestCase
         $this->assertCount(3, $this->listed($this->get('/admin/orders?status=hacked')));
     }
 
+    /** 검색어의 %·_는 LIKE의 "아무 글자" 기호가 아니라 글자 그대로 (CI4 like()는 이스케이프하지 않는다, 상품 검색과 같은 문제) */
+    public function test_search_treats_percent_and_underscore_as_plain_characters(): void
+    {
+        $this->loginAs('viewer');
+        $exact = $this->order($this->member('a_b@test.local'), $this->daysAgo(2), [['RTX 4060 Ti', 'paid']]);
+        $this->order($this->member('axb@test.local'), $this->daysAgo(1), [['SSD 1TB', 'paid']]);
+
+        $this->assertSame([$exact['no']], $this->listed($this->get('/admin/orders?email=a_b')));   // axb는 나오면 안 됨
+        $this->assertSame([], $this->listed($this->get('/admin/orders?product=' . rawurlencode('%'))));
+        $this->assertSame([], $this->listed($this->get('/admin/orders?order_no=BM_T')));            // 주문 번호는 BM-T…
+    }
+
     public function test_period_longer_than_a_year_is_cut_to_one_year(): void
     {
         $this->loginAs('viewer');

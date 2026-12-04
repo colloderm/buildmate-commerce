@@ -1,0 +1,210 @@
+<?php
+
+namespace App\Controllers\Admin;
+
+use App\Controllers\BaseController;
+use App\Services\ProductCatalog;
+use App\Services\ProductRejected;
+use CodeIgniter\Exceptions\PageNotFoundException;
+use CodeIgniter\HTTP\RedirectResponse;
+use Config\AdminPermissions;
+
+/**
+ * 관리자 상품 목록·등록·수정 (4단계 Task 5).
+ * 경로 필터: 목록·수정 화면 admin:products.view (viewer는 읽기 전용으로 그린다), 등록 화면·저장 admin:products.manage
+ *
+ * 검사 규칙·중복 방지·작업 로그는 ProductCatalog에 있다. 여기서는 화면만:
+ * 성공 → 303으로 그 상품 화면 + 결과 안내(세션 admin_result, 주문 처리와 같은 방식),
+ * 틀린 입력 → 422로 같은 폼을 칸별 이유·입력값과 함께 다시 그린다. POST는 전역 CSRF 필터가 먼저 검사한다.
+ * 재고는 이 화면에서 바꾸지 않는다(읽기 전용 표시). 재고 증감은 Task 6.
+ */
+class Products extends BaseController
+{
+    private const PER_PAGE = 50;
+
+    /** 폼 칸 (ProductCatalog::check가 받는 것과 같다) */
+    private const FIELDS = ['category_id', 'name', 'brand', 'price', 'status', 'description'];
+
+    /** GET /admin/products?category=번호&status=on_sale|hidden&q=이름·브랜드&stock=low&page=N */
+    public function index(): string
+    {
+        $category = (int) $this->request->getGet('category');
+        $status   = (string) $this->request->getGet('status');
+        $filters  = [
+            'category' => $category > 0 ? (string) $category : '',
+            'status'   => isset(ProductCatalog::STATUSES[$status]) ? $status : '',
+            'q'        => trim((string) $this->request->getGet('q')),
+            'stock'    => $this->request->getGet('stock') === 'low' ? 'low' : '',
+        ];
+        $page = max(1, (int) $this->request->getGet('page'));
+
+        $builder = db_connect()->table('products p')
+            ->select('p.id, p.name, p.brand, p.price, p.stock, p.status, c.name AS category_name')
+            ->join('categories c', 'c.id = p.category_id');
+        if ($filters['category'] !== '') {
+            $builder->where('p.category_id', $category);
+        }
+        if ($filters['status'] !== '') {
+            $builder->where('p.status', $filters['status']);
+        }
+        if ($filters['q'] !== '') {
+            // 이름이나 브랜드에 들어 있으면. 검색어의 %·_는 글자 그대로 (likeLiteral, 테스트로 확인)
+            // shortcut: 앞뒤 %라 인덱스를 못 탄다, 6단계 대용량 측정에서 느리면 전문 검색(FULLTEXT)으로 바꾼다
+            $literal = self::likeLiteral($filters['q']);
+            $builder->groupStart()->like('p.name', $literal)->orLike('p.brand', $literal)->groupEnd();
+        }
+        if ($filters['stock'] === 'low') {
+            // 첫 화면 "재고 5개 이하 상품" 숫자와 같은 조건 (판매 중인 것만: 숨긴 상품은 다시 들여올 대상이 아님)
+            $builder->where('p.status', 'on_sale')->where('p.stock <=', Home::LOW_STOCK);
+        }
+
+        $total    = $builder->countAllResults(false);   // false: 조건을 지우지 않고 아래 목록 조회에 그대로 쓴다
+        $products = $builder->orderBy('p.id', 'DESC')
+            ->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)
+            ->get()->getResultArray();
+
+        return view('admin/products/index', [
+            'pageTitle'  => '상품',
+            'admin'      => service('adminAuth')->current(),
+            'products'   => $products,
+            'filters'    => $filters,
+            'categories' => $this->categories(),
+            'statuses'   => ProductCatalog::STATUSES,
+            'lowStock'   => Home::LOW_STOCK,
+            'canManage'  => $this->canManage(),
+            'total'      => $total,
+            'page'       => $page,
+            'pages'      => max(1, (int) ceil($total / self::PER_PAGE)),
+        ]);
+    }
+
+    /** GET /admin/products/new: 빈 등록 폼 (판매 상태 기본값: 판매중) */
+    public function new(): string
+    {
+        return $this->formPage(null, ['status' => 'on_sale']);
+    }
+
+    /** POST /admin/products: 등록 */
+    public function create(): RedirectResponse|string
+    {
+        $values = $this->posted();
+
+        try {
+            $id = service('productCatalog')->create($this->adminId(), $values);
+        } catch (ProductRejected $e) {
+            $this->response->setStatusCode(422);
+
+            return $this->formPage(null, $values, $e->errors);
+        }
+
+        return $this->done($id, '상품을 등록했습니다: ' . trim($values['brand']) . ' ' . trim($values['name']) . '. 재고 0개로 시작합니다.');
+    }
+
+    /** GET /admin/products/{id}: 수정 화면 (viewer는 같은 화면을 읽기만) */
+    public function edit(int $id): string
+    {
+        $product = $this->findOr404($id);
+
+        return $this->formPage($product, $product);
+    }
+
+    /** POST /admin/products/{id}: 저장. 재고는 받지 않는다 */
+    public function update(int $id): RedirectResponse|string
+    {
+        $product = $this->findOr404($id);
+        $values  = $this->posted();
+
+        try {
+            $changed = service('productCatalog')->update($this->adminId(), $id, $values);
+        } catch (ProductRejected $e) {
+            $this->response->setStatusCode(422);
+
+            return $this->formPage($product, $values, $e->errors);
+        }
+
+        return $this->done($id, $changed ? '저장했습니다.' : '바뀐 내용이 없습니다.');
+    }
+
+    // ----- 화면 -----
+
+    /**
+     * 등록·수정 폼. $product가 null이면 등록.
+     *
+     * @param array<string, mixed>  $values 칸에 채울 값 (거부됐으면 입력한 그대로: 틀린 칸도 고칠 수 있게)
+     * @param array<string, string> $errors 칸 → 이유
+     */
+    private function formPage(?array $product, array $values, array $errors = []): string
+    {
+        $filled = [];
+        foreach (self::FIELDS as $field) {
+            $filled[$field] = (string) ($values[$field] ?? '');
+        }
+
+        return view('admin/products/form', [
+            'pageTitle'  => $product === null ? '상품 등록' : '상품 수정',
+            'admin'      => service('adminAuth')->current(),
+            'product'    => $product,
+            'values'     => $filled,
+            'errors'     => $errors,
+            'categories' => $this->categories(),
+            'statuses'   => ProductCatalog::STATUSES,
+            'lowStock'   => Home::LOW_STOCK,
+            'canManage'  => $this->canManage(),
+            'result'     => session('admin_result'),
+        ]);
+    }
+
+    /** 성공: 결과 안내를 세션에 담고 그 상품 화면으로 303 (새로고침해도 다시 저장되지 않게) */
+    private function done(int $id, string $message): RedirectResponse
+    {
+        session()->setFlashdata('admin_result', ['message' => $message, 'details' => []]);
+
+        return redirect()->to('/admin/products/' . $id, 303);
+    }
+
+    /** @return array<string, string> 폼 칸 값 (없는 칸은 빈 글자) */
+    private function posted(): array
+    {
+        $values = [];
+        foreach (self::FIELDS as $field) {
+            $values[$field] = (string) $this->request->getPost($field);
+        }
+
+        return $values;
+    }
+
+    private function findOr404(int $id): array
+    {
+        $row = db_connect()->table('products')
+            ->select('id, category_id, name, brand, price, stock, status, description, created_at, updated_at')
+            ->where('id', $id)->get()->getRowArray();
+
+        if ($row === null) {
+            throw PageNotFoundException::forPageNotFound('없는 상품입니다.');
+        }
+
+        return $row;
+    }
+
+    /** @return array<int, string> 카테고리 번호 → 이름 (쇼핑몰 메뉴 순서) */
+    private function categories(): array
+    {
+        return array_column(
+            db_connect()->table('categories')->select('id, name')->orderBy('sort_order')->orderBy('id')->get()->getResultArray(),
+            'name',
+            'id',
+        );
+    }
+
+    /** 등록 링크·저장 버튼을 그릴지 (진짜 검사는 경로 필터가 한다. 이것은 보기 편하라는 것) */
+    private function canManage(): bool
+    {
+        return AdminPermissions::allows(service('adminAuth')->current()['role'], 'products.manage');
+    }
+
+    /** 지금 로그인한 관리자 번호. 경로 필터(AdminFilter)가 로그인을 이미 확인했다 */
+    private function adminId(): int
+    {
+        return service('adminAuth')->current()['id'];
+    }
+}

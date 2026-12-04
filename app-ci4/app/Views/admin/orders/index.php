@@ -22,7 +22,7 @@ $ended   = [OrderStatus::CANCELLED, OrderStatus::REFUNDED];
 // 일괄 진행의 기본 단계: 상태로 찾고 있으면 그 단계 (배송 대기 묶음은 결제완료부터)
 $bulkFrom = $filters['status'] === 'awaiting' ? OrderStatus::PAID : $filters['status'];
 ?>
-<?= view('admin/orders/_result', ['result' => $result, 'error' => $error]) ?>
+<?= view('admin/_result', ['result' => $result, 'error' => $error]) ?>
 
 <form class="filter-bar" method="get" action="/admin/orders">
     <label>시작일 <input type="date" name="from" value="<?= esc($filters['from'], 'attr') ?>"></label>

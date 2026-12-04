@@ -9,6 +9,7 @@ use App\Services\AdminAuth;
 use App\Services\Checkout;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
+use App\Services\ProductCatalog;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\LoginThrottle;
 use BuildMate\Shared\SharedAuth;
@@ -131,6 +132,16 @@ class Services extends BaseService
     }
 
     /** 관리자 계정 만들기·역할·사용 여부·비밀번호 (4단계 Task 2). 사용: service('adminAccounts') */
+    /** 관리자 상품 등록·수정 (4단계 Task 5). Task 7 엑셀 일괄 등록도 같은 검사 규칙으로 쓴다 */
+    public static function productCatalog(bool $getShared = true): ProductCatalog
+    {
+        if ($getShared) {
+            return static::getSharedInstance('productCatalog');
+        }
+
+        return new ProductCatalog(db_connect(), static::adminActivity());
+    }
+
     public static function adminAccounts(bool $getShared = true): AdminAccounts
     {
         if ($getShared) {

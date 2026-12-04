@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 관리자 로그인·권한·계정 관리·주문 조회 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계 추가)
+# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계 추가)
 #
 # 무엇을: 실제 HTTP 요청으로 관리자 로그인 흐름과 경계를 확인한다.
 #   - 비로그인·고객 쿠키만 있는 요청은 관리자 로그인으로
@@ -10,10 +10,12 @@
 #     자기 계정 끄기 → 422
 #   - (Task 3) owner 주문 목록·엑셀(진짜 xlsx, 파일 종류·이름·캐시 금지 머리글, 작업 로그), viewer는 이메일 가림·엑셀 403
 #     (개발 DB의 기존 주문을 읽기만 한다)
+#   - (Task 5) viewer 상품 등록 POST → 403, owner가 등록한 상품이 레거시 쇼핑몰 상세에 200으로 보이고,
+#     숨김으로 바꾸면 상세 404·검색 목록에서 빠짐 (CI4 관리자와 레거시 쇼핑몰이 같은 products 줄을 쓰는지)
 # 왜:     phpunit은 MockSession을 써서 실제 세션 쿠키 머리글·nginx 경로 분기를 못 본다. 그건 실제 요청으로만 확인된다.
 # 실행:   docker compose exec php bash /var/www/scripts/check-admin.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 실패하면 이유와 응답 일부를 보여 주고 종료 코드 1
-# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명·실패 기록을 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
+# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명·실패 기록·검증 상품 1개를 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
 #
 set -u
 
@@ -24,6 +26,8 @@ VIEWER_EMAIL="check-viewer-${RUN}@buildmate.test"
 STAFF_EMAIL="check-staff-${RUN}@buildmate.test"   # Task 2: owner가 화면에서 만드는 계정
 CUSTOMER_EMAIL="check-customer-${RUN}@buildmate.test"
 LOCK_EMAIL="check-lock-${RUN}@buildmate.test"   # 없는 관리자 이메일: 잠김 확인용 (진짜 계정을 잠그지 않으려고)
+PRODUCT_BRAND='검증브랜드'
+PRODUCT_NAME="검증 상품 ${RUN}"   # Task 5: 실행마다 다른 이름 (브랜드+이름 UNIQUE)
 PASSWORD="check-$(head -c 9 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # 실행마다 새로 만드는 24자 비밀번호
 FAIL_MSG='이메일 또는 비밀번호가 맞지 않습니다.'
 
@@ -55,6 +59,8 @@ cleanup() {
                  OR (target_type = 'admin' AND target_id IN (SELECT id FROM admins WHERE email IN (?, ?, ?)))" \
         "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" >/dev/null 2>&1 || true
     sql_one "DELETE FROM admins WHERE email IN (?, ?, ?)" "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" >/dev/null 2>&1 || true
+    # 검증 상품: 그 상품의 작업 로그는 위에서 임시 owner 로그와 함께 지워졌고, 주문·장바구니에 쓰이지 않은 새 상품이라 바로 지울 수 있다
+    sql_one "DELETE FROM products WHERE brand = ? AND name = ?" "$PRODUCT_BRAND" "$PRODUCT_NAME" >/dev/null 2>&1 || true
     sql_one "DELETE FROM members WHERE email = ?" "$CUSTOMER_EMAIL" >/dev/null 2>&1 || true   # 로그인 토큰은 CASCADE
 }
 trap cleanup EXIT
@@ -272,5 +278,49 @@ grep -qF '/admin/orders/export' "$BODY" && fail "viewer 목록에 엑셀 링크�
 req GET "/admin/orders/export?from=${SINCE}"
 [ "$STATUS" = 403 ] || fail "viewer 엑셀 주소는 403이어야 함"
 pass "viewer: 이메일 가림, 엑셀 링크 없음, 엑셀 주소 403"
+
+# ----- Task 5: 상품 등록·수정 -----
+CATEGORY_ID=$(sql_one "SELECT id FROM categories ORDER BY id LIMIT 1")
+post_product() {   # $1 경로, $2 판매 상태 → 등록·수정 폼 POST (CSRF는 방금 받은 화면에서)
+    req POST "$1" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "category_id=${CATEGORY_ID}" \
+        --data-urlencode "brand=${PRODUCT_BRAND}" --data-urlencode "name=${PRODUCT_NAME}" --data-urlencode "price=12345" \
+        --data-urlencode "status=$2" --data-urlencode "description=검증 스크립트가 만든 시뮬레이션 상품"
+}
+
+# 20. viewer(19단계에서 로그인한 그대로)는 상품을 못 등록한다: 등록 링크 없음, POST 403, 상품 안 생김
+next; req GET /admin/products
+[ "$STATUS" = 200 ] && ! grep -qF 'href="/admin/products/new"' "$BODY" || fail "viewer 상품 목록이 200이 아니거나 등록 링크가 보임"
+post_product /admin/products on_sale
+[ "$STATUS" = 403 ] || fail "viewer 상품 등록 POST는 403이어야 함"
+[ "$(sql_one "SELECT COUNT(*) FROM products WHERE brand = ? AND name = ?" "$PRODUCT_BRAND" "$PRODUCT_NAME")" = 0 ] || fail "viewer POST로 상품이 생김"
+pass "viewer: 등록 링크 없음, 상품 등록 POST → 403"
+
+# 21. owner가 등록 → 303 수정 화면, 재고 0, 작업 로그 1줄, 레거시 쇼핑몰 상세가 200
+next; : > "$JAR"
+login_as "$OWNER_EMAIL"
+req GET /admin/products/new
+post_product /admin/products on_sale
+PRODUCT_ID=$(sql_one "SELECT id FROM products WHERE brand = ? AND name = ?" "$PRODUCT_BRAND" "$PRODUCT_NAME")
+[ "$STATUS" = 303 ] && [ -n "$PRODUCT_ID" ] && [ "$(location)" = "/admin/products/${PRODUCT_ID}" ] || fail "상품 등록은 303 → /admin/products/번호 이어야 함 (Location: $(location))"
+[ "$(sql_one "SELECT stock FROM products WHERE id = ?" "$PRODUCT_ID")" = 0 ] || fail "새 상품 재고가 0이 아님"
+[ "$(sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE admin_id = ? AND action = 'product.create' AND target_id = ?" "$OWNER_ID" "$PRODUCT_ID")" = 1 ] || fail "상품 등록 작업 로그가 1줄이 아님"
+req GET "/products/${PRODUCT_ID}"
+[ "$STATUS" = 200 ] && grep -qF "$PRODUCT_NAME" "$BODY" || fail "등록한 상품이 쇼핑몰 상세에 안 보임"
+req GET /products -G --data-urlencode "q=${PRODUCT_NAME}"
+[ "$STATUS" = 200 ] && grep -qF "href=\"/products/${PRODUCT_ID}\"" "$BODY" || fail "등록한 상품이 쇼핑몰 검색 목록에 안 보임"
+pass "owner 상품 등록 → 303, 재고 0, 작업 로그 1줄, 쇼핑몰 상세 200·검색 목록에 보임"
+
+# 22. 숨김으로 바꾸면 쇼핑몰 상세 404·검색 목록에서 빠지고, 작업 로그에 '상태: 판매중 → 숨김'
+next; req GET "/admin/products/${PRODUCT_ID}"
+post_product "/admin/products/${PRODUCT_ID}" hidden
+[ "$STATUS" = 303 ] && [ "$(location)" = "/admin/products/${PRODUCT_ID}" ] || fail "상품 저장은 303 → 같은 상품 화면이어야 함"
+req GET "/products/${PRODUCT_ID}"
+[ "$STATUS" = 404 ] || fail "숨긴 상품의 쇼핑몰 상세가 404가 아님"
+req GET /products -G --data-urlencode "q=${PRODUCT_NAME}"
+# 검색 결과 화면은 검색어를 되풀이해 보여 주므로 이름이 아니라 그 상품으로 가는 링크가 없는지 본다
+[ "$STATUS" = 200 ] && ! grep -qF "href=\"/products/${PRODUCT_ID}\"" "$BODY" || fail "숨긴 상품이 쇼핑몰 검색 목록에 보임"
+req GET "/admin/logs?action=product.update"
+grep -qF '상태: 판매중 → 숨김' "$BODY" && grep -qF "${PRODUCT_BRAND} ${PRODUCT_NAME}" "$BODY" || fail "작업 로그에 '상태: 판매중 → 숨김'과 상품 이름이 없음"
+pass "숨김 → 쇼핑몰 상세 404, 검색 목록에서 빠짐, 작업 로그 '상태: 판매중 → 숨김'"
 
 echo "ALL CHECKS PASSED"

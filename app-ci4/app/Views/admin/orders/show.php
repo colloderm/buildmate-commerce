@@ -21,7 +21,7 @@ $won = static fn ($n): string => number_format((int) $n) . '원';
 $paymentStatus = ['ready' => '결제 준비', 'processing' => '승인 중', 'approved' => '승인', 'failed' => '실패'];
 ?>
 <p class="admin-back"><a href="/admin/orders">주문 목록으로</a></p>
-<?= view('admin/orders/_result', ['result' => $result, 'error' => $error]) ?>
+<?= view('admin/_result', ['result' => $result, 'error' => $error]) ?>
 
 <div class="order-facts">
     <section>
