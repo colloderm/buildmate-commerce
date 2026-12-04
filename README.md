@@ -5,8 +5,10 @@ PHP 쇼핑몰 포트폴리오
 1. `.env.example`을 복사해 `.env`를 만들고 비밀번호 두 개(`MYSQL_ROOT_PASSWORD`, `DB_PASSWORD`)를 채웁니다.
 2. `docker compose up -d --build`
 3. 브라우저에서 http://localhost:8080 접속
-4. (처음 한 번) DB 테이블과 체험용 데모 회원 만들기
+4. (처음 한 번) CI4 패키지 설치, DB 테이블과 체험용 데모 회원 만들기.
+   패키지(`vendor`)는 속도 때문에 저장소 폴더가 아니라 Docker 볼륨에 설치됩니다([결정 기록 004](docs/decisions/004-dev-volumes.md))
    ```bash
+   docker compose exec -e COMPOSER_ALLOW_SUPERUSER=1 -w /var/www/app-ci4 php composer install
    docker compose exec -u www-data -w /var/www/app-ci4 php php spark migrate
    docker compose exec -u www-data -w /var/www/app-ci4 php php spark db:seed DemoMemberSeeder
    ```
