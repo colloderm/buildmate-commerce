@@ -47,6 +47,12 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->post('orders/(:segment)/items/(:num)/advance', 'Admin\Orders::advanceItem/$1/$2', ['filter' => 'admin:orders.manage']);
     $routes->post('orders/(:segment)/items/(:num)/cancel', 'Admin\Orders::cancelItem/$1/$2', ['filter' => 'admin:orders.manage']);
     $routes->post('orders/(:segment)/items/(:num)/refund', 'Admin\Orders::refundItem/$1/$2', ['filter' => 'admin:orders.manage']);
+    // 상품 목록·등록·수정 (Task 5). 보기는 모든 역할(viewer는 읽기 전용 화면), 등록 화면과 저장은 products.manage
+    $routes->get('products', 'Admin\Products::index', ['filter' => 'admin:products.view']);
+    $routes->get('products/new', 'Admin\Products::new', ['filter' => 'admin:products.manage']);
+    $routes->post('products', 'Admin\Products::create', ['filter' => 'admin:products.manage']);
+    $routes->get('products/(:num)', 'Admin\Products::edit/$1', ['filter' => 'admin:products.view']);
+    $routes->post('products/(:num)', 'Admin\Products::update/$1', ['filter' => 'admin:products.manage']);
     // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
     $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
     $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);

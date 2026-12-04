@@ -230,3 +230,58 @@ body.admin { font-size: 14px; }
     .order-facts { grid-template-columns: 1fr; }
     .trace li { grid-template-columns: 1fr; gap: 0; }
 }
+
+/* ===== 상품 (4단계 Task 5): 목록의 재고 표시, 등록·수정 폼 + 옆 재고 칸 ===== */
+/* 검색 막대의 체크 상자: 위 .filter-bar input(입력칸 크기)을 되돌린다 */
+.filter-bar .filter-check { display: flex; align-items: center; gap: 6px; height: 36px; color: var(--ink); }
+.filter-bar .filter-check input { display: inline; width: 16px; min-width: 0; height: 16px; margin: 0; accent-color: var(--action); }
+.product-table td.num { font-variant-numeric: tabular-nums; }
+.product-table .product-name { min-width: 12em; }
+.product-table .product-name .muted { display: block; font-size: 12px; }
+.product-table tr.is-hidden .product-name a { color: var(--ink-soft); }
+.product-table + .pager { margin: 16px 0 0; justify-content: flex-start; }
+/* 재고 표시: 쇼핑몰 재고 색 그대로 (적음 = 호박색, 품절 = 빨강). 글자 + 테두리라 색을 못 봐도 읽힌다 */
+.stock-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 3px; font-size: 12px; font-weight: 500; }
+.stock-tag.is-low { color: var(--amber); }
+.stock-tag.is-out { color: var(--red); }
+
+/* 폼(왼쪽) + 재고·날짜(오른쪽). 좁으면 한 줄씩 */
+.product-edit { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; max-width: 960px; }
+.product-edit .admin-form { margin-top: 0; }
+.product-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin: 0 0 8px; padding: 0; border: 0; min-width: 0; }
+.product-fields .wide, .product-fields .status-choice { grid-column: 1 / -1; }
+.product-fields textarea {
+    display: block; width: 100%; margin-top: 6px; padding: 8px 10px; resize: vertical;
+    border: 1px solid var(--solder); border-radius: var(--radius); background: var(--surface); font: inherit; color: var(--ink);
+}
+.product-fields[disabled] input, .product-fields[disabled] select, .product-fields[disabled] textarea { background: var(--silk); color: var(--ink); }
+.admin-form .product-fields [aria-invalid="true"] { border-color: var(--red); }   /* .admin-form input:not(…)보다 구체적으로 */
+.field-error { display: block; margin-top: 4px; color: var(--red); font-size: 13px; font-weight: 500; }
+/* 가격: 입력칸 오른쪽에 "원"을 붙인다 (숫자만 적으라는 신호) */
+.money { display: flex; align-items: center; gap: 8px; }
+.money input { flex: 1; text-align: right; font-variant-numeric: tabular-nums; }
+.money span { margin-top: 6px; color: var(--ink-soft); font-weight: 400; }
+/* 판매 상태: 역할 고르기(.role-choice)와 같은 카드 모양, 두 개라 나란히 */
+.status-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; padding: 0; border: 0; }
+.status-choice legend { margin-bottom: 6px; font-weight: 500; }
+.status-choice label {
+    display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 10px;
+    margin: 0; padding: 10px 12px; border: 1px solid var(--solder); border-radius: var(--radius); font-weight: 400; cursor: pointer;
+}
+.status-choice label .role-note { grid-column: 2; color: var(--ink-soft); font-size: 13px; }
+.status-choice label:has(input:checked) { border-color: var(--action); box-shadow: inset 3px 0 0 var(--action); }
+.status-choice .field-error { grid-column: 1 / -1; }
+.read-only-note { margin: 0 0 16px; }
+
+.product-side { padding: 16px 20px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.product-side h2 { margin: 0 0 8px; font-size: 16px; }
+.stock-now { margin: 0; font-variant-numeric: tabular-nums; }
+.stock-now strong { font-size: 28px; line-height: 1.1; }
+.product-side dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 14px 0; font-size: 13px; }
+.product-side dt { color: var(--ink-soft); }
+.product-side dd { margin: 0; font-variant-numeric: tabular-nums; }
+.product-side p:last-child { margin-bottom: 0; }
+@media (max-width: 900px) {
+    .product-edit { grid-template-columns: 1fr; }
+    .product-fields, .status-choice { grid-template-columns: 1fr; }
+}
