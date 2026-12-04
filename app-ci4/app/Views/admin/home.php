@@ -10,16 +10,20 @@
 $this->extend('admin/layout');
 $this->section('content');
 
+// 네 번째 값: 숫자를 누르면 갈 목록 (Task 3 주문 목록). 주문 목록은 기간이 최대 1년이라 1년 전부터 본다.
+// 숫자는 "주문 상품" 줄 수, 목록은 그 상품이 든 "주문" 수라 둘이 다를 수 있다 (한 주문에 상품 여러 개)
 $rows = [
-    ['awaiting-shipment', '배송을 시작할 주문 상품', '결제완료·상품준비중인 줄', $awaitingShipment],
-    ['low-stock', "재고 {$lowStockLimit}개 이하 상품", '판매 중인 상품만', $lowStock],
+    ['awaiting-shipment', '배송을 시작할 주문 상품', '결제완료·상품준비중인 줄', $awaitingShipment,
+        '/admin/orders?status=awaiting&from=' . date('Y-m-d', strtotime('-1 year'))],
+    ['low-stock', "재고 {$lowStockLimit}개 이하 상품", '판매 중인 상품만', $lowStock, null],   // 상품 목록은 Task 5
 ];
 ?>
 <ul class="worklist">
-    <?php foreach ($rows as [$key, $what, $rule, $count]): ?>
+    <?php foreach ($rows as [$key, $what, $rule, $count, $href]): ?>
         <li>
             <div class="what"><strong><?= esc($what) ?></strong><span><?= esc($rule) ?></span></div>
-            <span class="count<?= $count === 0 ? ' is-zero' : '' ?>" data-count="<?= esc($key, 'attr') ?>"><?= number_format($count) ?></span>
+            <?php $_count = '<span class="count' . ($count === 0 ? ' is-zero' : '') . '" data-count="' . esc($key, 'attr') . '">' . number_format($count) . '</span>' ?>
+            <?= $href === null ? $_count : '<a class="count-link" href="' . esc($href) . '">' . $_count . '</a>' ?>
             <span class="unit">건</span>
         </li>
     <?php endforeach ?>
