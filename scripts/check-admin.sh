@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 관리자 로그인·권한·계정 관리 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계 추가)
+# 관리자 로그인·권한·계정 관리·주문 조회 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계 추가)
 #
 # 무엇을: 실제 HTTP 요청으로 관리자 로그인 흐름과 경계를 확인한다.
 #   - 비로그인·고객 쿠키만 있는 요청은 관리자 로그인으로
@@ -8,6 +8,8 @@
 #   - 역할별 메뉴와 403 (viewer → 관리자 계정 화면), 로그아웃 후 옛 쿠키로 못 들어옴, 5번 실패 → 잠김 문구
 #   - (Task 2) viewer의 계정 만들기 POST → 403, owner가 만든 계정·끈 계정이 작업 로그에 남음, 꺼진 계정의 열린 세션이 끊김,
 #     자기 계정 끄기 → 422
+#   - (Task 3) owner 주문 목록·엑셀(진짜 xlsx, 파일 종류·이름·캐시 금지 머리글, 작업 로그), viewer는 이메일 가림·엑셀 403
+#     (개발 DB의 기존 주문을 읽기만 한다)
 # 왜:     phpunit은 MockSession을 써서 실제 세션 쿠키 머리글·nginx 경로 분기를 못 본다. 그건 실제 요청으로만 확인된다.
 # 실행:   docker compose exec php bash /var/www/scripts/check-admin.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 실패하면 이유와 응답 일부를 보여 주고 종료 코드 1
@@ -236,5 +238,39 @@ req POST "/admin/admins/${OWNER_ID}" --data-urlencode "csrf_test_name=$(csrf)" -
 [ "$STATUS" = 422 ] && grep -qF '자기 계정' "$BODY" || fail "자기 계정 끄기는 422 + '자기 계정'이어야 함"
 [ "$(sql_one "SELECT is_active FROM admins WHERE id = ?" "$OWNER_ID")" = 1 ] || fail "자기 계정 끄기가 실제로 적용됨"
 pass "작업 로그: '역할: 운영자 → 조회 전용', '상태: 사용 중 → 꺼짐' / 자기 계정 끄기 → 422"
+
+# ----- Task 3: 주문 조회와 엑셀 -----
+# 개발 DB에 이미 있는 주문(데모 회원 결제 등)을 읽기만 한다. 최근 1년 안 주문이 하나는 있어야 한다
+SINCE=$(date -d '-1 year' +%Y-%m-%d)
+ORDER_EMAIL=$(sql_one "SELECT m.email FROM orders o JOIN members m ON m.id = o.member_id WHERE o.created_at >= ? ORDER BY o.id DESC LIMIT 1" "${SINCE} 00:00:00")
+[ -n "$ORDER_EMAIL" ] || { STEP=17; fail "개발 DB에 최근 1년 주문이 없음 (브라우저로 주문 1건을 만든 뒤 다시 실행)"; }
+
+# 17. owner 목록: 회원 이메일이 그대로 보이고 엑셀 링크가 있다
+next; req GET "/admin/orders?from=${SINCE}"
+[ "$STATUS" = 200 ] || fail "owner /admin/orders가 200이 아님"
+grep -qF "$ORDER_EMAIL" "$BODY" && grep -qF '/admin/orders/export?' "$BODY" || fail "owner 목록에 회원 이메일 또는 엑셀 링크가 없음"
+pass "owner 주문 목록: 이메일 그대로, 엑셀 링크 있음"
+
+# 18. owner 엑셀: 진짜 xlsx(zip은 'PK'로 시작), 파일 종류·이름·캐시 금지 머리글, 작업 로그 1줄
+next; BEFORE=$(sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE admin_id = ? AND action = 'order.export'" "$OWNER_ID")
+req GET "/admin/orders/export?from=${SINCE}"
+[ "$STATUS" = 200 ] && [ "$(head -c 2 "$BODY")" = PK ] || fail "엑셀 응답이 200 + xlsx(zip)가 아님"
+grep -qi '^Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' "$HDR" || fail "Content-Type이 xlsx가 아님"
+grep -qi '^Content-Disposition: attachment; filename="orders-.*\.xlsx"' "$HDR" || fail "내려받을 파일 이름이 orders-….xlsx가 아님"
+grep -qi '^Cache-Control:.*no-store' "$HDR" || fail "개인정보 파일인데 캐시 금지(no-store)가 없음"
+[ "$(sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE admin_id = ? AND action = 'order.export'" "$OWNER_ID")" = $((BEFORE + 1)) ] || fail "엑셀 작업 로그가 1줄 늘지 않음"
+pass "owner 엑셀: xlsx(PK), Content-Type·파일 이름·no-store, 작업 로그 1줄"
+
+# 19. viewer: 목록에서 이메일이 가려지고 엑셀 링크가 없으며, 주소로 열어도 403
+next; : > "$JAR"
+login_as "$VIEWER_EMAIL"
+req GET "/admin/orders?from=${SINCE}"
+[ "$STATUS" = 200 ] || fail "viewer /admin/orders가 200이 아님"
+grep -qF "$ORDER_EMAIL" "$BODY" && fail "viewer 목록에 회원 이메일이 그대로 보임"
+grep -qF "${ORDER_EMAIL:0:1}***@" "$BODY" || fail "viewer 목록에 가린 이메일(첫 글자***@)이 없음"
+grep -qF '/admin/orders/export' "$BODY" && fail "viewer 목록에 엑셀 링크가 있음"
+req GET "/admin/orders/export?from=${SINCE}"
+[ "$STATUS" = 403 ] || fail "viewer 엑셀 주소는 403이어야 함"
+pass "viewer: 이메일 가림, 엑셀 링크 없음, 엑셀 주소 403"
 
 echo "ALL CHECKS PASSED"

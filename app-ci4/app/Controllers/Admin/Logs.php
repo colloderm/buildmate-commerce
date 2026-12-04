@@ -22,10 +22,11 @@ class Logs extends BaseController
         'admin.create'   => '계정 만들기',
         'admin.update'   => '계정 수정',
         'admin.password' => '비밀번호 변경',
+        'order.export'   => '주문 엑셀 다운로드',   // Task 3
     ];
 
-    /** before/after 칸 이름 → 화면 이름 */
-    private const FIELDS = ['email' => '이메일', 'name' => '이름', 'role' => '역할', 'is_active' => '상태'];
+    /** before/after 칸 이름 → 화면 이름 (conditions·rows: 주문 엑셀의 검색 조건과 줄 수) */
+    private const FIELDS = ['email' => '이메일', 'name' => '이름', 'role' => '역할', 'is_active' => '상태', 'conditions' => '조건', 'rows' => '줄 수'];
 
     public function index(): string
     {
@@ -102,6 +103,9 @@ class Logs extends BaseController
             $target = $admins[$row['target_id']];
 
             return "{$target['name']} ({$target['email']})";
+        }
+        if ($row['target_id'] === null) {
+            return '검색 결과';   // 주문 엑셀처럼 한 대상이 아니라 조건에 맞는 여러 건
         }
 
         return $row['target_type'] . ' #' . $row['target_id'];

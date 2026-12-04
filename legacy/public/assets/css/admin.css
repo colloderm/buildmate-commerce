@@ -133,6 +133,50 @@ body.admin { font-size: 14px; }
 .log-table .changes span { display: block; white-space: nowrap; }
 .log-table + .pager { margin: 16px 0 0; justify-content: flex-start; }
 
+/* ===== 주문 목록 (4단계 Task 3) ===== */
+.admin-error { margin: 0 0 16px; padding: 10px 12px; border-left: 4px solid var(--red); background: #FDF1F0; color: var(--red); font-weight: 500; }
+.filter-bar + .filter-note { margin: -6px 0 16px; }
+/* 주문 번호는 숫자 폭을 고정해 세로로 줄이 맞게 (눈으로 훑어 찾는 값) */
+.order-no { font-weight: 500; font-variant-numeric: tabular-nums; }
+.order-table td.num { font-variant-numeric: tabular-nums; }
+.order-table + .pager { margin: 16px 0 0; justify-content: flex-start; }
+/* 첫 화면 숫자 → 목록. 링크라는 것은 밑줄 대신 마우스를 올렸을 때 코발트로 */
+.count-link { color: inherit; text-decoration: none; }
+.count-link:hover .count, .count-link:focus-visible .count { color: var(--action); }
+
+/* ===== 주문 상세: 위 두 칸(주문·받는 사람) → 상품별 상태 이력 → 결제·취소 ===== */
+.order-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.order-facts section { padding: 16px 20px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.order-facts h2, .admin-h2 { margin: 0 0 12px; font-size: 16px; }
+.admin-h2 { margin-top: 28px; }
+.order-facts dl { display: grid; grid-template-columns: 96px 1fr; gap: 6px 12px; margin: 0; }
+.order-facts dt { color: var(--ink-soft); }
+.order-facts dd { margin: 0; }
+.order-facts .muted { color: var(--ink-soft); }
+
+.order-lines { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.order-lines > li { padding: 14px 20px; }
+.order-lines > li + li { border-top: 1px solid var(--solder); }
+.line-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.line-head strong { flex: 1 1 240px; }
+.line-head .muted, .trace-empty { color: var(--ink-soft); }
+.line-paid { font-variant-numeric: tabular-nums; }
+.line-state { min-width: 72px; text-align: right; font-weight: 500; }
+.trace-empty { margin: 8px 0 0; font-size: 13px; }
+
+/* 상태 이력 = 기판 배선: 세로 선(땜납 회색) 위의 납땜 자리. 마지막 자리만 코발트 = 지금 상태 */
+.trace { list-style: none; margin: 10px 0 0 6px; padding: 0 0 0 18px; border-left: 2px solid var(--solder); font-size: 13px; }
+.trace li { position: relative; display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 12px; padding: 3px 0; }
+.trace li::before {
+    content: ""; position: absolute; left: -24px; top: 8px; width: 8px; height: 8px;
+    border: 2px solid var(--solder); border-radius: 50%; background: var(--surface);
+}
+.trace li:last-child::before { border-color: var(--action); background: var(--action); }
+.trace-at { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.trace-who { color: var(--ink-soft); white-space: nowrap; }
+/* PG 거래 번호는 띄어쓰기 없는 긴 문자열: 아무 데서나 줄을 넘겨 옆 칸을 누르지 않게 */
+.admin-table td.tid { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
 /* ===== 좁은 화면: 메뉴를 위로 올려 가로로 ===== */
 @media (max-width: 760px) {
     /* 줄 높이를 정하지 않으면 화면 높이(100vh)의 남는 공간을 메뉴 줄도 나눠 가져 메뉴가 화면 절반을 차지한다 */
@@ -148,4 +192,6 @@ body.admin { font-size: 14px; }
     .admin-form-row { grid-template-columns: 1fr; }
     .role-choice label { grid-template-columns: auto 1fr; }
     .role-choice .role-note { grid-column: 2; }
+    .order-facts { grid-template-columns: 1fr; }
+    .trace li { grid-template-columns: 1fr; gap: 0; }
 }

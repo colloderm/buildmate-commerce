@@ -20,6 +20,7 @@ $version    = static fn (string $file): string => (string) filemtime($legacyRoot
 /** [주소, 메뉴 이름, 필요한 권한] */
 $menu = [
     ['/admin', '오늘 할 일', 'dashboard.view'],
+    ['/admin/orders', '주문', 'orders.view'],
     ['/admin/admins', '관리자 계정', 'admins.manage'],
     ['/admin/logs', '작업 로그', 'logs.view'],
     ['/admin/password', '내 비밀번호', 'dashboard.view'],

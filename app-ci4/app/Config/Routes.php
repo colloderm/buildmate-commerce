@@ -38,6 +38,10 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->get('admins/(:num)', 'Admin\Admins::edit/$1', ['filter' => 'admin:admins.manage']);
     $routes->post('admins/(:num)', 'Admin\Admins::update/$1', ['filter' => 'admin:admins.manage']);
     $routes->get('logs', 'Admin\Logs::index', ['filter' => 'admin:logs.view']);                  // 작업 로그 (Task 2, owner만)
+    // 주문 목록·상세·엑셀 (Task 3). export는 (:segment)보다 먼저 적어야 주문 번호 "export"로 잡히지 않는다
+    $routes->get('orders', 'Admin\Orders::index', ['filter' => 'admin:orders.view']);
+    $routes->get('orders/export', 'Admin\Orders::export', ['filter' => 'admin:orders.export']);
+    $routes->get('orders/(:segment)', 'Admin\Orders::show/$1', ['filter' => 'admin:orders.view']);
     // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
     $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
     $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);
