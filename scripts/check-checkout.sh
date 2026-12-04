@@ -6,6 +6,7 @@
 #         로그인 공유(bm_auth), 재고 선점·재사용, 주문할 수 없는 상품 제외, CI4 공통 레이아웃 (Task 4)
 #         주문 거부, 같은 주문서 동시 제출 → 주문 1건, 동시 승인 → 한 번만 처리, 결제 실패 → 재고 반환 (Task 5)
 #         주문 내역, 부분 취소(환불·재고 반환, 연타해도 한 번), 배송 진행 → 구매 확정 → 적립, 마이페이지 적립금 (Task 7)
+#         배송 진행은 임시 운영자가 관리자 주문 목록에서 일괄 진행 (4단계 Task 4, 끝나면 운영자·작업 로그 정리)
 # 전제:   CatalogSeeder 샘플 데이터 기준 (spark db:seed CatalogSeeder)
 # 실행:   docker compose exec php bash /var/www/scripts/check-checkout.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 하나라도 실패하면 이유를 출력하고 종료 코드 1
@@ -24,6 +25,9 @@ PAR="$(mktemp)"   # 동시 요청 결과 파일 이름의 앞부분 (요청마�
 
 TEST_EMAIL="checkout-$(date +%s)-$$@buildmate.local"
 TEST_PW='check-pass-1234'
+ADMIN_JAR="$(mktemp)"   # 관리자 브라우저 쿠키 (4단계 Task 4: 21단계 일괄 진행)
+ADMIN_EMAIL="checkout-admin-$(date +%s)-$$@buildmate.test"
+ADMIN_PW="check-$(head -c 9 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # 실행마다 새 임시 운영자 비밀번호
 MAIL_DIR=/var/www/app-ci4/writable/mail   # 안내 메일 보관함 (FileMailer, 시뮬레이션)
 PHOTO_DIR=/var/www/legacy/storage/review-photos   # 리뷰 사진 저장 폴더 (웹 루트 밖)
 IMG_DIR="$(mktemp -d)"   # 시험용 사진 파일
@@ -37,7 +41,7 @@ sql_one() {
 }
 
 cleanup() {
-    rm -f "$HDR" "$BODY" "$JAR" "$PAR"*
+    rm -f "$HDR" "$BODY" "$JAR" "$ADMIN_JAR" "$PAR"*
     grep -l -F "To: ${TEST_EMAIL}" "$MAIL_DIR"/*.txt 2>/dev/null | xargs -r rm -f   # 이 확인이 만든 안내 메일만 지운다
     rm -rf "$IMG_DIR"
     # 이 회원의 리뷰 사진 파일을 지운다 (리뷰 줄은 아래에서 주문 상품보다 먼저 지운다. 사진 줄은 CASCADE)
@@ -68,6 +72,10 @@ cleanup() {
         "DELETE FROM members WHERE email = ?"; do
         sql_one "$q" "$TEST_EMAIL" >/dev/null 2>&1 || true
     done
+    # 4) 임시 운영자: 작업 로그가 관리자를 RESTRICT로 가리키므로 로그 → 관리자 순서 (로그인 기록도 지운다)
+    sql_one "DELETE l FROM admin_action_logs l JOIN admins a ON a.id = l.admin_id WHERE a.email = ?" "$ADMIN_EMAIL" >/dev/null 2>&1 || true
+    sql_one "DELETE FROM admins WHERE email = ?" "$ADMIN_EMAIL" >/dev/null 2>&1 || true
+    sql_one "DELETE FROM login_attempts WHERE email_hash = SHA2(LOWER(?), 256)" "$ADMIN_EMAIL" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -91,6 +99,11 @@ jreq() {
     STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' -b "$JAR" -c "$JAR" -X "$method" "$@" "${BASE}${path}")
 }
 new_session() { : > "$JAR"; }
+areq() {   # jreq와 같지만 관리자 쿠키 파일을 쓴다 (고객 로그인과 섞이지 않게)
+    local method=$1 path=$2
+    shift 2
+    STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' -b "$ADMIN_JAR" -c "$ADMIN_JAR" -X "$method" "$@" "${BASE}${path}")
+}
 extract_csrf() { sed -n 's/.*name="_csrf" value="\([0-9a-f]*\)".*/\1/p' "$BODY" | head -n 1; }
 location() { grep -i '^location:' "$HDR" | head -n 1 | tr -d '\r' | sed 's/^[Ll]ocation: //'; }
 
@@ -319,16 +332,44 @@ jreq POST "/orders/${SECOND_NO}/items/${ITEM2}/cancel"
 [ "$STATUS" = 403 ] && [ "$(item_status "$ITEM2")" = paid ] || fail "토큰 없는 취소는 403이고 상태 그대로여야 함: ${STATUS} $(item_status "$ITEM2")"
 pass "토큰 없는 취소 → 403, 상태 그대로"
 
-# 21. 개발용 배송 진행 3번(결제완료 → 상품준비중 → 배송중 → 배송완료) → 구매 확정 → 62,000원의 1% = 620원 적립
-next; for _ in 1 2 3; do spark orders:advance "$SECOND_NO" >/dev/null || fail "orders:advance 실패"; done
+# 21. 운영자가 관리자 주문 목록에서 일괄 진행 3번(결제완료 → 상품준비중 → 배송중 → 배송완료, 4단계 Task 4)
+#     첫 진행은 같은 POST를 동시에 5번(연타) → 상품준비중 이력은 1줄. 그다음 고객이 구매 확정 → 62,000원의 1% = 620원 적립
+#     관리자 요청은 따로 쿠키 파일(ADMIN_JAR)을 쓴다: 고객 쿠키($JAR)와 섞이면 안 된다 (관리자 세션 bm_admin은 /admin 경로 전용)
+next
+printf '%s\n' "$ADMIN_PW" | spark admin:create --email "$ADMIN_EMAIL" --name "'주문검증 운영자'" --role operator >/dev/null || fail "임시 운영자 만들기 실패"
+areq GET /admin/login
+areq POST /admin/login --data-urlencode "csrf_test_name=$(field csrf_test_name)" --data-urlencode "email=${ADMIN_EMAIL}" --data-urlencode "password=${ADMIN_PW}"
+[ "$STATUS" = 303 ] || fail "임시 운영자 로그인 실패: ${STATUS} $(location)"
+SECOND_ID=$(sql_one "SELECT id FROM orders WHERE order_no = ?" "$SECOND_NO")
+areq GET /admin/orders
+grep -qF "name=\"order_ids[]\" value=\"${SECOND_ID}\"" "$BODY" || fail "관리자 주문 목록에 두 번째 주문의 체크 칸이 없음"
+ADVANCE_ARGS=(--data-urlencode "csrf_test_name=$(field csrf_test_name)" --data-urlencode "order_ids[]=${SECOND_ID}" --data-urlencode "return=/admin/orders")
+rm -f "${PAR}".[0-9]*
+for i in 1 2 3 4 5; do   # burst()는 고객 쿠키를 쓰므로 여기서는 관리자 쿠키로 같은 일을 한다
+    curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -b "$ADMIN_JAR" -X POST "${ADVANCE_ARGS[@]}" --data-urlencode "from=paid" \
+        "${BASE}/admin/orders/advance" > "${PAR}.${i}" &
+done
+wait
+RESULTS=$(burst_results)
+[ "$RESULTS" = "5 303 /admin/orders" ] || fail "5개 모두 303으로 목록에 돌아가야 함: ${RESULTS}"
+PREP_LOGS=$(sql_one "SELECT COUNT(*) FROM order_item_status_logs WHERE order_item_id = ? AND to_status = 'preparing'" "$ITEM2")
+[ "$PREP_LOGS" = 1 ] && [ "$(item_status "$ITEM2")" = preparing ] || fail "연타해도 상품준비중 이력은 1줄이어야 함: ${PREP_LOGS}줄, $(item_status "$ITEM2")"
+for from in preparing shipping; do   # 나머지 두 단계는 화면에서 새 토큰을 받아 한 번씩
+    areq GET /admin/orders
+    areq POST /admin/orders/advance --data-urlencode "csrf_test_name=$(field csrf_test_name)" --data-urlencode "order_ids[]=${SECOND_ID}" \
+        --data-urlencode "from=${from}" --data-urlencode "return=/admin/orders"
+    [ "$STATUS" = 303 ] || fail "${from} 진행이 303이어야 함: ${STATUS}"
+done
 [ "$(item_status "$ITEM2")" = delivered ] || fail "배송완료여야 함: $(item_status "$ITEM2")"
+ADV_LOGS=$(sql_one "SELECT COUNT(*) FROM admin_action_logs l JOIN admins a ON a.id = l.admin_id WHERE a.email = ? AND l.action = 'order_item.advance'" "$ADMIN_EMAIL")
+[ "$ADV_LOGS" = 3 ] || fail "작업 로그 '주문 상태 변경'은 3줄이어야 함: ${ADV_LOGS}"
 jreq GET "/orders/${SECOND_NO}"
 grep -qF "action=\"/orders/${SECOND_NO}/items/${ITEM2}/confirm\"" "$BODY" && grep -qF '적립금 620원이 쌓입니다' "$BODY" || fail "배송완료 상품에 구매 확정 폼·적립 예정액이 없음"
 jreq POST "/orders/${SECOND_NO}/items/${ITEM2}/confirm" --data-urlencode "csrf_test_name=$(field csrf_test_name)"
 [ "$STATUS" = 303 ] && [[ "$(location)" == */orders/${SECOND_NO}\?confirmed=${ITEM2} ]] || fail "확정 뒤 303으로 상세에 가야 함: ${STATUS} $(location)"
 jreq GET "/orders/${SECOND_NO}?confirmed=${ITEM2}"
 grep -qF '적립금 620원 적립' "$BODY" && [ "$(item_status "$ITEM2")" = confirmed ] || fail "확정 안내·상태가 맞지 않음: $(item_status "$ITEM2")"
-pass "orders:advance ×3 → 배송완료 → 구매 확정 303, 620원 적립"
+pass "관리자 일괄 진행(첫 진행 연타 5번 → 이력 1줄) ×3 → 배송완료, 작업 로그 3줄 → 구매 확정 303, 620원 적립"
 
 # 22. 레거시 마이페이지 적립금 = CI4 주문서의 보유 적립금 = 620원 (같은 계산을 두 쪽에 썼으므로 값이 같은지 확인), 최근 주문
 next; jreq GET /mypage.php

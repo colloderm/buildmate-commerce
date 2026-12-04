@@ -8,7 +8,7 @@
  * - 결제완료·상품준비중이면 "이 상품 취소": 펼치면 돌려받을 금액(환불·적립금)을 먼저 보여 주고, 그다음 버튼으로 취소한다
  *   (되돌릴 수 없는 동작이라 한 번에 누르지 않게. 자바스크립트 없이 <details>로)
  * - 배송완료면 "구매 확정": 적립될 금액(실결제액 1%)을 버튼 옆에 미리 보여 준다
- * - 취소한 줄은 그 줄의 환불·적립금 복구 기록(payment_cancels)을 보여 준다
+ * - 취소한 줄은 그 줄의 환불·적립금 복구 기록(payment_cancels)을 보여 준다. 관리자 취소·환불이면 관리자가 적은 사유도 (4단계 Task 4)
  *
  * @var \CodeIgniter\View\View $this
  * @var array<string, mixed>   $order   Checkout::order() 결과 (items, payment 포함)
@@ -18,6 +18,7 @@
  * @var string|null $error  거절 이유
  */
 
+use App\Services\OrderCancellation;
 use App\Services\OrderStatus;
 use App\Services\PointLedger;
 
@@ -84,6 +85,10 @@ $restore = array_sum(array_map(static fn ($c) => (int) $c['points_restored'], $c
                                 <?php if ($cancel !== null): ?>
                                     <?= number_format((int) $cancel['amount']) ?>원 환불<?php if ((int) $cancel['points_restored'] > 0): ?>, 적립금 <?= number_format((int) $cancel['points_restored']) ?>원 복구<?php endif; ?><?php if ((int) $cancel['points_forfeited'] > 0): ?>, 적립금 <?= number_format((int) $cancel['points_forfeited']) ?>원 소멸<?php endif; ?>
                                     (<?= esc(date('Y.m.d H:i', strtotime($cancel['created_at']))) ?>)
+                                    <?php // 관리자 취소·환불(4단계 Task 4)은 관리자가 적은 사유를 그대로 보여 준다. 본인 취소는 사유 줄 없음 ?>
+                                    <?php if ($cancel['reason'] !== OrderCancellation::CUSTOMER_REASON): ?>
+                                        <br>사유: <?= esc($cancel['reason']) ?>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </p>
                         <?php endif; ?>

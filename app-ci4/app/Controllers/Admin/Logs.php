@@ -23,10 +23,19 @@ class Logs extends BaseController
         'admin.update'   => '계정 수정',
         'admin.password' => '비밀번호 변경',
         'order.export'   => '주문 엑셀 다운로드',   // Task 3
+        'order_item.advance' => '주문 상태 변경',   // Task 4
+        'order_item.cancel'  => '관리자 취소',
+        'order_item.refund'  => '환불',
     ];
 
-    /** before/after 칸 이름 → 화면 이름 (conditions·rows: 주문 엑셀의 검색 조건과 줄 수) */
-    private const FIELDS = ['email' => '이메일', 'name' => '이름', 'role' => '역할', 'is_active' => '상태', 'conditions' => '조건', 'rows' => '줄 수'];
+    /**
+     * before/after 칸 이름 → 화면 이름. conditions·rows: 주문 엑셀(Task 3),
+     * status·amount·reason·restock: 주문 상품 처리(Task 4. status는 주문 상품 상태, is_active는 관리자 계정 상태)
+     */
+    private const FIELDS = [
+        'email' => '이메일', 'name' => '이름', 'role' => '역할', 'is_active' => '상태', 'conditions' => '조건', 'rows' => '줄 수',
+        'status' => '상태', 'amount' => '금액', 'reason' => '사유', 'restock' => '재고 되돌림',
+    ];
 
     public function index(): string
     {
@@ -61,12 +70,22 @@ class Logs extends BaseController
             ->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)
             ->get()->getResultArray();
 
+        // 주문 상품 대상 이름("주문번호 · 상품명")은 이 페이지에 나온 것만 한 번에 읽는다
+        $itemIds = array_column(array_filter($rows, static fn (array $r): bool => $r['target_type'] === 'order_item'), 'target_id');
+        $items = [];
+        if ($itemIds !== []) {
+            foreach ($db->table('order_items oi')->select('oi.id, o.order_no, oi.product_name')
+                ->join('orders o', 'o.id = oi.order_id')->whereIn('oi.id', $itemIds)->get()->getResultArray() as $item) {
+                $items[$item['id']] = "{$item['order_no']} · {$item['product_name']}";
+            }
+        }
+
         $logs = array_map(static fn (array $row): array => [
             'id'      => (int) $row['id'],
             'at'      => substr($row['created_at'], 0, 16),
             'actor'   => $row['admin_id'] === null ? null : ($admins[$row['admin_id']]['name'] ?? '#' . $row['admin_id']),
             'action'  => self::ACTIONS[$row['action']] ?? $row['action'],
-            'target'  => self::target($row, $admins),
+            'target'  => $row['target_type'] === 'order_item' && isset($items[$row['target_id']]) ? $items[$row['target_id']] : self::target($row, $admins),
             'changes' => self::changes($row),
             'ip'      => $row['ip'],
         ], $rows);
@@ -140,6 +159,9 @@ class Logs extends BaseController
         return match ($field) {
             'role'      => AdminPermissions::ROLES[$value] ?? (string) $value,
             'is_active' => (int) $value === 1 ? '사용 중' : '꺼짐',
+            'status'    => \App\Services\OrderStatus::label((string) $value),
+            'amount'    => number_format((int) $value) . '원',
+            'restock'   => $value ? '예' : '아니오',
             default     => (string) $value,
         };
     }

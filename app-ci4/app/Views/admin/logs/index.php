@@ -49,7 +49,7 @@ $pageUrl = static fn (int $n): string => '/admin/logs?' . http_build_query(array
                     <td class="muted nowrap"><?= esc($log['at']) ?></td>
                     <td class="nowrap"><?= $log['actor'] === null ? '<span class="muted">서버 명령</span>' : esc($log['actor']) ?></td>
                     <td class="nowrap"><?= esc($log['action']) ?></td>
-                    <td><?= esc($log['target']) ?></td>
+                    <td class="target"><?= esc($log['target']) ?></td>
                     <td class="changes">
                         <?php if ($log['changes'] === []): ?>
                             <span class="muted">값은 기록하지 않음</span>
