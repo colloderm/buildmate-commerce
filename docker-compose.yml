@@ -19,6 +19,13 @@ services:
     build: ./docker/php
     volumes:
       - .:/var/www
+      # E: 드라이브 연결(9p)은 파일 확인이 컨테이너 안보다 약 250배 느리다 (ADR 004).
+      # CI4가 요청마다 수천 번 읽는 vendor와 요청마다 쓰는 writable 세 폴더만 볼륨에 둔다.
+      # 우리 코드·logs·mail은 E:에 그대로 (편집 즉시 반영, Windows에서 열람)
+      - ci4-vendor:/var/www/app-ci4/vendor
+      - ci4-debugbar:/var/www/app-ci4/writable/debugbar
+      - ci4-session:/var/www/app-ci4/writable/session
+      - ci4-cache:/var/www/app-ci4/writable/cache
     # MYSQL_ROOT_PASSWORD는 PHP에 필요 없어서 넘기지 않음
     environment:
       DB_HOST: mysql
@@ -44,3 +51,7 @@ services:
 
 volumes:
   mysql-data:
+  ci4-vendor:     # 처음 만든 뒤 한 번: composer install (README 실행 방법 4번)
+  ci4-debugbar:
+  ci4-session:
+  ci4-cache:

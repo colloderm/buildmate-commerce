@@ -13,5 +13,10 @@ COPY php.ini /usr/local/etc/php/conf.d/buildmate.ini
 # 작업자 50개 (3단계 Task 6 동시성 측정). 이유는 파일 안 설명
 COPY fpm-pool.conf /usr/local/etc/php-fpm.d/zz-buildmate.conf
 
+# 볼륨이 붙을 자리를 미리 만든다 (ADR 004). 빈 볼륨은 처음 붙을 때 이 폴더의 소유자를 이어받으므로
+# 웹 요청(www-data)이 쓰는 writable 세 폴더는 www-data 소유로. vendor는 composer(root)가 채우므로 root 그대로
+RUN mkdir -p /var/www/app-ci4/vendor /var/www/app-ci4/writable/debugbar /var/www/app-ci4/writable/session /var/www/app-ci4/writable/cache \
+    && chown www-data:www-data /var/www/app-ci4/writable/debugbar /var/www/app-ci4/writable/session /var/www/app-ci4/writable/cache
+
 # docker compose exec 명령이 저장소 루트에서 시작하도록
 WORKDIR /var/www
