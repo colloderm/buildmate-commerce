@@ -42,6 +42,11 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->get('orders', 'Admin\Orders::index', ['filter' => 'admin:orders.view']);
     $routes->get('orders/export', 'Admin\Orders::export', ['filter' => 'admin:orders.export']);
     $routes->get('orders/(:segment)', 'Admin\Orders::show/$1', ['filter' => 'admin:orders.view']);
+    // 주문 처리 (Task 4): 일괄 진행, 상품 한 줄 진행·취소·환불. 변경은 작업 로그에 남는다
+    $routes->post('orders/advance', 'Admin\Orders::advance', ['filter' => 'admin:orders.manage']);
+    $routes->post('orders/(:segment)/items/(:num)/advance', 'Admin\Orders::advanceItem/$1/$2', ['filter' => 'admin:orders.manage']);
+    $routes->post('orders/(:segment)/items/(:num)/cancel', 'Admin\Orders::cancelItem/$1/$2', ['filter' => 'admin:orders.manage']);
+    $routes->post('orders/(:segment)/items/(:num)/refund', 'Admin\Orders::refundItem/$1/$2', ['filter' => 'admin:orders.manage']);
     // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
     $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
     $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);

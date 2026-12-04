@@ -173,7 +173,24 @@ final class OrdersTest extends CIUnitTestCase
         $body = $this->body($this->get("orders/{$orderNo}?cancelled={$itemId}"));
         $this->assertStringContainsString('취소했습니다', $body);
         $this->assertStringContainsString('100,000원 환불', $body);
+        $this->assertStringNotContainsString('사유:', $body);   // 고객 본인 취소는 사유 줄이 없다 (자기가 한 일)
         $this->assertSame('cancelled', $this->database->table('order_items')->where('id', $itemId)->get()->getRow()->status);
+    }
+
+    /** 관리자가 환불한 줄 (4단계 Task 4): 고객 상세에 환불 금액과 관리자가 적은 사유가 보인다 (관리자 폼의 "고객 주문 상세에 보임" 약속) */
+    public function test_admin_refund_shows_reason_to_customer(): void
+    {
+        $orderNo = $this->paidOrder();
+        $itemId  = $this->itemId($orderNo);
+        $this->advanceTo($itemId, OrderStatus::DELIVERED);
+        $adminId = \Config\Services::adminAccounts(false)->create(null, 'owner@test.local', '대표', 'owner', 'admin-pass-1234');
+        service('orders')->refundByAdmin($adminId, $itemId, '반품 입고 확인', false);
+        $this->login();
+
+        $body = $this->body($this->get("orders/{$orderNo}"));
+
+        $this->assertStringContainsString('100,000원 환불', $body);
+        $this->assertStringContainsString('사유: 반품 입고 확인', $body);
     }
 
     /** CSRF 토큰 없는 취소는 거부, 상태 그대로 */

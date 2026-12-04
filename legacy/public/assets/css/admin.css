@@ -131,6 +131,7 @@ body.admin { font-size: 14px; }
 .filter-count { margin-left: auto; color: var(--ink-soft); }
 /* 바뀐 내용은 칸마다 한 줄. "→"가 줄 가운데서 끊기지 않게 줄 단위로 묶는다 */
 .log-table .changes span { display: block; white-space: nowrap; }
+.log-table .target { min-width: 12em; }   /* "주문번호 · 상품명"(Task 4)이 바뀐 내용 칸에 밀려 한 글자씩 쪼개지던 것 */
 .log-table + .pager { margin: 16px 0 0; justify-content: flex-start; }
 
 /* ===== 주문 목록 (4단계 Task 3) ===== */
@@ -176,6 +177,40 @@ body.admin { font-size: 14px; }
 .trace-who { color: var(--ink-soft); white-space: nowrap; }
 /* PG 거래 번호는 띄어쓰기 없는 긴 문자열: 아무 데서나 줄을 넘겨 옆 칸을 누르지 않게 */
 .admin-table td.tid { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+/* ===== 주문 처리 (4단계 Task 4) ===== */
+.flash-details { margin: 6px 0 0; padding-left: 18px; font-weight: 400; color: var(--ink-soft); }
+/* 일괄 진행 막대: 표 윗변에 붙인 띠(표 머리글과 같은 알루미늄색)라 "이 표의 체크한 줄에 하는 일"로 읽힌다 */
+.bulk-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px;
+    background: var(--silk); border: 1px solid var(--solder); border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0;
+}
+.bulk-bar label { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.bulk-bar select {
+    height: 36px; padding: 0 10px; border: 1px solid var(--solder); border-radius: var(--radius);
+    background: var(--surface); font: inherit; color: var(--ink);
+}
+.bulk-note { color: var(--ink-soft); font-size: 13px; }
+.order-table .pick { width: 40px; text-align: center; }
+.order-table .order-title { min-width: 8em; }   /* 체크 칸이 늘어 좁은 창에서 상품명이 글자 단위로 쪼개지던 것 */
+.order-table .pick input { width: 16px; height: 16px; accent-color: var(--action); }
+.admin-content > form + .pager { margin: 16px 0 0; justify-content: flex-start; }
+
+/* 상품별 처리 칸: [다음 단계 버튼] [취소|환불 ▸]. 펼치면 금액 문장 → 사유 → 버튼 (고객 취소 화면과 같은 순서) */
+.item-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 12px 0 0 26px; }
+.item-actions form { margin: 0; }
+.item-actions details.line-action { margin: 0; }
+.item-actions details.line-action[open] { flex-basis: 100%; }
+.item-actions details.line-action form { display: grid; gap: 10px; max-width: 560px; }
+.item-actions details.line-action p { margin: 0; font-size: 13px; }
+.item-actions details.line-action label { font-size: 13px; font-weight: 500; }
+.item-actions details.line-action label .muted { color: var(--ink-soft); font-weight: 400; }
+.item-actions details.line-action input[type="text"] {
+    display: block; width: 100%; height: 36px; margin-top: 4px; padding: 0 10px;
+    border: 1px solid var(--solder); border-radius: var(--radius); background: var(--surface); font: inherit; color: var(--ink);
+}
+.item-actions label.check { display: flex; gap: 8px; align-items: baseline; font-weight: 400; }
+.item-actions details.line-action .btn { justify-self: start; }
 
 /* ===== 좁은 화면: 메뉴를 위로 올려 가로로 ===== */
 @media (max-width: 760px) {

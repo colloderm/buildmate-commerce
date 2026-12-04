@@ -4,6 +4,7 @@
  * 받는 값: $order(orders 줄 + email, member_name. 조회 전용이면 개인정보는 이미 가려져 옴), $summary(OrderStatus::summarize),
  *          $items(order_items 줄 + history[at, change, actor]), $payment(payments 줄|null), $cancels(payment_cancels 줄 + product_name),
  *          $masked + 레이아웃 값
+ *          (Task 4) $canManage(처리 버튼), $steps(단계 → "상품준비중으로"), $result(처리 결과|null), $error(거절 이유|null)
  *
  * 주문 상품마다 상태 이력을 "배선"처럼 세로로 그린다(.trace): 결제대기 → 결제완료 → … 가 실제로 순서 있는 일이라서.
  * 마지막 점만 코발트로 칠해 "지금 여기"를 보여 준다.
@@ -20,6 +21,7 @@ $won = static fn ($n): string => number_format((int) $n) . '원';
 $paymentStatus = ['ready' => '결제 준비', 'processing' => '승인 중', 'approved' => '승인', 'failed' => '실패'];
 ?>
 <p class="admin-back"><a href="/admin/orders">주문 목록으로</a></p>
+<?= view('admin/orders/_result', ['result' => $result, 'error' => $error]) ?>
 
 <div class="order-facts">
     <section>
@@ -69,6 +71,49 @@ $paymentStatus = ['ready' => '결제 준비', 'processing' => '승인 중', 'app
                     <?php endforeach ?>
                 </ol>
             <?php endif ?>
+
+            <?php // 처리 버튼 (Task 4, orders.manage만). 취소·환불은 되돌릴 수 없어 <details>로 한 번 더 펼친 뒤 금액을 보고 누른다 ?>
+            <?php $itemBase = '/admin/orders/' . rawurlencode($order['order_no']) . '/items/' . (int) $item['id']; ?>
+            <?php $paid = $won($item['paid_amount']); ?>
+            <?php $pointsNote = (int) $item['points_used'] > 0 ? ' 쓴 적립금 ' . $won($item['points_used']) . '은 원래 만료일 그대로 돌려주고, 이미 만료된 몫은 소멸합니다.' : ''; ?>
+            <?php if ($canManage && (isset($steps[$item['status']]) || in_array($item['status'], [OrderStatus::PAID, OrderStatus::PREPARING, OrderStatus::DELIVERED], true))): ?>
+                <div class="item-actions">
+                    <?php if (isset($steps[$item['status']])): ?>
+                        <form method="post" action="<?= esc($itemBase) ?>/advance">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="from" value="<?= esc($item['status'], 'attr') ?>">
+                            <button class="btn small" type="submit"><?= esc($steps[$item['status']]) ?></button>
+                        </form>
+                    <?php endif ?>
+
+                    <?php if (in_array($item['status'], [OrderStatus::PAID, OrderStatus::PREPARING], true)): ?>
+                        <details class="line-action">
+                            <summary class="btn ghost small">취소</summary>
+                            <form method="post" action="<?= esc($itemBase) ?>/cancel">
+                                <?= csrf_field() ?>
+                                <p><?= $paid ?>을 환불하고 재고를 되돌립니다.<?= esc($pointsNote) ?></p>
+                                <label>취소 사유 <span class="muted">(고객 주문 상세에 보임)</span>
+                                    <input type="text" name="reason" required maxlength="200">
+                                </label>
+                                <button class="btn small" type="submit">취소하고 <?= $paid ?> 환불</button>
+                            </form>
+                        </details>
+                    <?php elseif ($item['status'] === OrderStatus::DELIVERED): ?>
+                        <details class="line-action">
+                            <summary class="btn ghost small">환불</summary>
+                            <form method="post" action="<?= esc($itemBase) ?>/refund">
+                                <?= csrf_field() ?>
+                                <p><?= $paid ?>을 환불합니다.<?= esc($pointsNote) ?></p>
+                                <label>환불 사유 <span class="muted">(고객 주문 상세에 보임)</span>
+                                    <input type="text" name="reason" required maxlength="200">
+                                </label>
+                                <label class="check"><input type="checkbox" name="restock" value="1"> 반품이 정상 입고됐으면 재고 <?= (int) $item['quantity'] ?>개를 되돌리기</label>
+                                <button class="btn small" type="submit"><?= $paid ?> 환불</button>
+                            </form>
+                        </details>
+                    <?php endif ?>
+                </div>
+            <?php endif ?>
         </li>
     <?php endforeach ?>
 </ol>
@@ -92,7 +137,7 @@ $paymentStatus = ['ready' => '결제 준비', 'processing' => '승인 중', 'app
             <?php foreach ($cancels as $cancel): ?>
                 <tr>
                     <td class="muted nowrap"><?= esc(substr($cancel['created_at'], 0, 16)) ?></td>
-                    <td class="nowrap state-off">부분 취소</td>
+                    <td class="nowrap state-off"><?= $cancel['item_status'] === OrderStatus::REFUNDED ? '환불' : '부분 취소' ?></td>
                     <td><?= esc($cancel['product_name'] ?? '주문 전체') ?></td>
                     <td class="num nowrap">-<?= $won($cancel['amount']) ?></td>
                     <td>

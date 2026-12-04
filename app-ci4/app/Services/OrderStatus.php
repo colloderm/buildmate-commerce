@@ -151,6 +151,55 @@ final class OrderStatus
         return $next;
     }
 
+    /** 관리자 일괄 진행 한 번에 움직일 수 있는 주문 상품 수 (4단계 계획서 확정 값) */
+    public const ADVANCE_LIMIT = 100;
+
+    /**
+     * 여러 주문 상품을 $from 단계에서 다음 칸으로 한 칸씩 진행한다 (4단계 Task 4, 관리자 배송 처리).
+     *
+     * 줄마다 따로 트랜잭션: "조건부 상태 변경 + 이력 + $record(작업 로그)"가 그 줄 안에서 함께 커밋·취소된다.
+     * 그사이 다른 관리자가 먼저 바꾼 줄은 전체를 실패시키지 않고 건너뛴 목록에 이유와 함께 넣는다
+     * (예전 화면에서 같은 진행을 두 번 눌러도 줄마다 한 번만 바뀐다). $record가 던지면 그 줄을 되돌리고 그대로 올린다.
+     *
+     * @param list<int>     $itemIds
+     * @param callable|null $record  function(int $itemId, string $from, string $to): void — 줄마다 같은 트랜잭션 안에서 부름
+     * @return array{changed: list<int>, skipped: list<array{id: int, reason: string}>}
+     *
+     * @throws \InvalidArgumentException ADVANCE_LIMIT 초과
+     * @throws LogicException            배송 흐름에 다음 칸이 없는 단계 (구매 확정은 고객이 한다)
+     */
+    public static function advanceMany(BaseConnection $db, array $itemIds, string $from, string $actorType, ?int $actorId, ?callable $record = null): array
+    {
+        if (count($itemIds) > self::ADVANCE_LIMIT) {
+            throw new \InvalidArgumentException('한 번에 ' . self::ADVANCE_LIMIT . '건까지 진행할 수 있습니다.');
+        }
+        $to = self::NEXT_DELIVERY_STEP[$from] ?? throw new LogicException("다음 배송 단계가 없는 상태: {$from}");
+
+        $result = ['changed' => [], 'skipped' => []];
+        foreach ($itemIds as $itemId) {
+            $db->transBegin();
+            try {
+                self::transition($db, $itemId, $from, $to, $actorType, $actorId);
+                if ($record !== null) {
+                    $record($itemId, $from, $to);
+                }
+                $db->transCommit();
+                $result['changed'][] = $itemId;
+            } catch (\CodeIgniter\Database\Exceptions\DatabaseException $e) {
+                $db->transRollback();
+                throw $e;   // DB 오류는 건너뜀이 아니다 (DatabaseException도 RuntimeException이라 먼저 걸러 낸다)
+            } catch (RuntimeException) {
+                $db->transRollback();
+                $result['skipped'][] = ['id' => $itemId, 'reason' => '그사이 상태가 바뀌었습니다.'];
+            } catch (\Throwable $e) {
+                $db->transRollback();
+                throw $e;
+            }
+        }
+
+        return $result;
+    }
+
     /**
      * 주문 전체 상태를 주문 상품들의 상태로 계산한다 (저장하지 않음: 두 곳에 두면 어긋날 수 있다).
      *

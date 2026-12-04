@@ -355,4 +355,232 @@ final class OrderCancellationTest extends CIUnitTestCase
         }
         $this->assertSame('paid', $this->item($orderNo, $this->gpu)['status']);
     }
+
+    // ===== 관리자 취소·환불·일괄 진행 (4단계 Task 4) =====
+    // 고객 취소와 같은 처리(내부 메서드 하나)를 쓰는지, 관리자만의 규칙(사유 필수, 환불은 배송완료만, 재고 되돌림 선택)과
+    // 작업 로그가 변경과 함께 커밋·취소되는지 본다. 위 고객 테스트는 손대지 않았다.
+
+    private function admin(): int
+    {
+        return \Config\Services::adminAccounts(false)->create(null, 'op@test.local', '운영 관리자', 'operator', 'admin-pass-1234');
+    }
+
+    /** @return list<array<string, mixed>> 이 주문 상품의 작업 로그 */
+    private function adminLogs(int $itemId): array
+    {
+        return $this->database->table('admin_action_logs')
+            ->where(['target_type' => 'order_item', 'target_id' => $itemId])->orderBy('id')->get()->getResultArray();
+    }
+
+    private function lastHistory(int $itemId): array
+    {
+        return $this->database->table('order_item_status_logs')->where('order_item_id', $itemId)->orderBy('id', 'DESC')->get()->getRowArray();
+    }
+
+    /** 관리자 취소의 금액·적립금·재고는 고객 취소(test_cancel_one_line_returns_only_that_line)와 같은 숫자. "누가"와 사유·로그만 다르다 */
+    public function test_admin_cancel_gives_the_same_result_as_customer_cancel(): void
+    {
+        $adminId = $this->admin();
+        $orderNo = $this->standardOrder();
+        $itemId  = (int) $this->item($orderNo, $this->gpu)['id'];
+
+        $result = $this->orders()->cancelByAdmin($adminId, $itemId, '재고 불량으로 출고 불가');
+
+        $this->assertSame(['refunded' => 85000, 'points_restored' => 15000, 'points_forfeited' => 0], $result);
+        $this->assertSame([5, 3], [$this->stock($this->gpu), $this->stock($this->ssd)]);
+        $this->assertSame(15000, $this->balance());
+        $this->assertSame(85000, $this->gateway->cancels[0][1]);
+        $history = $this->lastHistory($itemId);
+        $this->assertSame(['cancelled', 'admin', $adminId], [$history['to_status'], $history['actor_type'], (int) $history['actor_id']]);
+        $this->assertSame('재고 불량으로 출고 불가', $this->database->table('payment_cancels')->where('order_item_id', $itemId)->get()->getRow()->reason);
+
+        $logs = $this->adminLogs($itemId);
+        $this->assertCount(1, $logs);
+        $this->assertSame(['order_item.cancel', $adminId], [$logs[0]['action'], (int) $logs[0]['admin_id']]);
+        $after = json_decode($logs[0]['after_data'], true);
+        $this->assertSame(['cancelled', 85000, '재고 불량으로 출고 불가'], [$after['status'], $after['amount'], $after['reason']]);
+    }
+
+    /** 사유 없는 취소, 배송이 시작된 상품 취소는 거절하고 아무것도 바꾸지 않는다 */
+    public function test_admin_cancel_needs_a_reason_and_an_unshipped_item(): void
+    {
+        $adminId = $this->admin();
+        $orderNo = $this->standardOrder();
+        $itemId  = (int) $this->item($orderNo, $this->gpu)['id'];
+
+        try {
+            $this->orders()->cancelByAdmin($adminId, $itemId, '   ');
+            $this->fail('사유 없는 취소는 거절되어야 함');
+        } catch (OrderActionRejected $e) {
+            $this->assertStringContainsString('사유', $e->getMessage());
+        }
+
+        $this->advanceTo($itemId, OrderStatus::SHIPPING);
+        try {
+            $this->orders()->cancelByAdmin($adminId, $itemId, '고객 요청');
+            $this->fail('배송중 상품 취소는 거절되어야 함');
+        } catch (OrderActionRejected $e) {
+            $this->assertStringContainsString('환불', $e->getMessage());   // 배송완료 뒤 환불로 처리하라는 안내
+        }
+
+        $this->assertSame('shipping', $this->item($orderNo, $this->gpu)['status']);
+        $this->assertSame([], $this->gateway->cancels);
+        $this->assertSame([], $this->adminLogs($itemId));
+    }
+
+    /** 환불: 배송완료 상품의 실결제액 부분 취소 + 적립금 복구. 재고 되돌림을 체크하면 재고가 돌아온다 */
+    public function test_refund_with_restock_returns_money_points_and_stock(): void
+    {
+        $adminId = $this->admin();
+        $orderNo = $this->standardOrder();
+        $itemId  = (int) $this->item($orderNo, $this->gpu)['id'];
+        $this->advanceTo($itemId, OrderStatus::DELIVERED);
+
+        $result = $this->orders()->refundByAdmin($adminId, $itemId, '단순 변심 반품, 정상 입고', true);
+
+        $this->assertSame(['refunded' => 85000, 'points_restored' => 15000, 'points_forfeited' => 0], $result);
+        $this->assertSame('refunded', $this->item($orderNo, $this->gpu)['status']);
+        $this->assertSame(5, $this->stock($this->gpu));
+        $this->assertSame(15000, $this->balance());
+        $after = json_decode($this->adminLogs($itemId)[0]['after_data'], true);
+        $this->assertSame(['refunded', true], [$after['status'], $after['restock']]);
+    }
+
+    /** 재고 되돌림을 체크하지 않으면(불량 반품) 돈·적립금만 돌아오고 재고는 그대로 */
+    public function test_refund_without_restock_keeps_stock(): void
+    {
+        $adminId = $this->admin();
+        $orderNo = $this->standardOrder();
+        $itemId  = (int) $this->item($orderNo, $this->gpu)['id'];
+        $this->advanceTo($itemId, OrderStatus::DELIVERED);
+
+        $this->orders()->refundByAdmin($adminId, $itemId, '불량 반품', false);
+
+        $this->assertSame(4, $this->stock($this->gpu));
+        $this->assertSame(85000, $this->gateway->cancels[0][1]);
+        $this->assertFalse(json_decode($this->adminLogs($itemId)[0]['after_data'], true)['restock']);
+    }
+
+    /** 환불은 배송완료만: 구매 확정한 상품(적립까지 얽힘)과 배송중 상품은 거절 */
+    public function test_refund_only_for_delivered_items(): void
+    {
+        $adminId = $this->admin();
+        $orderNo = $this->standardOrder();
+        $gpuItem = (int) $this->item($orderNo, $this->gpu)['id'];
+        $ssdItem = (int) $this->item($orderNo, $this->ssd)['id'];
+        $this->advanceTo($gpuItem, OrderStatus::DELIVERED);
+        $this->orders()->confirmItem($this->memberId, $orderNo, $gpuItem);
+        $this->advanceTo($ssdItem, OrderStatus::SHIPPING);
+
+        foreach ([[$gpuItem, '구매 확정'], [$ssdItem, '배송완료']] as [$itemId, $expected]) {
+            try {
+                $this->orders()->refundByAdmin($adminId, $itemId, '반품', true);
+                $this->fail('배송완료가 아닌 상품 환불은 거절되어야 함');
+            } catch (OrderActionRejected $e) {
+                $this->assertStringContainsString($expected, $e->getMessage());
+            }
+        }
+        $this->assertSame([], $this->gateway->cancels);
+    }
+
+    /** PG 환불이 실패하면 상태·재고·적립금·작업 로그까지 모두 되돌아간다 (로그만 남는 일이 없게) */
+    public function test_failed_pg_cancel_rolls_back_the_admin_log_too(): void
+    {
+        $adminId = $this->admin();
+        $orderNo = $this->standardOrder();
+        $itemId  = (int) $this->item($orderNo, $this->gpu)['id'];
+        $failing = new class () extends MockPaymentGateway {
+            public function cancel(string $tid, int $amount, string $reason): void
+            {
+                throw new \RuntimeException('PG 점검 중');
+            }
+        };
+
+        try {
+            (new OrderCancellation($this->database, $failing))->cancelByAdmin($adminId, $itemId, '고객 요청');
+            $this->fail('PG 실패는 그대로 올라와야 함');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('PG 점검 중', $e->getMessage());
+        }
+
+        $this->assertSame('paid', $this->item($orderNo, $this->gpu)['status']);
+        $this->assertSame(4, $this->stock($this->gpu));
+        $this->assertSame([], $this->adminLogs($itemId));
+        $this->assertSame(0, $this->database->table('payment_cancels')->countAllResults());
+    }
+
+    // ----- 일괄 진행 (OrderStatus::advanceMany) -----
+
+    /** 고른 단계의 상품만 한 칸 진행, 줄마다 이력 1줄 + 기록 함수 1번. 같은 요청을 다시 보내면 전부 건너뜀(이유 있음) */
+    public function test_advance_many_moves_each_item_once(): void
+    {
+        $adminId = $this->admin();
+        $orderNo = $this->standardOrder();
+        $ids     = [(int) $this->item($orderNo, $this->gpu)['id'], (int) $this->item($orderNo, $this->ssd)['id']];
+        $logged  = [];
+        $log     = static function (int $itemId, string $from, string $to) use (&$logged): void {
+            $logged[] = [$itemId, $from, $to];
+        };
+
+        $first = OrderStatus::advanceMany($this->database, $ids, OrderStatus::PAID, 'admin', $adminId, $log);
+        // 다른 관리자가 예전 화면(아직 결제완료로 보이는)에서 같은 진행을 누른 경우
+        $second = OrderStatus::advanceMany($this->database, $ids, OrderStatus::PAID, 'admin', $adminId, $log);
+
+        $this->assertSame($ids, $first['changed']);
+        $this->assertSame([], $first['skipped']);
+        $this->assertSame([], $second['changed']);
+        $this->assertSame($ids, array_column($second['skipped'], 'id'));
+        $this->assertStringContainsString('그사이', $second['skipped'][0]['reason']);
+        $this->assertSame([[$ids[0], 'paid', 'preparing'], [$ids[1], 'paid', 'preparing']], $logged);
+        foreach ($ids as $id) {
+            $this->assertSame(2, $this->database->table('order_item_status_logs')->where('order_item_id', $id)->countAllResults());   // 결제 승인 + 진행 1번
+            $this->assertSame(['preparing', 'admin'], [$this->lastHistory($id)['to_status'], $this->lastHistory($id)['actor_type']]);
+        }
+    }
+
+    /** 일부가 그사이 바뀌었어도(다른 관리자가 먼저 진행) 나머지는 진행된다 */
+    public function test_advance_many_skips_only_the_changed_item(): void
+    {
+        $orderNo = $this->standardOrder();
+        $gpu     = (int) $this->item($orderNo, $this->gpu)['id'];
+        $ssd     = (int) $this->item($orderNo, $this->ssd)['id'];
+        $this->advanceTo($gpu, OrderStatus::PREPARING);
+
+        $result = OrderStatus::advanceMany($this->database, [$gpu, $ssd], OrderStatus::PAID, 'system', null);
+
+        $this->assertSame([$ssd], $result['changed']);
+        $this->assertSame([$gpu], array_column($result['skipped'], 'id'));
+        $this->assertSame(['preparing', 'preparing'], [$this->item($orderNo, $this->gpu)['status'], $this->item($orderNo, $this->ssd)['status']]);
+    }
+
+    /** 기록 함수(작업 로그)가 실패하면 그 줄의 상태 변경도 되돌아간다 (줄마다 한 트랜잭션) */
+    public function test_advance_many_rolls_back_an_item_when_logging_fails(): void
+    {
+        $orderNo = $this->standardOrder();
+        $gpu     = (int) $this->item($orderNo, $this->gpu)['id'];
+
+        try {
+            OrderStatus::advanceMany($this->database, [$gpu], OrderStatus::PAID, 'system', null, static function (): void {
+                throw new \LogicException('로그 쓰기 실패');
+            });
+            $this->fail('기록 실패는 그대로 올라와야 함');
+        } catch (\LogicException) {
+        }
+
+        $this->assertSame('paid', $this->item($orderNo, $this->gpu)['status']);
+        $this->assertSame(1, $this->database->table('order_item_status_logs')->where('order_item_id', $gpu)->countAllResults());
+    }
+
+    /** 한 번에 100건 넘게, 배송완료 뒤 단계(구매 확정은 고객 몫)는 받지 않는다 */
+    public function test_advance_many_limits(): void
+    {
+        try {
+            OrderStatus::advanceMany($this->database, range(1, OrderStatus::ADVANCE_LIMIT + 1), OrderStatus::PAID, 'system', null);
+            $this->fail('100건 초과는 거절되어야 함');
+        } catch (\InvalidArgumentException) {
+        }
+
+        $this->expectException(\LogicException::class);
+        OrderStatus::advanceMany($this->database, [1], OrderStatus::DELIVERED, 'system', null);
+    }
 }
