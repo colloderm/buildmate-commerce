@@ -281,6 +281,17 @@ body.admin { font-size: 14px; }
 .product-side dt { color: var(--ink-soft); }
 .product-side dd { margin: 0; font-variant-numeric: tabular-nums; }
 .product-side p:last-child { margin-bottom: 0; }
+/* 재고 증감 (Task 6): 재고 숫자 바로 아래 가는 선 하나로 나눈다. 변화량은 숫자 칸처럼 오른쪽 정렬·고정폭 숫자, 사유는 칸 가득 */
+.stock-form { margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--solder); }
+.stock-form label { display: block; margin-bottom: 12px; font-weight: 500; }
+.stock-form input {
+    display: block; width: 100%; height: 38px; margin-top: 6px; padding: 0 10px;
+    border: 1px solid var(--solder); border-radius: var(--radius); background: var(--surface); font: inherit; color: var(--ink);
+}
+.stock-form input[name="delta"] { width: 8em; text-align: right; font-variant-numeric: tabular-nums; }
+.stock-form input[aria-invalid="true"] { border-color: var(--red); }
+.stock-form .field-hint { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 13px; font-weight: 400; }
+.stock-form .btn { width: 100%; }
 @media (max-width: 900px) {
     .product-edit { grid-template-columns: 1fr; }
     .product-fields, .status-choice { grid-template-columns: 1fr; }

@@ -16,7 +16,7 @@ use Config\AdminPermissions;
  * 검사 규칙·중복 방지·작업 로그는 ProductCatalog에 있다. 여기서는 화면만:
  * 성공 → 303으로 그 상품 화면 + 결과 안내(세션 admin_result, 주문 처리와 같은 방식),
  * 틀린 입력 → 422로 같은 폼을 칸별 이유·입력값과 함께 다시 그린다. POST는 전역 CSRF 필터가 먼저 검사한다.
- * 재고는 이 화면에서 바꾸지 않는다(읽기 전용 표시). 재고 증감은 Task 6.
+ * 재고는 상품 폼으로 바꾸지 않는다. 재고 칸 옆의 작은 폼으로 변화량만 보낸다(stock, Task 6: StockAdjustment).
  */
 class Products extends BaseController
 {
@@ -125,6 +125,30 @@ class Products extends BaseController
         return $this->done($id, $changed ? '저장했습니다.' : '바뀐 내용이 없습니다.');
     }
 
+    /**
+     * POST /admin/products/{id}/stock: 재고 증감 (Task 6). 변화량(+5, -3)과 사유만 받는다.
+     * 성공 → 303 + "재고를 바꿨습니다: 4개 → 9개 (+5)", 거부 → 422로 같은 화면, 재고 칸 아래 이유와 입력한 값.
+     */
+    public function stock(int $id): RedirectResponse|string
+    {
+        $this->findOr404($id);
+        $delta  = (string) $this->request->getPost('delta');
+        $reason = (string) $this->request->getPost('reason');
+
+        try {
+            $after = service('stockAdjustment')->adjust($this->adminId(), $id, $delta, $reason);
+        } catch (ProductRejected $e) {
+            $this->response->setStatusCode(422);
+            $product = $this->findOr404($id);   // 거부 이유가 "지금 재고"를 말하므로 화면의 재고 숫자도 지금 값으로
+
+            return $this->formPage($product, $product, [], ['delta' => $delta, 'reason' => $reason, 'errors' => $e->errors]);
+        }
+
+        $amount = (int) trim($delta);   // 서비스 검사를 통과한 값이라 그대로 정수
+
+        return $this->done($id, sprintf('재고를 바꿨습니다: %s개 → %s개 (%+d)', number_format($after - $amount), number_format($after), $amount));
+    }
+
     // ----- 화면 -----
 
     /**
@@ -132,8 +156,9 @@ class Products extends BaseController
      *
      * @param array<string, mixed>  $values 칸에 채울 값 (거부됐으면 입력한 그대로: 틀린 칸도 고칠 수 있게)
      * @param array<string, string> $errors 칸 → 이유
+     * @param array{delta?: string, reason?: string, errors?: array<string, string>} $stockForm 재고 증감 폼이 거부됐을 때 입력값·이유 (Task 6)
      */
-    private function formPage(?array $product, array $values, array $errors = []): string
+    private function formPage(?array $product, array $values, array $errors = [], array $stockForm = []): string
     {
         $filled = [];
         foreach (self::FIELDS as $field) {
@@ -151,6 +176,7 @@ class Products extends BaseController
             'lowStock'   => Home::LOW_STOCK,
             'canManage'  => $this->canManage(),
             'result'     => session('admin_result'),
+            'stockForm'  => $stockForm + ['delta' => '', 'reason' => '', 'errors' => []],
         ]);
     }
 

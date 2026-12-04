@@ -53,6 +53,7 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->post('products', 'Admin\Products::create', ['filter' => 'admin:products.manage']);
     $routes->get('products/(:num)', 'Admin\Products::edit/$1', ['filter' => 'admin:products.view']);
     $routes->post('products/(:num)', 'Admin\Products::update/$1', ['filter' => 'admin:products.manage']);
+    $routes->post('products/(:num)/stock', 'Admin\Products::stock/$1', ['filter' => 'admin:products.manage']);   // Task 6 재고 증감
     // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
     $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
     $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);
