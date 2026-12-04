@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계 추가)
+# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계 추가)
 #
 # 무엇을: 실제 HTTP 요청으로 관리자 로그인 흐름과 경계를 확인한다.
 #   - 비로그인·고객 쿠키만 있는 요청은 관리자 로그인으로
@@ -12,6 +12,7 @@
 #     (개발 DB의 기존 주문을 읽기만 한다)
 #   - (Task 5) viewer 상품 등록 POST → 403, owner가 등록한 상품이 레거시 쇼핑몰 상세에 200으로 보이고,
 #     숨김으로 바꾸면 상세 404·검색 목록에서 빠짐 (CI4 관리자와 레거시 쇼핑몰이 같은 products 줄을 쓰는지)
+#   - (Task 6) 재고 증감: viewer 403, +10, "-3" 동시 10번 → 정확히 3번만 성공(음수 없음), 초과 감소 422
 # 왜:     phpunit은 MockSession을 써서 실제 세션 쿠키 머리글·nginx 경로 분기를 못 본다. 그건 실제 요청으로만 확인된다.
 # 실행:   docker compose exec php bash /var/www/scripts/check-admin.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 실패하면 이유와 응답 일부를 보여 주고 종료 코드 1
@@ -322,5 +323,53 @@ req GET /products -G --data-urlencode "q=${PRODUCT_NAME}"
 req GET "/admin/logs?action=product.update"
 grep -qF '상태: 판매중 → 숨김' "$BODY" && grep -qF "${PRODUCT_BRAND} ${PRODUCT_NAME}" "$BODY" || fail "작업 로그에 '상태: 판매중 → 숨김'과 상품 이름이 없음"
 pass "숨김 → 쇼핑몰 상세 404, 검색 목록에서 빠짐, 작업 로그 '상태: 판매중 → 숨김'"
+
+# ----- Task 6: 재고 증감 (22단계에서 숨긴 검증 상품, 재고 0) -----
+stock_logs() { sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE action = 'product.stock' AND target_id = ?" "$PRODUCT_ID"; }
+stock_of() { sql_one "SELECT stock FROM products WHERE id = ?" "$PRODUCT_ID"; }
+
+# 23. viewer는 재고 폼이 없고 POST는 403 / owner가 +10 → 303, 재고 10, 로그 1줄
+next; : > "$JAR"
+login_as "$VIEWER_EMAIL"
+req GET "/admin/products/${PRODUCT_ID}"
+[ "$STATUS" = 200 ] && ! grep -qF "/admin/products/${PRODUCT_ID}/stock" "$BODY" || fail "viewer 상품 화면에 재고 폼이 보임"
+req POST "/admin/products/${PRODUCT_ID}/stock" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "delta=+10" --data-urlencode "reason=몰래"
+[ "$STATUS" = 403 ] && [ "$(stock_of)" = 0 ] || fail "viewer 재고 POST는 403이고 재고 그대로여야 함 (${STATUS}, 재고 $(stock_of))"
+: > "$JAR"
+login_as "$OWNER_EMAIL"
+req GET "/admin/products/${PRODUCT_ID}"
+req POST "/admin/products/${PRODUCT_ID}/stock" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "delta=+10" --data-urlencode "reason=검증 입고"
+[ "$STATUS" = 303 ] && [ "$(location)" = "/admin/products/${PRODUCT_ID}" ] || fail "재고 +10은 303 → 같은 상품 화면이어야 함"
+[ "$(stock_of)" = 10 ] && [ "$(stock_logs)" = 1 ] || fail "재고 +10 뒤 재고 10·로그 1줄이어야 함 (재고 $(stock_of), 로그 $(stock_logs))"
+pass "viewer 재고 폼 없음·POST 403 / owner +10 → 303, 재고 10, 작업 로그 1줄"
+
+# 24. "-3"을 동시에 10번: 재고 10에서 정확히 3번만 성공(303), 나머지 7번은 거부(422), 최종 1개, 로그 3줄 더, 음수 없음
+#     (조건부 UPDATE "stock >= 3"을 DB가 하나씩 판단한다.)
+#     요청마다 따로 로그인한 세션을 쓴다: 한 세션이면 CI4 파일 세션의 잠금 때문에 요청이 차례로 처리되어 DB 동시성을 확인하지 못한다
+next; OWNER_JAR="$JAR"; PAR="$(mktemp -d)"
+for i in $(seq 1 10); do
+    JAR="${PAR}/jar${i}"; : > "$JAR"
+    login_as "$OWNER_EMAIL"
+    req GET "/admin/products/${PRODUCT_ID}"
+    echo "$(csrf)" > "${PAR}/token${i}"
+done
+JAR="$OWNER_JAR"
+for i in $(seq 1 10); do
+    curl -s -o /dev/null -w '%{http_code}\n' -b "${PAR}/jar${i}" -X POST --data-urlencode "csrf_test_name=$(cat "${PAR}/token${i}")" \
+        --data-urlencode "delta=-3" --data-urlencode "reason=검증 동시 감소" "${BASE}/admin/products/${PRODUCT_ID}/stock" > "${PAR}/code${i}" &
+done
+wait
+CODES=$(cat "${PAR}"/code* | sort | uniq -c | awk '{ print $2 "x" $1 }' | tr '\n' ' ')
+rm -rf "$PAR"
+[ "$CODES" = "303x3 422x7 " ] || fail "동시 10번 중 303 3번·422 7번이어야 함: ${CODES}"
+[ "$(stock_of)" = 1 ] && [ "$(stock_logs)" = 4 ] || fail "동시 감소 뒤 재고 1·로그 4줄이어야 함 (재고 $(stock_of), 로그 $(stock_logs))"
+pass "\"-3\" 동시 10번 → 3번 성공·7번 거부, 재고 10 → 1, 로그 3줄"
+
+# 25. 남은 1개에서 -2 → 422 + 지금 재고를 알려 주는 이유, 재고·로그 그대로
+next; req GET "/admin/products/${PRODUCT_ID}"
+req POST "/admin/products/${PRODUCT_ID}/stock" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "delta=-2" --data-urlencode "reason=검증 초과 감소"
+[ "$STATUS" = 422 ] && grep -qF '지금 재고(1개)보다 많이 뺄 수 없습니다' "$BODY" || fail "초과 감소는 422 + '지금 재고(1개)…'여야 함 (${STATUS})"
+[ "$(stock_of)" = 1 ] && [ "$(stock_logs)" = 4 ] || fail "거부된 감소가 재고나 로그를 바꿈"
+pass "재고 1개에서 -2 → 422 '지금 재고(1개)보다 많이 뺄 수 없습니다', 재고·로그 그대로"
 
 echo "ALL CHECKS PASSED"

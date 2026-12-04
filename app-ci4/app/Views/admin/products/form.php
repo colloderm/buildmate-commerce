@@ -5,7 +5,8 @@
  *          $categories(번호 → 이름), $statuses(on_sale·hidden → 이름), $lowStock, $canManage, $result(저장 결과 안내|null) + 레이아웃 값
  *
  * 틀린 칸은 칸 바로 아래에 이유를 붙이고(aria-describedby로 칸과 연결), 맨 위에는 "몇 칸을 고쳐야 하는지" 한 줄만.
- * 재고는 이 폼으로 바꾸지 않는다: 옆 칸에 읽기 전용으로 보여 준다(선점과 동시에 덮어쓰지 않게, 증감은 Task 6).
+ * 재고는 상품 폼으로 바꾸지 않는다: 옆 재고 칸의 작은 폼으로 변화량(+5, -3)과 사유만 보낸다(Task 6, 선점과 동시에 덮어쓰지 않게).
+ * $stockForm(delta, reason, errors)은 그 폼이 거부됐을 때 다시 채울 값. 조회 전용이면 폼을 그리지 않는다.
  * viewer에게는 같은 화면을 <fieldset disabled>로 잠가 보여 주고 저장 버튼을 그리지 않는다(진짜 막기는 경로 필터 403).
  *
  * @var \CodeIgniter\View\View $this
@@ -96,6 +97,31 @@ $stock   = $isNew ? 0 : (int) $product['stock'];
                 <?php endif ?>
             </p>
             <p class="admin-note">지금 팔 수 있는 수량입니다. 주문서에서 잡아 둔 수량은 이미 빠져 있습니다.</p>
+            <?php if ($canManage): ?>
+                <?php
+                // 재고 증감 (Task 6): 숫자를 덮어쓰지 않고 변화량만 보낸다. 거부되면 입력한 값과 칸 아래 이유를 그대로 보여 준다
+                $stockErrors  = $stockForm['errors'];
+                $stockInvalid = static fn (string $field, string $hint = ''): string => isset($stockErrors[$field])
+                    ? ' aria-invalid="true" aria-describedby="err-' . $field . '"' : ($hint === '' ? '' : ' aria-describedby="' . $hint . '"');
+                $stockWhy = static fn (string $field): string => isset($stockErrors[$field])
+                    ? '<span class="field-error" id="err-' . $field . '">' . esc($stockErrors[$field]) . '</span>' : '';
+                ?>
+                <form class="stock-form" method="post" action="/admin/products/<?= (int) $product['id'] ?>/stock">
+                    <?= csrf_field() ?>
+                    <label>변화량
+                        <input type="text" name="delta" placeholder="+5 또는 -3" autocomplete="off"
+                               value="<?= esc($stockForm['delta'], 'attr') ?>"<?= $stockInvalid('delta', 'delta-hint') ?>>
+                        <span class="field-hint" id="delta-hint">+는 들어온 수량, -는 파손·분실로 빠진 수량</span>
+                        <?= $stockWhy('delta') ?>
+                    </label>
+                    <label>사유
+                        <input type="text" name="reason" maxlength="200" placeholder="입고, 파손, 실사 차이"
+                               value="<?= esc($stockForm['reason'], 'attr') ?>"<?= $stockInvalid('reason') ?>>
+                        <?= $stockWhy('reason') ?>
+                    </label>
+                    <button class="btn" type="submit">재고 반영</button>
+                </form>
+            <?php endif ?>
             <dl>
                 <dt>등록</dt><dd><?= esc(substr($product['created_at'], 0, 16)) ?></dd>
                 <dt>마지막 수정</dt><dd><?= esc(substr($product['updated_at'], 0, 16)) ?></dd>

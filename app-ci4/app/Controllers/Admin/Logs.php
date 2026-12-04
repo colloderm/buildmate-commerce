@@ -29,16 +29,17 @@ class Logs extends BaseController
         'order_item.refund'  => '환불',
         'product.create'     => '상품 등록',   // Task 5
         'product.update'     => '상품 수정',
+        'product.stock'      => '재고 변경',   // Task 6
     ];
 
     /**
      * before/after 칸 이름 → 화면 이름. conditions·rows: 주문 엑셀(Task 3),
      * status·amount·reason·restock: 주문 상품 처리(Task 4. status는 주문 상품 상태, is_active는 관리자 계정 상태)
-     * category·brand·price·description: 상품(Task 5. name·status는 위 칸을 같이 쓴다. status는 판매중/숨김)
+     * category·brand·price·description: 상품(Task 5. name·status는 위 칸을 같이 쓴다. status는 판매중/숨김), stock: 재고 증감(Task 6, 사유는 reason)
      */
     private const FIELDS = [
         'email' => '이메일', 'category' => '카테고리', 'brand' => '브랜드', 'name' => '이름', 'role' => '역할', 'is_active' => '상태',
-        'conditions' => '조건', 'rows' => '줄 수', 'price' => '가격', 'status' => '상태', 'amount' => '금액', 'reason' => '사유',
+        'conditions' => '조건', 'rows' => '줄 수', 'price' => '가격', 'stock' => '재고', 'status' => '상태', 'amount' => '금액', 'reason' => '사유',
         'restock' => '재고 되돌림', 'description' => '설명',
     ];
 
@@ -172,6 +173,7 @@ class Logs extends BaseController
             // 상품 판매 상태(on_sale·hidden)와 주문 상품 상태는 값이 겹치지 않아 한 칸으로 읽는다
             'status'    => ProductCatalog::STATUSES[$value] ?? \App\Services\OrderStatus::label((string) $value),
             'amount', 'price' => number_format((int) $value) . '원',
+            'stock'           => number_format((int) $value) . '개',   // Task 6 재고 증감: "재고: 4개 → 9개"
             // 설명은 길 수 있어 앞부분만 (전체 값은 로그 DB에 그대로 있다)
             'description' => $value === null ? '(없음)' : mb_strimwidth((string) $value, 0, 60, '…'),
             'restock'   => $value ? '예' : '아니오',

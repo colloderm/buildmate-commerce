@@ -286,4 +286,74 @@ final class AdminProductsTest extends CIUnitTestCase
         $this->assertStringContainsString('가격: 799,000원 → 749,000원', $body);
         $this->assertStringContainsString('상태: 판매중 → 숨김', $body);
     }
+
+    // ----- 재고 증감 (Task 6). 규칙·동시성은 StockAdjustmentTest, 여기서는 화면 경계 -----
+
+    public function test_stock_form_is_only_for_managers_and_viewer_post_is_403(): void
+    {
+        $id = $this->product('테스트 RTX 5070', 4);
+
+        $this->loginAs('viewer');
+        $this->assertStringNotContainsString("action=\"/admin/products/{$id}/stock\"", $this->body($this->get("/admin/products/{$id}")));
+        $this->postWithCsrf("/admin/products/{$id}/stock", ['delta' => '+5', 'reason' => '몰래'])->assertStatus(403);
+        $this->assertSame(4, (int) $this->row($id)['stock']);
+        $this->assertSame(0, $this->database->table('admin_action_logs')->where('action', 'product.stock')->countAllResults());
+
+        $this->loginAs('operator');
+        $edit = $this->body($this->get("/admin/products/{$id}"));
+        $this->assertStringContainsString("action=\"/admin/products/{$id}/stock\"", $edit);
+        $this->assertStringContainsString('name="delta"', $edit);
+        $this->assertStringContainsString('name="reason"', $edit);
+    }
+
+    public function test_stock_change_redirects_with_before_and_after(): void
+    {
+        $this->loginAs('operator');
+        $id = $this->product('테스트 RTX 5070', 4);
+
+        $result = $this->postWithCsrf("/admin/products/{$id}/stock", ['delta' => '+5', 'reason' => '입고']);
+
+        $result->assertStatus(303);
+        $this->assertStringEndsWith("/admin/products/{$id}", $result->response()->getHeaderLine('Location'));
+        $result->assertSessionHas('admin_result', ['message' => '재고를 바꿨습니다: 4개 → 9개 (+5)', 'details' => []]);
+        $this->assertSame(9, (int) $this->row($id)['stock']);
+    }
+
+    public function test_rejected_stock_change_is_422_with_the_reason_and_typed_values(): void
+    {
+        $this->loginAs('operator');
+        $id = $this->product('테스트 RTX 5070', 4);
+
+        $result = $this->postWithCsrf("/admin/products/{$id}/stock", ['delta' => '-10', 'reason' => '파손']);
+
+        $result->assertStatus(422);
+        $body = $this->body($result);
+        $this->assertStringContainsString('지금 재고(4개)보다 많이 뺄 수 없습니다', $body);
+        $this->assertStringContainsString('value="-10"', $body);           // 입력한 값을 그대로 두어 고치기 쉽게
+        $this->assertStringContainsString('value="파손"', $body);
+        $this->assertStringContainsString('value="테스트 RTX 5070"', $body);   // 상품 폼은 저장된 값 그대로
+        $this->assertSame(4, (int) $this->row($id)['stock']);
+    }
+
+    public function test_stock_change_for_unknown_product_is_404(): void
+    {
+        $this->loginAs('operator');
+
+        $this->expectException(PageNotFoundException::class);
+        $this->postWithCsrf('/admin/products/999999/stock', ['delta' => '+1', 'reason' => '입고']);
+    }
+
+    public function test_log_page_shows_stock_changes_in_plain_words(): void
+    {
+        $this->loginAs('owner');
+        $id = $this->product('테스트 RTX 5070', 4);
+        $this->postWithCsrf("/admin/products/{$id}/stock", ['delta' => '+5', 'reason' => '입고'])->assertStatus(303);
+
+        $body = $this->body($this->get('/admin/logs'));
+
+        $this->assertStringContainsString('재고 변경', $body);
+        $this->assertStringContainsString('테스트전자 테스트 RTX 5070', $body);
+        $this->assertStringContainsString('재고: 4개 → 9개', $body);
+        $this->assertStringContainsString('사유: 입고', $body);
+    }
 }
