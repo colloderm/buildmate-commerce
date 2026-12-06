@@ -30,16 +30,19 @@ class Logs extends BaseController
         'product.create'     => '상품 등록',   // Task 5
         'product.update'     => '상품 수정',
         'product.stock'      => '재고 변경',   // Task 6
+        'product.import'     => '상품 엑셀 등록',   // Task 7 (업로드 1번에 1줄)
     ];
 
     /**
      * before/after 칸 이름 → 화면 이름. conditions·rows: 주문 엑셀(Task 3),
      * status·amount·reason·restock: 주문 상품 처리(Task 4. status는 주문 상품 상태, is_active는 관리자 계정 상태)
      * category·brand·price·description: 상품(Task 5. name·status는 위 칸을 같이 쓴다. status는 판매중/숨김), stock: 재고 증감(Task 6, 사유는 reason)
+     * file·product_ids: 상품 엑셀 등록(Task 7. 줄 수는 rows를 같이 쓴다)
      */
     private const FIELDS = [
         'email' => '이메일', 'category' => '카테고리', 'brand' => '브랜드', 'name' => '이름', 'role' => '역할', 'is_active' => '상태',
-        'conditions' => '조건', 'rows' => '줄 수', 'price' => '가격', 'stock' => '재고', 'status' => '상태', 'amount' => '금액', 'reason' => '사유',
+        'file' => '파일', 'conditions' => '조건', 'rows' => '줄 수', 'product_ids' => '등록한 상품',
+        'price' => '가격', 'stock' => '재고', 'status' => '상태', 'amount' => '금액', 'reason' => '사유',
         'restock' => '재고 되돌림', 'description' => '설명',
     ];
 
@@ -135,7 +138,8 @@ class Logs extends BaseController
             return "{$target['name']} ({$target['email']})";
         }
         if ($row['target_id'] === null) {
-            return '검색 결과';   // 주문 엑셀처럼 한 대상이 아니라 조건에 맞는 여러 건
+            // 한 대상이 아니라 여러 건: 주문 엑셀은 조건에 맞는 주문들, 상품 엑셀 등록은 올린 파일의 상품들
+            return $row['action'] === 'product.import' ? '엑셀 파일' : '검색 결과';
         }
 
         return $row['target_type'] . ' #' . $row['target_id'];
@@ -177,6 +181,9 @@ class Logs extends BaseController
             // 설명은 길 수 있어 앞부분만 (전체 값은 로그 DB에 그대로 있다)
             'description' => $value === null ? '(없음)' : mb_strimwidth((string) $value, 0, 60, '…'),
             'restock'   => $value ? '예' : '아니오',
+            // 상품 번호 목록: 1,000개도 될 수 있어 앞 20개만 (전체는 로그 DB에 그대로 있다)
+            'product_ids' => implode(', ', array_map(static fn ($id): string => '#' . (int) $id, array_slice((array) $value, 0, 20)))
+                . (count((array) $value) > 20 ? ' 외 ' . number_format(count((array) $value) - 20) . '개' : ''),
             default     => (string) $value,
         };
     }

@@ -72,6 +72,7 @@ class Products extends BaseController
             'statuses'   => ProductCatalog::STATUSES,
             'lowStock'   => Home::LOW_STOCK,
             'canManage'  => $this->canManage(),
+            'result'     => session('admin_result'),   // 엑셀 등록(Task 7)이 끝나고 이 목록으로 돌아온다
             'total'      => $total,
             'page'       => $page,
             'pages'      => max(1, (int) ceil($total / self::PER_PAGE)),

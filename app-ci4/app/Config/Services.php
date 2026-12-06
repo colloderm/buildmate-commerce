@@ -10,6 +10,7 @@ use App\Services\Checkout;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
 use App\Services\ProductCatalog;
+use App\Services\ProductImport;
 use App\Services\StockAdjustment;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\LoginThrottle;
@@ -150,6 +151,16 @@ class Services extends BaseService
         }
 
         return new StockAdjustment(db_connect(), static::adminActivity());
+    }
+
+    /** 상품 엑셀 일괄 등록 (4단계 Task 7): 전 줄 검사 → 한 트랜잭션 등록 + 로그 1줄. 사용: service('productImport') */
+    public static function productImport(bool $getShared = true): ProductImport
+    {
+        if ($getShared) {
+            return static::getSharedInstance('productImport');
+        }
+
+        return new ProductImport(db_connect(), static::productCatalog(false), static::adminActivity());
     }
 
     /** 관리자 계정 만들기·역할·사용 여부·비밀번호 (4단계 Task 2). 사용: service('adminAccounts') */
