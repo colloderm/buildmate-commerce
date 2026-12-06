@@ -101,10 +101,19 @@ final class XlsxReaderTest extends CIUnitTestCase
     public function test_a_zip_that_unpacks_beyond_the_limit_is_rejected_before_reading(): void
     {
         // 몇십 KB로 압축되지만 풀면 한도보다 큰 파일 (압축 폭탄 흉내). 진짜 시트가 아니어도 크기 검사에서 먼저 걸려야 한다
+        // 50MB 글자를 메모리에 만들지 않고 디스크에 1MB씩 쓴 파일을 넣는다 (전체 테스트 실행 중 메모리 한도 128MB를 넘었던 일, Task 8)
+        $big    = $this->path();
+        $handle = fopen($big, 'wb');
+        $chunk  = str_repeat('0', 1024 * 1024);
+        for ($written = 0; $written <= XlsxReader::MAX_UNPACKED_BYTES; $written += strlen($chunk)) {
+            fwrite($handle, $chunk);
+        }
+        fclose($handle);
+
         $path = $this->path();
         $zip  = new ZipArchive();
         $zip->open($path, ZipArchive::OVERWRITE);
-        $zip->addFromString('xl/worksheets/sheet1.xml', str_repeat('0', XlsxReader::MAX_UNPACKED_BYTES + 1));
+        $zip->addFile($big, 'xl/worksheets/sheet1.xml');
         $zip->close();
         $this->assertLessThan(1024 * 1024, filesize($path), '압축된 크기는 작아야 테스트 뜻이 맞음');
 

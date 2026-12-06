@@ -148,11 +148,29 @@ final class ProductCatalog
             $before = array_intersect_key($current, array_flip($changed));
             $after  = array_intersect_key($data, array_flip($changed));
 
+            if (isset($after['price'])) {
+                $this->rejectPriceUnderDeal($productId, $after['price']);
+            }
+
             $this->db->table('products')->where('id', $productId)->update($after + ['updated_at' => date('Y-m-d H:i:s')]);
             $this->activity->record($adminId, 'product.update', 'product', $productId, $this->forLog($before), $this->forLog($after));
 
             return true;
         });
+    }
+
+    /**
+     * 진행 중·예정 특가가 있으면 정가는 그 특가 가격보다 높아야 한다 (Task 8): "특가"가 정가보다 비싸게 팔리는 일을 막는다.
+     * 상품 줄을 잠근 뒤에 부른다. 특가 쪽(DealCatalog)도 상품 줄을 먼저 잠그므로 그사이 특가가 새로 생기지 않는다.
+     */
+    private function rejectPriceUnderDeal(int $productId, int $price): void
+    {
+        $dealPrice = $this->db->table('special_deals')->selectMax('deal_price')
+            ->where('product_id', $productId)->where('ends_at >', date('Y-m-d H:i:s'))->get()->getRow()->deal_price;
+
+        if ($dealPrice !== null && $price <= (int) $dealPrice) {
+            throw new ProductRejected(['price' => '진행 중이거나 예정된 특가(' . number_format((int) $dealPrice) . '원)보다 높아야 합니다. 특가를 먼저 끝내거나 취소하세요.']);
+        }
     }
 
     /** 카테고리 번호 → 이름 (몇 개 안 되어 한 번에 읽는다. 검사와 로그에 쓴다) */

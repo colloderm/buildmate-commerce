@@ -126,6 +126,13 @@ $stock   = $isNew ? 0 : (int) $product['stock'];
                 <dt>등록</dt><dd><?= esc(substr($product['created_at'], 0, 16)) ?></dd>
                 <dt>마지막 수정</dt><dd><?= esc(substr($product['updated_at'], 0, 16)) ?></dd>
             </dl>
+            <?php // 특가 (Task 8): 이 상품의 특가 목록, 관리 권한이면 바로 만들기 ?>
+            <p class="deal-links">
+                <a class="btn small ghost" href="/admin/deals?product=<?= (int) $product['id'] ?>">이 상품 특가 모두 보기</a>
+                <?php if ($canManage): ?>
+                    <a class="btn small ghost" href="/admin/deals/new?product=<?= (int) $product['id'] ?>">특가 만들기</a>
+                <?php endif ?>
+            </p>
             <?php if ($product['status'] === 'on_sale'): ?>
                 <p><a href="/products/<?= (int) $product['id'] ?>" target="_blank" rel="noopener">쇼핑몰에서 보기</a></p>
             <?php else: ?>

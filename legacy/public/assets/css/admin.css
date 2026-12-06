@@ -357,3 +357,61 @@ body.admin { font-size: 14px; }
 @media (max-width: 900px) {
     .import-page { grid-template-columns: 1fr; }
 }
+
+/* ===== 특가 관리 (4단계 Task 8) =====
+ * 새 색 없이 쇼핑몰 특가와 같은 말을 쓴다: 특가 가격은 금색 글자(--gold-ink), 진행 중 = 금색 바탕(--gold-wash),
+ * 기간 막대의 지나간 부분은 관리자 메뉴·쇼핑몰 슬롯과 같은 금색 접점 줄 = "지금 쇼핑몰에 꽂혀 있다".
+ * 예정은 코발트 테두리(곧 쓰일 것), 끝남은 흐린 점선(기록). 위험한 버튼(지금 끝내기·취소)은 빨간 글자 테두리 버튼. */
+.deal-start { margin-top: -4px; }
+.deal-start input { min-width: 0; width: 7em; text-align: right; font-variant-numeric: tabular-nums; }
+/* 안내 문구는 칸·버튼(36px) 줄의 가운데에 맞춘다: 막대가 아래(end) 정렬이라 center로는 이름표까지 친 높이의 가운데로 올라갔다 */
+.deal-start .filter-note { align-self: end; display: flex; align-items: center; height: 36px; color: var(--ink-soft); font-size: 13px; }
+.deal-scope { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 12px; font-size: 14px; }
+
+.deal-state {
+    display: inline-block; padding: 1px 8px; border: 1px solid currentColor; border-radius: 3px;
+    font-size: 12px; font-weight: 500; white-space: nowrap;
+}
+.deal-state.is-active { color: var(--gold-ink); background: var(--gold-wash); border-color: var(--gold); }
+.deal-state.is-upcoming { color: var(--action); background: var(--surface); }
+.deal-state.is-ended { color: var(--ink-soft); border-style: dashed; }
+
+.deal-table .deal-price s { color: var(--ink-soft); font-size: 13px; margin-right: 6px; }
+.deal-table .deal-price strong { color: var(--gold-ink); font-variant-numeric: tabular-nums; }
+.deal-table .deal-price .off { margin-left: 4px; color: var(--gold-ink); font-size: 12px; font-weight: 700; }
+.deal-table .product-name { min-width: 14em; }
+.deal-table .product-name .muted { display: block; font-size: 12px; }   /* 상품 목록처럼 브랜드 한 줄, 상품명 한 줄 */
+.deal-table .deal-period { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 13px; }
+.deal-table tr.is-ended .product-name a, .deal-table tr.is-ended .deal-price strong { color: var(--ink-soft); }
+
+/* 기간 막대: 시작 ─[지나간 만큼 금색 접점]─ 끝 */
+.deal-rail { margin: -4px 0 20px; padding-bottom: 16px; border-bottom: 1px solid var(--solder); }
+.deal-rail-caption { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-weight: 500; }
+.deal-rail-track { height: 12px; border: 1px solid var(--solder); border-radius: 2px; background: var(--silk); overflow: hidden; }
+.deal-rail-track i {
+    display: block; height: 100%;
+    background: repeating-linear-gradient(90deg, var(--gold) 0 3px, transparent 3px 6px);
+}
+.deal-rail.is-ended .deal-rail-track i { background: var(--solder); }
+.deal-rail-ends { display: flex; justify-content: space-between; margin: 6px 0 0; font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+.deal-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.deal-fields label:first-child { grid-column: 1 / -1; max-width: 18em; }
+.deal-fields .field-hint { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 13px; font-weight: 400; }
+.deal-fields input:disabled { background: var(--silk); color: var(--ink-soft); }
+
+.deal-side h2 + dl { margin-top: 0; }
+.deal-side h2:not(:first-child) { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--solder); }
+.deal-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }   /* 이동 링크도 네모 버튼 (사용자 요청) */
+.deal-others { margin: 0 0 8px; padding: 0; list-style: none; font-size: 13px; }
+.deal-others li { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px dashed var(--solder); }
+.deal-others a { color: var(--gold-ink); font-weight: 700; }
+.deal-others span { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.deal-action { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--solder); }
+.deal-action .btn { width: 100%; }
+.deal-action .admin-note { margin: 8px 0 0; }
+.btn.ghost.danger { color: var(--red); border-color: var(--red); }
+.btn.ghost.danger:hover { background: #FDF1F0; }
+@media (max-width: 900px) {
+    .deal-fields { grid-template-columns: 1fr; }
+}
