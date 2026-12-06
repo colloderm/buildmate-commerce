@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계, Task 7에서 26~28단계 추가)
+# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계, Task 7에서 26~28단계, Task 8에서 29~30단계 추가)
 #
 # 무엇을: 실제 HTTP 요청으로 관리자 로그인 흐름과 경계를 확인한다.
 #   - 비로그인·고객 쿠키만 있는 요청은 관리자 로그인으로
@@ -15,10 +15,11 @@
 #   - (Task 6) 재고 증감: viewer 403, +10, "-3" 동시 10번 → 정확히 3번만 성공(음수 없음), 초과 감소 422
 #   - (Task 7) 상품 엑셀 등록(진짜 multipart 업로드): viewer 403, 가짜 xlsx·틀린 줄·2MB 초과 422(0건),
 #     맞는 파일 → 미리보기 → 확인 → 등록·로그 1줄·쇼핑몰 상세, 취소 → 0건, 기다리던 파일은 등록·취소 뒤 지워짐
+#   - (Task 8) 특가: viewer 403, 만들면 레거시 쇼핑몰 상세에 바로 특가 가격, 겹치는 특가 422, 지금 끝내기 → 바로 정가, 끝난 특가 수정 422
 # 왜:     phpunit은 MockSession을 써서 실제 세션 쿠키 머리글·nginx 경로 분기를 못 본다. 그건 실제 요청으로만 확인된다.
 # 실행:   docker compose exec php bash /var/www/scripts/check-admin.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 실패하면 이유와 응답 일부를 보여 주고 종료 코드 1
-# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명·실패 기록·검증 상품 1개·엑셀 검증 상품 2개를 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
+# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명·실패 기록·검증 상품 1개·엑셀 검증 상품 2개·그 상품의 검증 특가를 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
 #
 set -u
 
@@ -65,6 +66,9 @@ cleanup() {
     sql_one "DELETE FROM admins WHERE email IN (?, ?, ?)" "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" >/dev/null 2>&1 || true
     # 검증 상품: 그 상품의 작업 로그는 위에서 임시 owner 로그와 함께 지워졌고, 주문·장바구니에 쓰이지 않은 새 상품이라 바로 지울 수 있다
     sql_one "DELETE FROM products WHERE brand = ? AND name = ?" "$PRODUCT_BRAND" "$PRODUCT_NAME" >/dev/null 2>&1 || true
+    # Task 8 검증 특가: 상품을 RESTRICT로 가리키므로 상품보다 먼저 지운다 (로그는 위에서 임시 owner 로그와 함께 지워졌다)
+    sql_one "DELETE FROM special_deals WHERE product_id IN (SELECT id FROM products WHERE brand = ? AND name LIKE CONCAT(?, '%'))" \
+        "$PRODUCT_BRAND" "$IMPORT_NAME" >/dev/null 2>&1 || true
     # Task 7 엑셀로 등록한 검증 상품 (작업 로그는 위에서 임시 owner 로그와 함께 지워졌다)
     sql_one "DELETE FROM products WHERE brand = ? AND name LIKE CONCAT(?, '%')" "$PRODUCT_BRAND" "$IMPORT_NAME" >/dev/null 2>&1 || true
     [ -n "${XDIR:-}" ] && rm -rf "$XDIR"
@@ -448,5 +452,43 @@ req POST /admin/products/import/confirm --data-urlencode "csrf_test_name=$(csrf)
 [ "$(imported)" = 2 ] && [ "$(pending_files)" -lt "$BEFORE_PENDING" ] || fail "취소 뒤 상품이 늘었거나 파일이 남음 (상품 $(imported))"
 rm -rf "$XDIR"
 pass "2MB 넘는 파일 422 / 미리보기 뒤 취소 → 303, 0건 더, 기다리던 파일 삭제"
+
+# ----- Task 8: 특가 관리 (27단계에서 엑셀로 등록한 판매중 상품 FIRST_ID, 정가 129,000원에 건다) -----
+# 시각은 PHP(Asia/Seoul)로 만든다: 컨테이너 셸의 date는 UTC일 수 있다
+in_an_hour() { php -r 'date_default_timezone_set("Asia/Seoul"); echo date("Y-m-d\TH:i", time() + 3600);'; }
+deal_logs() { sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE action = ? AND admin_id = ?" "$1" "$OWNER_ID"; }
+
+# 29. viewer 만들기 화면 403 / owner가 시작 칸을 비워 만들면 → 303 특가 화면, 로그 1줄, 쇼핑몰 상세에 특가 가격 / 겹치는 특가 422
+next; : > "$JAR"; login_as "$VIEWER_EMAIL"
+req GET "/admin/deals/new?product=${FIRST_ID}"
+[ "$STATUS" = 403 ] || fail "viewer 특가 만들기 화면은 403이어야 함 (${STATUS})"
+: > "$JAR"; login_as "$OWNER_EMAIL"
+req GET "/admin/deals/new?product=${FIRST_ID}"
+req POST /admin/deals --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "product_id=${FIRST_ID}" \
+    --data-urlencode "deal_price=99000" --data-urlencode "starts_at=" --data-urlencode "ends_at=$(in_an_hour)"
+DEAL_ID=$(sql_one "SELECT id FROM special_deals WHERE product_id = ?" "$FIRST_ID")
+[ "$STATUS" = 303 ] && [ -n "$DEAL_ID" ] && [ "$(location)" = "/admin/deals/${DEAL_ID}" ] || fail "특가 만들기는 303 → /admin/deals/번호여야 함 (${STATUS}, $(location))"
+[ "$(deal_logs deal.create)" = 1 ] || fail "특가 만들기 작업 로그가 1줄이 아님"
+req GET "/products/${FIRST_ID}"
+[ "$STATUS" = 200 ] && grep -qF '99,000' "$BODY" || fail "쇼핑몰 상세에 특가 가격 99,000원이 안 보임 (${STATUS})"
+req GET "/admin/deals/new?product=${FIRST_ID}"
+req POST /admin/deals --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "product_id=${FIRST_ID}" \
+    --data-urlencode "deal_price=89000" --data-urlencode "starts_at=" --data-urlencode "ends_at=$(in_an_hour)"
+[ "$STATUS" = 422 ] && grep -qF '기간이 겹치는 특가' "$BODY" || fail "겹치는 특가는 422 + '기간이 겹치는 특가'여야 함 (${STATUS})"
+[ "$(sql_one "SELECT COUNT(*) FROM special_deals WHERE product_id = ?" "$FIRST_ID")" = 1 ] || fail "겹치는 특가가 저장됨"
+pass "viewer 403 / 시작 빈칸 → 지금 시작, 303·로그 1줄·쇼핑몰 99,000원 / 겹치는 특가 422"
+
+# 30. 지금 끝내기 → 303, 쇼핑몰 상세는 바로 정가(129,000원), 끝난 특가 수정 → 422, 로그 1줄
+next; req GET "/admin/deals/${DEAL_ID}"
+grep -qF '지금 끝내기' "$BODY" || fail "진행 중 특가 화면에 '지금 끝내기'가 없음"
+req POST "/admin/deals/${DEAL_ID}/end" --data-urlencode "csrf_test_name=$(csrf)"
+[ "$STATUS" = 303 ] && [ "$(location)" = "/admin/deals/${DEAL_ID}" ] || fail "지금 끝내기는 303 → 같은 특가 화면이어야 함 (${STATUS})"
+req GET "/products/${FIRST_ID}"
+[ "$STATUS" = 200 ] && grep -qF '129,000' "$BODY" && ! grep -qF '99,000' "$BODY" || fail "끝낸 뒤 쇼핑몰 상세가 정가 129,000원이 아님"
+req GET "/admin/deals/${DEAL_ID}"
+req POST "/admin/deals/${DEAL_ID}" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "ends_at=$(in_an_hour)"
+[ "$STATUS" = 422 ] && grep -qF '끝난 특가는 바꿀 수 없습니다' "$BODY" || fail "끝난 특가 수정은 422여야 함 (${STATUS})"
+[ "$(deal_logs deal.end)" = 1 ] && [ "$(deal_logs deal.update)" = 0 ] || fail "끝내기 로그 1줄·수정 로그 0줄이어야 함"
+pass "지금 끝내기 303 → 쇼핑몰 바로 정가 129,000원, 끝난 특가 수정 422, 로그 1줄"
 
 echo "ALL CHECKS PASSED"

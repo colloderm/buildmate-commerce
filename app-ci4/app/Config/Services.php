@@ -7,6 +7,7 @@ use App\Services\AdminAccounts;
 use App\Services\AdminActivity;
 use App\Services\AdminAuth;
 use App\Services\Checkout;
+use App\Services\DealCatalog;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
 use App\Services\ProductCatalog;
@@ -151,6 +152,16 @@ class Services extends BaseService
         }
 
         return new StockAdjustment(db_connect(), static::adminActivity());
+    }
+
+    /** 관리자 특가 관리 (4단계 Task 8): 만들기·수정·지금 끝내기·취소 + 작업 로그. 사용: service('dealCatalog') */
+    public static function dealCatalog(bool $getShared = true): DealCatalog
+    {
+        if ($getShared) {
+            return static::getSharedInstance('dealCatalog');
+        }
+
+        return new DealCatalog(db_connect(), static::adminActivity());
     }
 
     /** 상품 엑셀 일괄 등록 (4단계 Task 7): 전 줄 검사 → 한 트랜잭션 등록 + 로그 1줄. 사용: service('productImport') */

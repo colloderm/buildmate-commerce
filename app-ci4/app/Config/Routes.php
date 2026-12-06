@@ -59,6 +59,14 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->get('products/import/template', 'Admin\ProductImports::template', ['filter' => 'admin:products.manage']);
     $routes->post('products/import', 'Admin\ProductImports::upload', ['filter' => 'admin:products.manage']);
     $routes->post('products/import/confirm', 'Admin\ProductImports::confirm', ['filter' => 'admin:products.manage']);
+    // 특가 관리 (Task 8): 보기는 모든 역할, 만들기·수정·지금 끝내기·취소는 products.manage. new는 (:num)보다 먼저
+    $routes->get('deals', 'Admin\Deals::index', ['filter' => 'admin:products.view']);
+    $routes->get('deals/new', 'Admin\Deals::new', ['filter' => 'admin:products.manage']);
+    $routes->post('deals', 'Admin\Deals::create', ['filter' => 'admin:products.manage']);
+    $routes->get('deals/(:num)', 'Admin\Deals::show/$1', ['filter' => 'admin:products.view']);
+    $routes->post('deals/(:num)', 'Admin\Deals::update/$1', ['filter' => 'admin:products.manage']);
+    $routes->post('deals/(:num)/end', 'Admin\Deals::end/$1', ['filter' => 'admin:products.manage']);
+    $routes->post('deals/(:num)/cancel', 'Admin\Deals::cancel/$1', ['filter' => 'admin:products.manage']);
     // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
     $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
     $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);

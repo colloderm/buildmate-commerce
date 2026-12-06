@@ -28,7 +28,7 @@ $this->section('content');
                 <td class="nowrap"><?= (int) $row['is_active'] === 1 ? '사용 중' : '<span class="state-off">꺼짐</span>' ?></td>
                 <td class="muted nowrap"><?= $row['last_login_at'] === null ? '아직 없음' : esc(substr($row['last_login_at'], 0, 16)) ?></td>
                 <td class="muted nowrap"><?= esc(substr($row['created_at'], 0, 10)) ?></td>
-                <td class="num nowrap"><a href="/admin/admins/<?= (int) $row['id'] ?>">역할·상태 바꾸기</a></td>
+                <td class="num nowrap"><a class="btn small ghost" href="/admin/admins/<?= (int) $row['id'] ?>">역할·상태 바꾸기</a></td>
             </tr>
         <?php endforeach ?>
     </tbody>
