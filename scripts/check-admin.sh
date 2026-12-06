@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계 추가)
+# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계, Task 7에서 26~28단계 추가)
 #
 # 무엇을: 실제 HTTP 요청으로 관리자 로그인 흐름과 경계를 확인한다.
 #   - 비로그인·고객 쿠키만 있는 요청은 관리자 로그인으로
@@ -13,10 +13,12 @@
 #   - (Task 5) viewer 상품 등록 POST → 403, owner가 등록한 상품이 레거시 쇼핑몰 상세에 200으로 보이고,
 #     숨김으로 바꾸면 상세 404·검색 목록에서 빠짐 (CI4 관리자와 레거시 쇼핑몰이 같은 products 줄을 쓰는지)
 #   - (Task 6) 재고 증감: viewer 403, +10, "-3" 동시 10번 → 정확히 3번만 성공(음수 없음), 초과 감소 422
+#   - (Task 7) 상품 엑셀 등록(진짜 multipart 업로드): viewer 403, 가짜 xlsx·틀린 줄·2MB 초과 422(0건),
+#     맞는 파일 → 미리보기 → 확인 → 등록·로그 1줄·쇼핑몰 상세, 취소 → 0건, 기다리던 파일은 등록·취소 뒤 지워짐
 # 왜:     phpunit은 MockSession을 써서 실제 세션 쿠키 머리글·nginx 경로 분기를 못 본다. 그건 실제 요청으로만 확인된다.
 # 실행:   docker compose exec php bash /var/www/scripts/check-admin.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 실패하면 이유와 응답 일부를 보여 주고 종료 코드 1
-# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명·실패 기록·검증 상품 1개를 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
+# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명·실패 기록·검증 상품 1개·엑셀 검증 상품 2개를 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
 #
 set -u
 
@@ -29,6 +31,7 @@ CUSTOMER_EMAIL="check-customer-${RUN}@buildmate.test"
 LOCK_EMAIL="check-lock-${RUN}@buildmate.test"   # 없는 관리자 이메일: 잠김 확인용 (진짜 계정을 잠그지 않으려고)
 PRODUCT_BRAND='검증브랜드'
 PRODUCT_NAME="검증 상품 ${RUN}"   # Task 5: 실행마다 다른 이름 (브랜드+이름 UNIQUE)
+IMPORT_NAME="검증 엑셀 ${RUN}"    # Task 7: 엑셀로 등록하는 상품 이름 앞부분 (끝날 때 이것으로 찾아 지운다)
 PASSWORD="check-$(head -c 9 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # 실행마다 새로 만드는 24자 비밀번호
 FAIL_MSG='이메일 또는 비밀번호가 맞지 않습니다.'
 
@@ -62,6 +65,9 @@ cleanup() {
     sql_one "DELETE FROM admins WHERE email IN (?, ?, ?)" "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" >/dev/null 2>&1 || true
     # 검증 상품: 그 상품의 작업 로그는 위에서 임시 owner 로그와 함께 지워졌고, 주문·장바구니에 쓰이지 않은 새 상품이라 바로 지울 수 있다
     sql_one "DELETE FROM products WHERE brand = ? AND name = ?" "$PRODUCT_BRAND" "$PRODUCT_NAME" >/dev/null 2>&1 || true
+    # Task 7 엑셀로 등록한 검증 상품 (작업 로그는 위에서 임시 owner 로그와 함께 지워졌다)
+    sql_one "DELETE FROM products WHERE brand = ? AND name LIKE CONCAT(?, '%')" "$PRODUCT_BRAND" "$IMPORT_NAME" >/dev/null 2>&1 || true
+    [ -n "${XDIR:-}" ] && rm -rf "$XDIR"
     sql_one "DELETE FROM members WHERE email = ?" "$CUSTOMER_EMAIL" >/dev/null 2>&1 || true   # 로그인 토큰은 CASCADE
 }
 trap cleanup EXIT
@@ -371,5 +377,76 @@ req POST "/admin/products/${PRODUCT_ID}/stock" --data-urlencode "csrf_test_name=
 [ "$STATUS" = 422 ] && grep -qF '지금 재고(1개)보다 많이 뺄 수 없습니다' "$BODY" || fail "초과 감소는 422 + '지금 재고(1개)…'여야 함 (${STATUS})"
 [ "$(stock_of)" = 1 ] && [ "$(stock_logs)" = 4 ] || fail "거부된 감소가 재고나 로그를 바꿈"
 pass "재고 1개에서 -2 → 422 '지금 재고(1개)보다 많이 뺄 수 없습니다', 재고·로그 그대로"
+
+# ----- Task 7: 상품 엑셀 일괄 등록 (실제 파일 업로드: phpunit은 is_uploaded_file 때문에 흉내 낼 수 없는 부분) -----
+XDIR="$(mktemp -d)"
+IMPORT_DIR=/var/www/app-ci4/writable/uploads/product-imports
+SLUG=$(sql_one "SELECT slug FROM categories ORDER BY sort_order, id LIMIT 1")
+# xlsx 만들기: $1 파일, 나머지 = 줄마다 "칸|칸|…" (첫 줄은 양식 칸 이름을 자동으로). 앱의 XlsxWriter를 그대로 쓴다
+make_xlsx() {
+    php -r 'require "/var/www/app-ci4/vendor/autoload.php"; require "/var/www/app-ci4/app/Services/Spreadsheet/XlsxWriter.php";
+        $w = new App\Services\Spreadsheet\XlsxWriter($argv[1]);
+        $w->addRow(["카테고리 코드", "상품명", "브랜드", "가격", "재고", "판매 상태", "설명"]);
+        foreach (array_slice($argv, 2) as $line) { $w->addRow(explode("|", $line)); }
+        $w->close();' -- "$@"
+}
+upload() {   # $1 파일, $2 보낼 이름 → 업로드 화면의 CSRF로 POST (multipart)
+    req GET /admin/products/import
+    req POST /admin/products/import --form-string "csrf_test_name=$(csrf)" \
+        -F "file=@$1;filename=$2;type=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+}
+imported() { sql_one "SELECT COUNT(*) FROM products WHERE brand = ? AND name LIKE CONCAT(?, '%')" "$PRODUCT_BRAND" "$IMPORT_NAME"; }
+import_logs() { sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE action = 'product.import' AND admin_id = ?" "$OWNER_ID"; }
+pending_files() { find "$IMPORT_DIR" -name '*.xlsx' 2>/dev/null | wc -l; }
+
+# 26. viewer: 링크 없음·업로드 403 / owner: 확장자만 바꾼 글자 파일 → 422, 틀린 줄 하나 → 422 + 줄·칸 표, 0건
+next; make_xlsx "${XDIR}/bad.xlsx" "${SLUG}|${IMPORT_NAME} 1|${PRODUCT_BRAND}|129000|3|판매중|" "${SLUG}|${IMPORT_NAME} 2|${PRODUCT_BRAND}|1,000|3|판매중|"
+printf '카테고리 코드,상품명\n%s,몰래\n' "$SLUG" > "${XDIR}/fake.xlsx"
+: > "$JAR"; login_as "$VIEWER_EMAIL"
+req GET /admin/products
+! grep -qF 'href="/admin/products/import"' "$BODY" || fail "viewer 상품 목록에 '엑셀로 등록' 링크가 보임"
+req POST /admin/products/import --form-string "csrf_test_name=$(csrf)" -F "file=@${XDIR}/bad.xlsx;filename=bad.xlsx"
+[ "$STATUS" = 403 ] || fail "viewer 엑셀 업로드는 403이어야 함 (${STATUS})"
+: > "$JAR"; login_as "$OWNER_EMAIL"
+upload "${XDIR}/fake.xlsx" fake.xlsx
+[ "$STATUS" = 422 ] && grep -qF 'xlsx 파일만 올릴 수 있습니다' "$BODY" || fail "글자 파일은 422 + 'xlsx 파일만'이어야 함 (${STATUS})"
+upload "${XDIR}/bad.xlsx" bad.xlsx
+[ "$STATUS" = 422 ] && grep -qF '고칠 곳이 1곳 있습니다' "$BODY" && grep -qF '<td class="row-no">3</td>' "$BODY" && grep -qF '쉼표 없이' "$BODY" \
+    || fail "틀린 줄 하나는 422 + '고칠 곳이 1곳' + 3번째 줄·가격 이유여야 함 (${STATUS})"
+[ "$(imported)" = 0 ] && [ "$(import_logs)" = 0 ] || fail "거부된 파일로 상품이나 로그가 생김"
+pass "viewer 링크 없음·업로드 403 / 가짜 xlsx 422 / 틀린 줄 1개 → 422 + 줄 3·가격 이유, 0건"
+
+# 27. 맞는 2줄 → 200 미리보기 → 확인 → 303 상품 목록, 2개 등록·로그 1줄·쇼핑몰 상세 200, 기다리던 파일은 지워짐
+next; make_xlsx "${XDIR}/good.xlsx" "${SLUG}|${IMPORT_NAME} 1|${PRODUCT_BRAND}|129000|3|판매중|검증 스크립트가 만든 시뮬레이션 상품" \
+    "${SLUG}|${IMPORT_NAME} 2|${PRODUCT_BRAND}|59000|0|숨김|"
+upload "${XDIR}/good.xlsx" '검증 신상품.xlsx'
+[ "$STATUS" = 200 ] && grep -qF '2개 상품을 등록합니다' "$BODY" && [ "$(imported)" = 0 ] || fail "맞는 파일은 200 미리보기('2개 상품을 등록합니다')이고 아직 0건이어야 함 (${STATUS})"
+[ "$(pending_files)" -ge 1 ] || fail "미리보기 동안 기다리는 파일이 업로드 폴더에 없음"
+TOKEN=$(sed -n 's/.*name="token" value="\([0-9a-f]*\)".*/\1/p' "$BODY" | head -n 1)
+BEFORE_PENDING=$(pending_files)
+req POST /admin/products/import/confirm --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "token=${TOKEN}"
+[ "$STATUS" = 303 ] && [ "$(location)" = /admin/products ] || fail "확인은 303 → /admin/products여야 함 (${STATUS}, $(location))"
+[ "$(imported)" = 2 ] && [ "$(import_logs)" = 1 ] || fail "확인 뒤 2개 등록·로그 1줄이어야 함 (상품 $(imported), 로그 $(import_logs))"
+[ "$(pending_files)" -lt "$BEFORE_PENDING" ] || fail "등록 뒤 기다리던 파일이 지워지지 않음"
+FIRST_ID=$(sql_one "SELECT id FROM products WHERE brand = ? AND name = ?" "$PRODUCT_BRAND" "${IMPORT_NAME} 1")
+req GET "/products/${FIRST_ID}"
+[ "$STATUS" = 200 ] || fail "엑셀로 등록한 판매중 상품의 쇼핑몰 상세가 200이 아님 (${STATUS})"
+req GET /admin/products
+grep -qF '2개 상품을 등록했습니다 (검증 신상품.xlsx)' "$BODY" || fail "상품 목록에 등록 결과 안내가 없음"
+pass "맞는 2줄 → 미리보기 → 확인 303, 2개 등록·로그 1줄·쇼핑몰 상세 200, 기다리던 파일 삭제"
+
+# 28. 2MB 넘는 파일 → 422 / 다시 올려 미리보기 뒤 취소 → 303 업로드 화면, 0건 더, 기다리던 파일 삭제
+next; head -c $((2 * 1024 * 1024 + 1)) /dev/zero > "${XDIR}/big.xlsx"
+upload "${XDIR}/big.xlsx" big.xlsx
+[ "$STATUS" = 422 ] && grep -qF '2MB보다 큽니다' "$BODY" || fail "2MB 넘는 파일은 422 + '2MB보다 큽니다'여야 함 (${STATUS})"
+make_xlsx "${XDIR}/cancel.xlsx" "${SLUG}|${IMPORT_NAME} 3|${PRODUCT_BRAND}|1000|1|판매중|"
+upload "${XDIR}/cancel.xlsx" cancel.xlsx
+TOKEN=$(sed -n 's/.*name="token" value="\([0-9a-f]*\)".*/\1/p' "$BODY" | head -n 1)
+BEFORE_PENDING=$(pending_files)
+req POST /admin/products/import/confirm --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "token=${TOKEN}" --data-urlencode "cancel=1"
+[ "$STATUS" = 303 ] && [ "$(location)" = /admin/products/import ] || fail "취소는 303 → 업로드 화면이어야 함 (${STATUS})"
+[ "$(imported)" = 2 ] && [ "$(pending_files)" -lt "$BEFORE_PENDING" ] || fail "취소 뒤 상품이 늘었거나 파일이 남음 (상품 $(imported))"
+rm -rf "$XDIR"
+pass "2MB 넘는 파일 422 / 미리보기 뒤 취소 → 303, 0건 더, 기다리던 파일 삭제"
 
 echo "ALL CHECKS PASSED"

@@ -54,6 +54,11 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->get('products/(:num)', 'Admin\Products::edit/$1', ['filter' => 'admin:products.view']);
     $routes->post('products/(:num)', 'Admin\Products::update/$1', ['filter' => 'admin:products.manage']);
     $routes->post('products/(:num)/stock', 'Admin\Products::stock/$1', ['filter' => 'admin:products.manage']);   // Task 6 재고 증감
+    // 상품 엑셀 일괄 등록 (Task 7): 업로드 화면 → 양식 → 업로드(검사·미리보기) → 확인(등록·취소). 전부 products.manage
+    $routes->get('products/import', 'Admin\ProductImports::form', ['filter' => 'admin:products.manage']);
+    $routes->get('products/import/template', 'Admin\ProductImports::template', ['filter' => 'admin:products.manage']);
+    $routes->post('products/import', 'Admin\ProductImports::upload', ['filter' => 'admin:products.manage']);
+    $routes->post('products/import/confirm', 'Admin\ProductImports::confirm', ['filter' => 'admin:products.manage']);
     // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
     $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
     $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);

@@ -296,3 +296,64 @@ body.admin { font-size: 14px; }
     .product-edit { grid-template-columns: 1fr; }
     .product-fields, .status-choice { grid-template-columns: 1fr; }
 }
+
+/* ===== 상품 엑셀 일괄 등록 (4단계 Task 7) ===== */
+/* 엑셀 줄 번호 칸: 엑셀 왼쪽 줄 번호처럼 회색 바탕·오른쪽 정렬·고정폭 숫자. 오류 표와 미리보기 표가 같은 모양이라
+   "3번째 줄"을 관리자 엑셀의 3번 줄과 바로 맞춰 볼 수 있다. 이 화면에서 모양을 내는 곳은 여기 하나다 */
+.sheet-table .row-no {
+    width: 4.5em; text-align: right; font-variant-numeric: tabular-nums;
+    background: var(--silk); color: var(--ink-soft); border-right: 1px solid var(--solder);
+}
+.sheet-table tbody tr:hover .row-no { color: var(--ink); }
+
+/* 거부: 맨 위 오류 묶음. 빨강은 왼쪽 띠와 제목에만 (표는 평소 표 그대로) */
+.import-errors { margin: 0 0 20px; padding: 16px 20px; background: var(--surface); border: 1px solid var(--solder); border-left: 4px solid var(--red); border-radius: var(--radius); }
+.import-errors h2 { margin: 0; font-size: 16px; color: var(--red); }
+.import-errors .admin-note { margin: 4px 0 0; }
+.import-errors .sheet-table { margin-top: 12px; }
+
+/* 업로드 화면: 순서(왼쪽) + 칸마다 적는 법(오른쪽) */
+.import-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 16px; align-items: start; max-width: 1080px; }
+.import-page .admin-form { margin-top: 0; }
+/* 하는 순서: 진짜 순서라 번호를 단다. 번호는 테두리 원, 단계 사이는 가는 세로선으로 이어 "차례"로 읽히게 */
+.import-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
+.import-steps li { counter-increment: step; position: relative; display: grid; gap: 4px; padding: 0 0 20px 40px; }
+.import-steps li::before {
+    content: counter(step); position: absolute; left: 0; top: 0; width: 26px; height: 26px;
+    display: grid; place-items: center; border: 1px solid var(--solder); border-radius: 50%;
+    background: var(--surface); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.import-steps li:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 30px; bottom: 4px; border-left: 1px solid var(--solder); }
+.import-steps li:last-child { padding-bottom: 0; }
+.import-steps li:last-child::before { border-color: var(--action); color: var(--action); }   /* 지금 할 일 = 파일 고르기 */
+.import-steps span { color: var(--ink-soft); font-size: 13px; }
+.import-steps label { margin: 0; }
+.import-steps .btn { justify-self: start; margin-top: 4px; }
+.import-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; color: var(--ink); }
+.import-pick input[type="file"] { flex: 1 1 220px; min-width: 0; padding: 6px; border: 1px dashed var(--solder); border-radius: var(--radius); background: var(--silk); font: inherit; font-size: 13px; }
+.import-pick input[type="file"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.import-rules { padding: 16px 20px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.import-rules h2 { margin: 0 0 12px; font-size: 16px; }
+.import-rules .admin-table { border: 0; font-size: 13px; }
+.import-rules .admin-table th { width: 7.5em; background: none; vertical-align: top; color: var(--ink); }
+.import-rules .admin-table td { vertical-align: top; }
+.import-rules .admin-table tr:last-child > * { border-bottom: 0; }
+.import-rules .admin-table tbody tr:hover { background: none; }
+.import-rules code { padding: 0 4px; border: 1px solid var(--solder); border-radius: 3px; background: var(--silk); font-size: 12px; }
+/* 카테고리 코드: 한 줄에 하나, 코드 칸 폭을 맞춰 이름이 한 줄로 서게 (두 칸으로 나누면 "mainboard"에서 이름이 밀려 내려감) */
+.code-list { list-style: none; display: grid; grid-template-columns: max-content 1fr; gap: 4px 8px; margin: 0; padding: 0; }
+.code-list li { display: contents; }
+
+/* 미리보기: 등록 막대는 위에 붙어 따라온다 (긴 표를 내려 보다가도 바로 등록·취소) */
+.import-confirm {
+    position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    margin: 0 0 16px; padding: 14px 20px; background: var(--surface); border: 1px solid var(--solder); border-left: 4px solid var(--action); border-radius: var(--radius);
+}
+.import-confirm > div { flex: 1 1 280px; }
+.import-confirm h2 { margin: 0; font-size: 18px; font-variant-numeric: tabular-nums; }
+.import-confirm p { margin: 2px 0 0; color: var(--ink-soft); font-size: 13px; }
+.sheet-table.product-table tr.is-hidden .product-name { color: var(--ink-soft); }
+@media (max-width: 900px) {
+    .import-page { grid-template-columns: 1fr; }
+}

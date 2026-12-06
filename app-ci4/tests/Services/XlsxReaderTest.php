@@ -1,0 +1,115 @@
+<?php
+
+namespace Tests\Services;
+
+use App\Services\Spreadsheet\UnreadableSpreadsheet;
+use App\Services\Spreadsheet\XlsxReader;
+use App\Services\Spreadsheet\XlsxWriter;
+use CodeIgniter\Test\CIUnitTestCase;
+use OpenSpout\Common\Entity\Cell\FormulaCell;
+use OpenSpout\Common\Entity\Cell\StringCell;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer;
+use ZipArchive;
+
+/**
+ * xlsx 읽기 도구 (4단계 Task 7 상품 엑셀 일괄 등록). 구현보다 먼저 썼다.
+ * - 줄 번호는 엑셀에서 보이는 줄 번호 그대로 (빈 줄을 건너뛰어도 뒤 줄 번호가 당겨지지 않게: 오류 안내가 "몇 번째 줄"이라서)
+ * - 칸 값은 전부 글자로: 숫자 129000 → "129000", 1.5 → "1.5", 빈 칸 → ""
+ * - 수식 칸은 계산하지 않고 수식 글자 그대로 ("=1+2")
+ * - xlsx가 아닌 파일, 압축을 풀면 너무 커지는 파일(압축 폭탄)은 열지 않고 거부
+ */
+final class XlsxReaderTest extends CIUnitTestCase
+{
+    /** @var list<string> 테스트가 만든 파일 (끝나면 지움) */
+    private array $paths = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->paths as $path) {
+            @unlink($path);
+        }
+        parent::tearDown();
+    }
+
+    private function path(): string
+    {
+        return $this->paths[] = tempnam(sys_get_temp_dir(), 'xlsx-reader-test-');
+    }
+
+    /** @param list<list<string|int|float|null>> $rows 비어 있는 줄([])은 엑셀에서 빈 줄 */
+    private function xlsx(array $rows): string
+    {
+        $path   = $this->path();
+        $writer = new XlsxWriter($path);
+        foreach ($rows as $row) {
+            $writer->addRow($row);
+        }
+        $writer->close();
+
+        return $path;
+    }
+
+    /** @return array<int, list<string>> */
+    private function read(string $path): array
+    {
+        return iterator_to_array(XlsxReader::rows($path));
+    }
+
+    public function test_rows_keep_their_spreadsheet_row_numbers_and_skip_empty_rows(): void
+    {
+        $rows = $this->read($this->xlsx([['이름', '가격'], ['RTX', 129000], [], [null, ''], ['SSD', 1.5]]));
+
+        $this->assertSame([1, 2, 5], array_keys($rows));
+        $this->assertSame(['이름', '가격'], $rows[1]);
+        $this->assertSame(['RTX', '129000'], $rows[2]);
+        $this->assertSame(['SSD', '1.5'], $rows[5]);
+    }
+
+    public function test_formula_cells_are_read_as_their_formula_text_not_calculated(): void
+    {
+        $path   = $this->path();
+        $writer = new Writer();
+        $writer->openToFile($path);
+        $writer->addRow(new Row([new StringCell('상품'), new FormulaCell('=1+2', 3)]));
+        $writer->close();
+
+        $this->assertSame([1 => ['상품', '=1+2']], $this->read($path));
+    }
+
+    public function test_a_file_that_is_not_a_zip_is_rejected(): void
+    {
+        $path = $this->path();
+        file_put_contents($path, "카테고리 코드,상품명\ncpu,테스트\n");   // 확장자만 바꾼 CSV 같은 파일
+
+        $this->expectException(UnreadableSpreadsheet::class);
+        $this->read($path);
+    }
+
+    public function test_a_zip_that_is_not_a_spreadsheet_is_rejected(): void
+    {
+        $path = $this->path();
+        $zip  = new ZipArchive();
+        $zip->open($path, ZipArchive::OVERWRITE);
+        $zip->addFromString('readme.txt', '엑셀이 아닌 압축 파일');
+        $zip->close();
+
+        $this->expectException(UnreadableSpreadsheet::class);
+        $this->read($path);
+    }
+
+    public function test_a_zip_that_unpacks_beyond_the_limit_is_rejected_before_reading(): void
+    {
+        // 몇십 KB로 압축되지만 풀면 한도보다 큰 파일 (압축 폭탄 흉내). 진짜 시트가 아니어도 크기 검사에서 먼저 걸려야 한다
+        $path = $this->path();
+        $zip  = new ZipArchive();
+        $zip->open($path, ZipArchive::OVERWRITE);
+        $zip->addFromString('xl/worksheets/sheet1.xml', str_repeat('0', XlsxReader::MAX_UNPACKED_BYTES + 1));
+        $zip->close();
+        $this->assertLessThan(1024 * 1024, filesize($path), '압축된 크기는 작아야 테스트 뜻이 맞음');
+
+        $this->expectException(UnreadableSpreadsheet::class);
+        $this->expectExceptionMessage('너무 큽니다');
+        $this->read($path);
+    }
+}

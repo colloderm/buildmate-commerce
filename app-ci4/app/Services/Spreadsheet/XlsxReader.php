@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Services\Spreadsheet;
+
+use DateInterval;
+use DateTimeInterface;
+use Generator;
+use OpenSpout\Common\Exception\OpenSpoutException;
+use OpenSpout\Reader\XLSX\Options;
+use OpenSpout\Reader\XLSX\Reader;
+use ZipArchive;
+
+/**
+ * xlsx 파일 읽기 (4단계 Task 7 상품 엑셀 일괄 등록). OpenSpout 리더를 감싼 얇은 도구. 쓰기는 XlsxWriter.
+ *
+ * 왜 감쌌나:
+ * - 칸 값을 전부 글자로 통일한다. 검사 규칙(ProductCatalog::check)이 폼 글자를 받으므로 엑셀 칸도 같은 모양으로 넘긴다.
+ *   숫자 129000은 "129000", 1.5는 "1.5", 빈 칸은 "".
+ * - 수식 칸은 계산하지 않고 수식 글자("=1+2") 그대로 돌려준다. 파일에 저장된 계산 결과를 믿지 않는다
+ *   (만든 프로그램에 따라 결과가 없거나 다를 수 있고, 가격 같은 칸이 수식이면 숫자 검사에서 거부되는 편이 안전하다).
+ * - 줄 번호는 엑셀 화면의 줄 번호 그대로. OpenSpout 기본값은 빈 줄을 건너뛰며 번호를 당겨서, "몇 번째 줄이 틀렸다"는 안내가 어긋난다.
+ * - 열기 전에 압축 크기를 본다. xlsx는 zip이라 작은 파일이 풀면 수 GB가 될 수 있다(압축 폭탄).
+ *
+ * 첫 번째 시트만 읽는다. OpenSpout은 한 줄씩 읽어서 줄이 많아도 메모리를 거의 쓰지 않는다.
+ * 쓰는 곳: ProductImport::inspect.
+ */
+final class XlsxReader
+{
+    /** 압축을 풀었을 때 모든 파일 크기 합의 한도. 1,000줄 상품 양식은 1MB 안팎이라 넉넉하다 */
+    public const MAX_UNPACKED_BYTES = 50 * 1024 * 1024;
+
+    /**
+     * 첫 시트의 줄을 하나씩 돌려준다. 키 = 엑셀 줄 번호(1부터), 값 = 칸 글자 목록. 모든 칸이 빈 줄은 건너뛴다.
+     * 다 읽기 전에 멈춰도(줄 수 한도) 파일은 닫힌다 (finally).
+     *
+     * @return Generator<int, list<string>>
+     *
+     * @throws UnreadableSpreadsheet xlsx가 아니거나, 깨졌거나, 풀면 너무 큼
+     */
+    public static function rows(string $path): Generator
+    {
+        self::checkUnpackedSize($path);
+
+        $reader = new Reader(new Options(SHOULD_PRESERVE_EMPTY_ROWS: true));
+        try {
+            $reader->open($path);
+            foreach ($reader->getSheetIterator() as $sheet) {
+                foreach ($sheet->getRowIterator() as $number => $row) {
+                    $cells = array_map(static fn ($cell): string => self::text($cell->getValue()), $row->cells);
+                    if (implode('', array_map('trim', $cells)) !== '') {
+                        yield $number => $cells;
+                    }
+                }
+
+                break;   // 첫 시트만
+            }
+        } catch (OpenSpoutException $e) {
+            throw new UnreadableSpreadsheet('xlsx 파일로 읽을 수 없습니다.', 0, $e);
+        } finally {
+            $reader->close();
+        }
+    }
+
+    /** zip 목록에 적힌 "풀었을 때 크기"의 합으로 판단한다 (실제로 풀지 않는다) */
+    private static function checkUnpackedSize(string $path): void
+    {
+        $zip = new ZipArchive();
+        if ($zip->open($path, ZipArchive::RDONLY) !== true) {
+            throw new UnreadableSpreadsheet('xlsx 파일로 읽을 수 없습니다.');
+        }
+
+        $total = 0;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $total += (int) ($zip->statIndex($i)['size'] ?? 0);
+        }
+        $zip->close();
+
+        if ($total > self::MAX_UNPACKED_BYTES) {
+            throw new UnreadableSpreadsheet('압축을 풀면 너무 큽니다 (' . (int) (self::MAX_UNPACKED_BYTES / 1024 / 1024) . 'MB까지).');
+        }
+    }
+
+    /** 칸 값 → 글자. 정수로 떨어지는 소수(129000.0)는 정수 글자로: 엑셀은 숫자를 소수로 저장하기도 한다 */
+    private static function text(mixed $value): string
+    {
+        return match (true) {
+            $value === null                     => '',
+            is_bool($value)                     => $value ? 'TRUE' : 'FALSE',
+            is_float($value) && is_finite($value) && floor($value) === $value && abs($value) < 1e15 => (string) (int) $value,
+            $value instanceof DateTimeInterface => $value->format('Y-m-d H:i:s'),
+            $value instanceof DateInterval      => $value->format('%h:%I:%S'),
+            default                             => (string) $value,
+        };
+    }
+}

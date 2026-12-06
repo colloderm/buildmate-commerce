@@ -3,7 +3,7 @@
  * 관리자 상품 목록 (4단계 Task 5). 모든 역할이 들어온다(admin:products.view).
  * 받는 값: $products(id, name, brand, price, stock, status, category_name), $filters(category, status, q, stock),
  *          $categories(번호 → 이름), $statuses(on_sale·hidden → 이름), $lowStock(재고 적음 기준 5),
- *          $canManage(등록 버튼), $total, $page, $pages + 레이아웃 값
+ *          $canManage(등록·엑셀로 등록 버튼), $result(엑셀 등록 결과 안내|null, Task 7), $total, $page, $pages + 레이아웃 값
  *
  * 이 화면에서 눈에 띄는 것은 재고 칸 하나다: 판매 중인데 곧 떨어지는 상품(재고 적음, 호박색)과 다 떨어진 상품(품절, 빨강).
  * 숨긴 상품은 다시 들여올 대상이 아니라 재고 표시 없이 흐리게 둔다. 색은 shop.css의 재고 색(--amber, --red) 그대로.
@@ -18,6 +18,7 @@ $this->section('content');
 $query   = array_filter($filters, static fn ($v) => $v !== '');
 $pageUrl = static fn (int $n): string => '/admin/products?' . http_build_query($query + ($n > 1 ? ['page' => $n] : []));
 ?>
+<?= view('admin/_result', ['result' => $result, 'error' => null]) /* 엑셀 등록 뒤 "N개 상품을 등록했습니다" (Task 7) */ ?>
 <form class="filter-bar" method="get" action="/admin/products">
     <label>카테고리
         <select name="category">
@@ -41,6 +42,7 @@ $pageUrl = static fn (int $n): string => '/admin/products?' . http_build_query($
     <span class="filter-count"><?= number_format($total) ?>개</span>
     <?php if ($canManage): ?>
         <a class="btn small" href="/admin/products/new">상품 등록</a>
+        <a class="btn small ghost" href="/admin/products/import">엑셀로 등록</a>
     <?php endif ?>
 </form>
 
