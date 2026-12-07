@@ -29,8 +29,9 @@ $stmt->execute([$member['id'], $now, $soon]);
 $expiring = $stmt->fetch();
 
 // 원장 줄 + 어느 주문·상품 때문인지 (적립 줄은 주문 상품, 사용·복구 줄은 주문, 소멸 줄은 원래 적립 건)
+// 관리자 지급(적립 건에 admin_id)·회수(revoke) 줄은 사유를 그대로 보여 준다 (4단계 Task 9: 관리자 폼에 "고객에게 보입니다" 안내)
 $stmt = db()->prepare(
-    'SELECT e.type, e.amount, e.remaining, e.expires_at, e.created_at,
+    'SELECT e.type, e.amount, e.remaining, e.expires_at, e.created_at, e.admin_id, e.reason,
             oi.product_name AS earn_product, eo.order_no AS earn_order_no,
             o.order_no, src.created_at AS earned_at
        FROM point_entries e
@@ -107,8 +108,13 @@ require __DIR__ . '/../inc/layout_header.php';
                             $isSoon  = ! $expired && $left > 0 && $row['expires_at'] <= $soon;
                             $state   = $expired ? '기간 만료' : ($left === 0 ? '모두 사용' : ($isSoon ? '소멸 예정' : '사용 가능'));
                             ?>
-                            <strong>구매 확정 적립</strong>
-                            <span class="point-desc"><?= $row['earn_product'] !== null ? e($row['earn_product']) . ' (' . e($row['earn_order_no']) . ')' : '적립금 지급' ?></span>
+                            <?php if ($row['admin_id'] !== null): ?>
+                                <strong>관리자 지급</strong>
+                                <span class="point-desc"><?= e($row['reason'] ?? '') ?></span>
+                            <?php else: ?>
+                                <strong>구매 확정 적립</strong>
+                                <span class="point-desc"><?= $row['earn_product'] !== null ? e($row['earn_product']) . ' (' . e($row['earn_order_no']) . ')' : '적립금 지급' ?></span>
+                            <?php endif; ?>
                             <div class="lot<?= $isSoon ? ' is-soon' : '' ?>">
                                 <span class="lot-gauge" aria-hidden="true"><span style="width: <?= (int) round($left * 100 / max(1, (int) $row['amount'])) ?>%"></span></span>
                                 <span class="lot-text"><?= e($state) ?>: 남은 <?= format_price($left) ?>원, <?= e(date('Y.m.d', strtotime($row['expires_at']))) ?> 소멸</span>
@@ -119,6 +125,9 @@ require __DIR__ . '/../inc/layout_header.php';
                         <?php elseif ($row['type'] === 'restore'): ?>
                             <strong>취소로 돌려받음</strong>
                             <span class="point-desc">주문 <?= e($row['order_no'] ?? '') ?> 취소, 원래 소멸일 그대로</span>
+                        <?php elseif ($row['type'] === 'revoke'): ?>
+                            <strong>관리자 회수</strong>
+                            <span class="point-desc"><?= e($row['reason'] ?? '') ?></span>
                         <?php elseif ($row['type'] === 'expire'): ?>
                             <strong>기간 만료 소멸</strong>
                             <span class="point-desc"><?= $row['earned_at'] !== null ? e(date('Y.m.d', strtotime($row['earned_at']))) . ' 적립분, ' : '' ?>받은 지 1년이 지났습니다</span>

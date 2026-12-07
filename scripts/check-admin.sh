@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계, Task 7에서 26~28단계, Task 8에서 29~30단계 추가)
+# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계, Task 7에서 26~28단계, Task 8에서 29~30단계, Task 9에서 31~32단계 추가)
 #
 # 무엇을: 실제 HTTP 요청으로 관리자 로그인 흐름과 경계를 확인한다.
 #   - 비로그인·고객 쿠키만 있는 요청은 관리자 로그인으로
@@ -16,10 +16,12 @@
 #   - (Task 7) 상품 엑셀 등록(진짜 multipart 업로드): viewer 403, 가짜 xlsx·틀린 줄·2MB 초과 422(0건),
 #     맞는 파일 → 미리보기 → 확인 → 등록·로그 1줄·쇼핑몰 상세, 취소 → 0건, 기다리던 파일은 등록·취소 뒤 지워짐
 #   - (Task 8) 특가: viewer 403, 만들면 레거시 쇼핑몰 상세에 바로 특가 가격, 겹치는 특가 422, 지금 끝내기 → 바로 정가, 끝난 특가 수정 422
+#   - (Task 9) 적립금: viewer 폼 없음·POST 403, 1,000원 지급 → 고객 레거시 /points.php에 "관리자 지급"과 사유,
+#     300원 회수를 동시에 10번 → 정확히 3번만 성공(잔액 100원, 음수 없음), 고객 화면에 "관리자 회수"
 # 왜:     phpunit은 MockSession을 써서 실제 세션 쿠키 머리글·nginx 경로 분기를 못 본다. 그건 실제 요청으로만 확인된다.
 # 실행:   docker compose exec php bash /var/www/scripts/check-admin.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 실패하면 이유와 응답 일부를 보여 주고 종료 코드 1
-# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명·실패 기록·검증 상품 1개·엑셀 검증 상품 2개·그 상품의 검증 특가를 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
+# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명과 그 적립금 원장·실패 기록·검증 상품 1개·엑셀 검증 상품 2개·그 상품의 검증 특가를 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
 #
 set -u
 
@@ -63,6 +65,8 @@ cleanup() {
               WHERE admin_id IN (SELECT id FROM admins WHERE email IN (?, ?, ?))
                  OR (target_type = 'admin' AND target_id IN (SELECT id FROM admins WHERE email IN (?, ?, ?)))" \
         "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" >/dev/null 2>&1 || true
+    # Task 9 검증 고객의 적립금 원장: 임시 관리자(admin_id)와 고객을 RESTRICT로 가리키므로 둘보다 먼저 지운다
+    sql_one "DELETE FROM point_entries WHERE member_id IN (SELECT id FROM members WHERE email = ?)" "$CUSTOMER_EMAIL" >/dev/null 2>&1 || true
     sql_one "DELETE FROM admins WHERE email IN (?, ?, ?)" "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" >/dev/null 2>&1 || true
     # 검증 상품: 그 상품의 작업 로그는 위에서 임시 owner 로그와 함께 지워졌고, 주문·장바구니에 쓰이지 않은 새 상품이라 바로 지울 수 있다
     sql_one "DELETE FROM products WHERE brand = ? AND name = ?" "$PRODUCT_BRAND" "$PRODUCT_NAME" >/dev/null 2>&1 || true
@@ -114,13 +118,14 @@ pass "비로그인 /admin → 관리자 로그인 (return=/admin)"
 
 # 2. 고객 로그인 쿠키(bm_auth)만으로는 못 들어온다 (임시 고객을 만들고 공유 로그인으로 진짜 토큰을 받아서)
 next
-TOKEN=$(php -r 'require "/var/www/shared/src/Db.php"; require "/var/www/shared/src/LoginThrottle.php"; require "/var/www/shared/src/SharedAuth.php";
+# 고객 로그인 토큰: Task 9(31~32단계)가 이 고객으로 레거시 /points.php를 다시 연다 (TOKEN은 Task 7이 엑셀 확인 값으로 쓰므로 이름을 나눈다)
+CUSTOMER_TOKEN=$(php -r 'require "/var/www/shared/src/Db.php"; require "/var/www/shared/src/LoginThrottle.php"; require "/var/www/shared/src/SharedAuth.php";
     $pdo = BuildMate\Shared\Db::connect(getenv("DB_NAME")); $now = date("Y-m-d H:i:s");
     $pdo->prepare("INSERT INTO members (email, password_hash, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
         ->execute([$argv[1], password_hash($argv[2], PASSWORD_DEFAULT), "검증고객", $now, $now]);
     echo (new BuildMate\Shared\SharedAuth($pdo))->attempt($argv[1], $argv[2]);' -- "$CUSTOMER_EMAIL" "$PASSWORD")
-[ ${#TOKEN} -eq 64 ] || fail "고객 로그인 토큰을 만들지 못함"
-STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' -b "bm_auth=${TOKEN}" "${BASE}/admin")
+[ ${#CUSTOMER_TOKEN} -eq 64 ] || fail "고객 로그인 토큰을 만들지 못함"
+STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' -b "bm_auth=${CUSTOMER_TOKEN}" "${BASE}/admin")
 [ "$STATUS" = 302 ] && [[ "$(location)" == /admin/login* ]] || fail "고객 쿠키로 /admin이 열림"
 pass "고객 쿠키 bm_auth만 있음 → 관리자 로그인으로"
 
@@ -490,5 +495,51 @@ req POST "/admin/deals/${DEAL_ID}" --data-urlencode "csrf_test_name=$(csrf)" --d
 [ "$STATUS" = 422 ] && grep -qF '끝난 특가는 바꿀 수 없습니다' "$BODY" || fail "끝난 특가 수정은 422여야 함 (${STATUS})"
 [ "$(deal_logs deal.end)" = 1 ] && [ "$(deal_logs deal.update)" = 0 ] || fail "끝내기 로그 1줄·수정 로그 0줄이어야 함"
 pass "지금 끝내기 303 → 쇼핑몰 바로 정가 129,000원, 끝난 특가 수정 422, 로그 1줄"
+
+# ----- Task 9: 회원·적립금 (2단계에서 만든 검증 고객, 그 고객의 로그인 토큰 CUSTOMER_TOKEN으로 레거시 /points.php도 본다) -----
+CUSTOMER_ID=$(sql_one "SELECT id FROM members WHERE email = ?" "$CUSTOMER_EMAIL")
+balance_of() { sql_one "SELECT COALESCE(SUM(remaining), 0) FROM point_entries WHERE member_id = ? AND type = 'earn'" "$CUSTOMER_ID"; }   # 방금 준 1년짜리라 만료 조건은 생략
+point_logs() { sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE action = ? AND target_id = ?" "$1" "$CUSTOMER_ID"; }
+customer_points() { STATUS=$(curl -s -o "$BODY" -w '%{http_code}' -b "bm_auth=${CUSTOMER_TOKEN}" "${BASE}/points.php"); }
+
+# 31. viewer: 회원 화면에 지급 폼 없음·POST 403 / owner가 1,000원 지급 → 303, 잔액 1,000, 로그 1줄, 고객 적립금 내역에 "관리자 지급"과 사유
+next; : > "$JAR"; login_as "$VIEWER_EMAIL"
+req GET "/admin/members/${CUSTOMER_ID}"
+[ "$STATUS" = 200 ] && ! grep -qF '/points/grant' "$BODY" || fail "viewer 회원 화면에 지급 폼이 보임 (${STATUS})"
+req POST "/admin/members/${CUSTOMER_ID}/points/grant" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "amount=1000" --data-urlencode "reason=몰래"
+[ "$STATUS" = 403 ] && [ "$(balance_of)" = 0 ] || fail "viewer 지급 POST는 403이고 잔액 그대로여야 함 (${STATUS}, 잔액 $(balance_of))"
+: > "$JAR"; login_as "$OWNER_EMAIL"
+req GET "/admin/members/${CUSTOMER_ID}"
+req POST "/admin/members/${CUSTOMER_ID}/points/grant" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "amount=1000" --data-urlencode "reason=검증 배송 지연 보상"
+[ "$STATUS" = 303 ] && [ "$(location)" = "/admin/members/${CUSTOMER_ID}" ] || fail "지급은 303 → 같은 회원 화면이어야 함 (${STATUS})"
+[ "$(balance_of)" = 1000 ] && [ "$(point_logs point.grant)" = 1 ] || fail "지급 뒤 잔액 1000·로그 1줄이어야 함 (잔액 $(balance_of), 로그 $(point_logs point.grant))"
+customer_points
+[ "$STATUS" = 200 ] && grep -qF '관리자 지급' "$BODY" && grep -qF '검증 배송 지연 보상' "$BODY" || fail "고객 /points.php에 '관리자 지급'과 사유가 안 보임 (${STATUS})"
+pass "viewer 폼 없음·POST 403 / 1,000원 지급 303·로그 1줄 → 고객 적립금 내역에 '관리자 지급'과 사유"
+
+# 32. 300원 회수를 동시에 10번: 잔액 1,000에서 정확히 3번만 성공(303), 7번 거부(422), 잔액 100, 회수 줄·로그 3줄, 고객 화면에 "관리자 회수"
+#     (회수는 고객 결제 사용과 같은 FOR UPDATE 잠금을 거친다. 세션 잠금을 피하려고 24단계처럼 요청마다 따로 로그인)
+next; OWNER_JAR="$JAR"; PAR="$(mktemp -d)"
+for i in $(seq 1 10); do
+    JAR="${PAR}/jar${i}"; : > "$JAR"
+    login_as "$OWNER_EMAIL"
+    req GET "/admin/members/${CUSTOMER_ID}"
+    echo "$(csrf)" > "${PAR}/token${i}"
+done
+JAR="$OWNER_JAR"
+for i in $(seq 1 10); do
+    curl -s -o /dev/null -w '%{http_code}\n' -b "${PAR}/jar${i}" -X POST --data-urlencode "csrf_test_name=$(cat "${PAR}/token${i}")" \
+        --data-urlencode "amount=300" --data-urlencode "reason=검증 동시 회수" "${BASE}/admin/members/${CUSTOMER_ID}/points/revoke" > "${PAR}/code${i}" &
+done
+wait
+CODES=$(cat "${PAR}"/code* | sort | uniq -c | awk '{ print $2 "x" $1 }' | tr '\n' ' ')
+rm -rf "$PAR"
+[ "$CODES" = "303x3 422x7 " ] || fail "동시 회수 10번 중 303 3번·422 7번이어야 함: ${CODES}"
+REVOKES=$(sql_one "SELECT COUNT(*) FROM point_entries WHERE member_id = ? AND type = 'revoke'" "$CUSTOMER_ID")
+[ "$(balance_of)" = 100 ] && [ "$REVOKES" = 3 ] && [ "$(point_logs point.revoke)" = 3 ] \
+    || fail "동시 회수 뒤 잔액 100·회수 줄 3·로그 3줄이어야 함 (잔액 $(balance_of), 회수 ${REVOKES}, 로그 $(point_logs point.revoke))"
+customer_points
+grep -qF '관리자 회수' "$BODY" || fail "고객 /points.php에 '관리자 회수'가 안 보임"
+pass "300원 회수 동시 10번 → 3번 성공·7번 거부, 잔액 1,000 → 100, 고객 화면에 '관리자 회수'"
 
 echo "ALL CHECKS PASSED"

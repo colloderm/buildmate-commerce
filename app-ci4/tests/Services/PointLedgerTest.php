@@ -260,6 +260,100 @@ final class PointLedgerTest extends CIUnitTestCase
         $this->ledger->earn($this->memberId, 100, $itemId, self::NOW);
     }
 
+    // ----- 관리자 수동 지급·회수 (4단계 Task 9) -----
+
+    /** 지급·회수 기록이 가리킬 관리자 (point_entries.admin_id는 admins를 가리킨다) */
+    private function admin(): int
+    {
+        return \Config\Services::adminAccounts(false)->create(null, 'op' . uniqid() . '@test.local', '운영자', 'operator', 'admin-pass-1234');
+    }
+
+    /** 관리자 지급은 구매 확정 적립과 같은 적립 건(1년 유효)이라, 바로 결제에 쓸 수 있다. 누가·왜는 줄에 남는다 */
+    public function test_grant_creates_lot_usable_like_earned_points(): void
+    {
+        $adminId = $this->admin();
+
+        $id = $this->ledger->grant($this->memberId, 1000, $adminId, '배송 지연 보상', self::NOW);
+
+        $lot = $this->lot($id);
+        $this->assertSame('earn', $lot['type']);
+        $this->assertSame(1000, (int) $lot['remaining']);
+        $this->assertSame('2027-12-02 12:00:00', $lot['expires_at']);
+        $this->assertSame($adminId, (int) $lot['admin_id']);
+        $this->assertSame('배송 지연 보상', $lot['reason']);
+        $this->assertNull($lot['order_item_id']);
+
+        [$orderId] = $this->order();
+        $this->ledger->use($this->memberId, 600, $orderId, self::NOW);
+        $this->assertSame(400, $this->ledger->balance($this->memberId, self::NOW));
+    }
+
+    /** 지급분을 쓴 주문을 취소하면 고객 적립금처럼 원래 만료일 그대로 돌아온다 */
+    public function test_granted_points_are_restored_on_cancel(): void
+    {
+        $id = $this->ledger->grant($this->memberId, 1000, $this->admin(), '보상', self::NOW);
+        [$orderId] = $this->order();
+        $this->ledger->use($this->memberId, 600, $orderId, self::NOW);
+
+        $this->assertSame(['restored' => 600, 'forfeited' => 0], $this->ledger->restore($orderId, 600, '2026-12-03 00:00:00'));
+        $this->assertSame(1000, (int) $this->lot($id)['remaining']);
+        $this->assertSame('2027-12-02 12:00:00', $this->lot($id)['expires_at']);
+    }
+
+    /** 회수는 쓸 때와 같은 순서(만료일이 가까운 것부터)로 빼고, 회수 줄에 금액·누가·왜를 남긴다 */
+    public function test_revoke_takes_soonest_expiring_lots_first(): void
+    {
+        $later   = $this->earnAt(2000, '2026-06-01 00:00:00');
+        $sooner  = $this->earnAt(1000, '2026-01-01 00:00:00');
+        $adminId = $this->admin();
+
+        $this->ledger->revoke($this->memberId, 1500, $adminId, '잘못 지급', self::NOW);
+
+        $this->assertSame(0, (int) $this->lot($sooner)['remaining']);
+        $this->assertSame(1500, (int) $this->lot($later)['remaining']);
+        $this->assertSame(1500, $this->ledger->balance($this->memberId, self::NOW));
+        $row = $this->database->table('point_entries')->where('type', 'revoke')->get()->getRowArray();
+        $this->assertSame([1500, $adminId, '잘못 지급'], [(int) $row['amount'], (int) $row['admin_id'], $row['reason']]);
+    }
+
+    /** 쓸 수 있는 잔액보다 많이 회수하면 예외, 아무것도 바뀌지 않는다. 만료된 적립 건은 잔액에 들지 않는다 */
+    public function test_cannot_revoke_more_than_usable_balance(): void
+    {
+        $this->earnAt(500, '2025-01-01 00:00:00');   // 2026-01-01 만료: 회수 대상 아님
+        $id = $this->earnAt(1000, self::NOW);
+
+        try {
+            $this->ledger->revoke($this->memberId, 1001, $this->admin(), '회수', self::NOW);
+            $this->fail('잔액보다 많이 회수했는데 예외가 없음');
+        } catch (RuntimeException) {
+        }
+
+        $this->assertSame(1000, (int) $this->lot($id)['remaining']);
+        $this->assertSame(0, $this->database->table('point_entries')->where('type', 'revoke')->countAllResults());
+    }
+
+    /** 지급·회수가 섞여도 원장만으로 다시 계산한 잔액 = 적립 건들의 남은 금액 합 (적립 − 사용 + 복구 − 소멸 − 회수) */
+    public function test_ledger_recomputes_with_grant_and_revoke(): void
+    {
+        $adminId = $this->admin();
+        $this->earnAt(1000, '2025-03-01 00:00:00');   // 2026-03-01 만료
+        $this->ledger->grant($this->memberId, 3000, $adminId, '보상', '2026-05-01 00:00:00');
+        [$order] = $this->order();
+        $this->ledger->use($this->memberId, 1200, $order, '2026-02-01 00:00:00');   // 1000(곧 만료) + 지급분 200 (시각만 넘겨 만든 상황이라 지급 건도 이미 있음)
+        $this->ledger->revoke($this->memberId, 500, $adminId, '일부 회수', self::NOW);
+        $this->ledger->restore($order, 1200, self::NOW);
+        $this->ledger->expire(self::NOW);
+
+        $sum = fn (string $type): int => (int) ($this->database->table('point_entries')->selectSum('amount')
+            ->where('type', $type)->get()->getRow()->amount ?? 0);
+        $recomputed = $sum('earn') - $sum('use') + $sum('restore') - $sum('expire') - $sum('revoke');
+        $remaining  = (int) $this->database->table('point_entries')->selectSum('remaining')->where('type', 'earn')->get()->getRow()->remaining;
+
+        $this->assertSame($remaining, $recomputed);
+        $this->assertSame($remaining, $this->ledger->balance($this->memberId, self::NOW));
+        $this->assertSame(2500, $remaining);   // 지급 3000 - 사용 200 - 회수 500 + 복구 200 (만료된 1000 몫은 소실)
+    }
+
     /** 적립액 = 실결제액의 1%, 원 단위 아래 버림 */
     public function test_earn_amount_is_one_percent_floored(): void
     {

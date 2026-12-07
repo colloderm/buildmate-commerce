@@ -35,6 +35,8 @@ class Logs extends BaseController
         'deal.update'        => '특가 수정',
         'deal.end'           => '특가 지금 끝내기',
         'deal.cancel'        => '특가 취소',
+        'point.grant'        => '적립금 지급',   // Task 9
+        'point.revoke'       => '적립금 회수',
     ];
 
     /**
@@ -48,7 +50,7 @@ class Logs extends BaseController
         'product' => '상품', 'deal_price' => '특가 가격', 'starts_at' => '시작', 'ends_at' => '끝',
         'email' => '이메일', 'category' => '카테고리', 'brand' => '브랜드', 'name' => '이름', 'role' => '역할', 'is_active' => '상태',
         'file' => '파일', 'conditions' => '조건', 'rows' => '줄 수', 'product_ids' => '등록한 상품',
-        'price' => '가격', 'stock' => '재고', 'status' => '상태', 'amount' => '금액', 'reason' => '사유',
+        'price' => '가격', 'stock' => '재고', 'status' => '상태', 'balance' => '잔액', 'amount' => '금액', 'reason' => '사유',
         'restock' => '재고 되돌림', 'description' => '설명',
     ];
 
@@ -97,6 +99,11 @@ class Logs extends BaseController
         if (($productIds = $idsOf('product')) !== []) {
             foreach ($db->table('products')->select('id, brand, name')->whereIn('id', $productIds)->get()->getResultArray() as $product) {
                 $labels["product:{$product['id']}"] = "{$product['brand']} {$product['name']}";
+            }
+        }
+        if (($memberIds = $idsOf('member')) !== []) {   // 회원(Task 9 적립금): "회원 #번호 이름". 작업 로그는 대표만 보므로 가리지 않는다
+            foreach ($db->table('members')->select('id, name')->whereIn('id', $memberIds)->get()->getResultArray() as $member) {
+                $labels["member:{$member['id']}"] = "회원 #{$member['id']} {$member['name']}";
             }
         }
         if (($dealIds = $idsOf('deal')) !== []) {   // 특가(Task 8) "특가 #번호 · 브랜드 이름". 취소해 지운 특가는 target()이 처리
@@ -195,7 +202,7 @@ class Logs extends BaseController
             'is_active' => (int) $value === 1 ? '사용 중' : '꺼짐',
             // 상품 판매 상태(on_sale·hidden)와 주문 상품 상태는 값이 겹치지 않아 한 칸으로 읽는다
             'status'    => ProductCatalog::STATUSES[$value] ?? \App\Services\OrderStatus::label((string) $value),
-            'amount', 'price', 'deal_price' => number_format((int) $value) . '원',
+            'amount', 'price', 'deal_price', 'balance' => number_format((int) $value) . '원',   // balance: 적립금 잔액 (Task 9)
             'starts_at', 'ends_at'          => substr((string) $value, 0, 16),   // 특가 기간: 분까지 (초는 "지금 끝내기"만 가짐)
             'stock'           => number_format((int) $value) . '개',   // Task 6 재고 증감: "재고: 4개 → 9개"
             // 설명은 길 수 있어 앞부분만 (전체 값은 로그 DB에 그대로 있다)

@@ -415,3 +415,35 @@ body.admin { font-size: 14px; }
 @media (max-width: 900px) {
     .deal-fields { grid-template-columns: 1fr; }
 }
+
+/* ===== 회원·적립금 (4단계 Task 9) =====
+ * 새 색 없이 shop.css 토큰만. 적립금이 "늘어난" 것(+)만 금색 글자(--gold-ink: 쇼핑몰 특가·적립금과 같은 색),
+ * 빼기(−)는 기본 글자색. 오른쪽 잔액 줄에만 금색 접점 무늬를 둔다: "지금 이 회원 몫으로 꽂혀 있는 적립금" (쇼핑몰 슬롯·특가 막대와 같은 뜻) */
+.member-table .member-name { min-width: 14em; }
+.member-table .member-name .muted { display: block; font-size: 12px; }   /* 상품 목록처럼 이름 한 줄, 이메일 한 줄 */
+.point-plus { color: var(--gold-ink); font-weight: 700; }
+.admin-table .point-plus { color: var(--gold-ink); }
+
+.member-main { display: grid; gap: 20px; min-width: 0; }
+.member-card { padding: 16px 20px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.member-card h2 { margin: 0 0 10px; font-size: 18px; }
+.member-card dl { display: grid; grid-template-columns: 7em 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
+.member-card dt { color: var(--ink-soft); }
+.member-card dd { margin: 0; font-variant-numeric: tabular-nums; }
+.member-orders { margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--solder); list-style: none; font-size: 13px; }
+.member-orders li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; padding: 4px 0; }
+.member-orders span { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.member-section-title { margin: 0 0 8px; font-size: 16px; }
+
+.point-table .point-what strong { display: block; font-weight: 500; }
+.point-table .point-what span { display: block; font-size: 12px; }
+.point-table .point-reason { color: var(--ink); }
+
+.member-balance {
+    margin: 0; padding: 10px 12px 10px 18px; border-radius: var(--radius); background: var(--gold-wash); color: var(--gold-ink); font-size: 13px;
+    background-image: repeating-linear-gradient(180deg, var(--gold) 0 3px, transparent 3px 6px);
+    background-size: 4px 100%; background-repeat: no-repeat;
+}
+.member-balance strong { display: block; font-size: 22px; font-variant-numeric: tabular-nums; color: var(--gold-ink); }
+.point-form h3 { margin: 0 0 10px; font-size: 14px; }
+.point-form .money input { width: auto; }
