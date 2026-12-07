@@ -67,6 +67,11 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->post('deals/(:num)', 'Admin\Deals::update/$1', ['filter' => 'admin:products.manage']);
     $routes->post('deals/(:num)/end', 'Admin\Deals::end/$1', ['filter' => 'admin:products.manage']);
     $routes->post('deals/(:num)/cancel', 'Admin\Deals::cancel/$1', ['filter' => 'admin:products.manage']);
+    // 회원·적립금 (Task 9): 보기는 모든 역할(viewer는 개인정보를 가려서), 적립금 지급·회수는 points.manage
+    $routes->get('members', 'Admin\Members::index', ['filter' => 'admin:members.view']);
+    $routes->get('members/(:num)', 'Admin\Members::show/$1', ['filter' => 'admin:members.view']);
+    $routes->post('members/(:num)/points/grant', 'Admin\Members::grant/$1', ['filter' => 'admin:points.manage']);
+    $routes->post('members/(:num)/points/revoke', 'Admin\Members::revoke/$1', ['filter' => 'admin:points.manage']);
     // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
     $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
     $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);

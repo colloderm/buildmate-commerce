@@ -10,6 +10,7 @@ use App\Services\Checkout;
 use App\Services\DealCatalog;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
+use App\Services\PointAdjustment;
 use App\Services\ProductCatalog;
 use App\Services\ProductImport;
 use App\Services\StockAdjustment;
@@ -152,6 +153,16 @@ class Services extends BaseService
         }
 
         return new StockAdjustment(db_connect(), static::adminActivity());
+    }
+
+    /** 관리자 적립금 수동 지급·회수 (4단계 Task 9): 입력 검사 + 원장(PointLedger) + 작업 로그. 사용: service('pointAdjustment') */
+    public static function pointAdjustment(bool $getShared = true): PointAdjustment
+    {
+        if ($getShared) {
+            return static::getSharedInstance('pointAdjustment');
+        }
+
+        return new PointAdjustment(db_connect(), static::adminActivity());
     }
 
     /** 관리자 특가 관리 (4단계 Task 8): 만들기·수정·지금 끝내기·취소 + 작업 로그. 사용: service('dealCatalog') */
