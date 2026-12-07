@@ -36,14 +36,14 @@ if ($product === false) {
 $deal    = deals()->active([(int) $product['id']])[(int) $product['id']] ?? null;
 $max_qty = min($deal === null ? MAX_CART_QTY : \BuildMate\Shared\SpecialDeals::MAX_PER_MEMBER, (int) $product['stock']);
 
-// 리뷰 (3단계 Task 8): 숨기지 않은 리뷰의 수·평균과 최근 20건, 그 사진들
+// 리뷰 (3단계 Task 8): 숨기지 않은 리뷰의 수·평균과 최근 20건, 그 사진들. 관리자 답변(4단계 Task 10)도 함께 읽는다
 $stmt = db()->prepare('SELECT COUNT(*) AS total, AVG(rating) AS average FROM reviews WHERE product_id = ? AND is_hidden = 0');
 $stmt->execute([$product['id']]);
 $review_stats = $stmt->fetch();
 
 // shortcut: 최근 20건만 보여 준다(쪽 나누기 없음). 리뷰가 많은 상품이 생기면 목록 화면처럼 page를 붙인다
 $stmt = db()->prepare(
-    'SELECT r.id, r.rating, r.content, r.created_at, m.name
+    'SELECT r.id, r.rating, r.content, r.created_at, r.reply, r.replied_at, m.name
        FROM reviews r
        JOIN members m ON m.id = r.member_id
       WHERE r.product_id = ? AND r.is_hidden = 0
@@ -154,6 +154,13 @@ require __DIR__ . '/../inc/layout_header.php';
                                         <img src="/review_photo.php?id=<?= $photo_id ?>" alt="리뷰 사진 <?= $n + 1 ?>" width="88" height="88" loading="lazy">
                                     </a>
                                 <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                        <?php if ($review['reply'] !== null): ?>
+                            <!-- 관리자 답변 (4단계 Task 10). 고객 리뷰 아래에 들여 쓴다. 답변도 이스케이프 + 줄바꿈만 -->
+                            <div class="review-reply">
+                                <p class="review-reply-head">BuildMate 답변 <span><?= e(date('Y.m.d', strtotime($review['replied_at']))) ?></span></p>
+                                <p><?= nl2br(e($review['reply'])) ?></p>
                             </div>
                         <?php endif; ?>
                     </li>

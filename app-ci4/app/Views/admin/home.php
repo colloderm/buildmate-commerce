@@ -16,6 +16,7 @@ $rows = [
     ['awaiting-shipment', '배송을 시작할 주문 상품', '결제완료·상품준비중인 줄', $awaitingShipment,
         '/admin/orders?status=awaiting&from=' . date('Y-m-d', strtotime('-1 year'))],
     ['low-stock', "재고 {$lowStockLimit}개 이하 상품", '판매 중인 상품만', $lowStock, '/admin/products?stock=low'],   // 상품 목록 (Task 5)
+    ['unanswered-reviews', '답변 없는 리뷰', '쇼핑몰에 보이는 리뷰만', $unansweredReviews, '/admin/reviews?state=shown&reply=none'],   // 리뷰 목록 (Task 10)
 ];
 ?>
 <ul class="worklist">

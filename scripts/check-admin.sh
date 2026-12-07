@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계, Task 7에서 26~28단계, Task 8에서 29~30단계, Task 9에서 31~32단계 추가)
+# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계, Task 7에서 26~28단계, Task 8에서 29~30단계, Task 9에서 31~32단계, Task 10에서 33~34단계 추가)
 #
 # 무엇을: 실제 HTTP 요청으로 관리자 로그인 흐름과 경계를 확인한다.
 #   - 비로그인·고객 쿠키만 있는 요청은 관리자 로그인으로
@@ -18,10 +18,12 @@
 #   - (Task 8) 특가: viewer 403, 만들면 레거시 쇼핑몰 상세에 바로 특가 가격, 겹치는 특가 422, 지금 끝내기 → 바로 정가, 끝난 특가 수정 422
 #   - (Task 9) 적립금: viewer 폼 없음·POST 403, 1,000원 지급 → 고객 레거시 /points.php에 "관리자 지급"과 사유,
 #     300원 회수를 동시에 10번 → 정확히 3번만 성공(잔액 100원, 음수 없음), 고객 화면에 "관리자 회수"
+#   - (Task 10) 리뷰: viewer 폼 없음·POST 403, 숨김 → 레거시 상품 상세·개수·사진에서 빠짐(쇼핑몰 사진 404, 관리자 사진 200·nosniff),
+#     다시 보이기 → 돌아옴, 답변 → 상세에 "BuildMate 답변"(태그는 글자로), 사유 없는 숨김 422
 # 왜:     phpunit은 MockSession을 써서 실제 세션 쿠키 머리글·nginx 경로 분기를 못 본다. 그건 실제 요청으로만 확인된다.
 # 실행:   docker compose exec php bash /var/www/scripts/check-admin.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 실패하면 이유와 응답 일부를 보여 주고 종료 코드 1
-# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명과 그 적립금 원장·실패 기록·검증 상품 1개·엑셀 검증 상품 2개·그 상품의 검증 특가를 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
+# 정리:   이 실행이 만든 임시 관리자 3명·그들의 작업 로그·고객 1명과 그 적립금 원장·검증 주문·리뷰·사진 파일·실패 기록·검증 상품 1개·엑셀 검증 상품 2개·그 상품의 검증 특가를 끝날 때 지운다 (데모·테스트 계정은 건드리지 않음)
 #
 set -u
 
@@ -37,6 +39,7 @@ PRODUCT_NAME="검증 상품 ${RUN}"   # Task 5: 실행마다 다른 이름 (브�
 IMPORT_NAME="검증 엑셀 ${RUN}"    # Task 7: 엑셀로 등록하는 상품 이름 앞부분 (끝날 때 이것으로 찾아 지운다)
 PASSWORD="check-$(head -c 9 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # 실행마다 새로 만드는 24자 비밀번호
 FAIL_MSG='이메일 또는 비밀번호가 맞지 않습니다.'
+REVIEW_PHOTO_DIR='/var/www/legacy/storage/review-photos'   # Task 10: 레거시 REVIEW_PHOTO_DIR과 같은 곳 (검증 사진 1장을 넣었다가 지운다)
 
 JAR="$(mktemp)"
 STAFF_JAR="$(mktemp)"   # 두 번째 브라우저 (만든 계정으로 로그인)
@@ -67,6 +70,16 @@ cleanup() {
         "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" >/dev/null 2>&1 || true
     # Task 9 검증 고객의 적립금 원장: 임시 관리자(admin_id)와 고객을 RESTRICT로 가리키므로 둘보다 먼저 지운다
     sql_one "DELETE FROM point_entries WHERE member_id IN (SELECT id FROM members WHERE email = ?)" "$CUSTOMER_EMAIL" >/dev/null 2>&1 || true
+    # Task 10 검증 리뷰: 사진 파일 → 사진 줄 → 리뷰(답변한 임시 관리자를 RESTRICT로 가리킴) → 주문 상품 → 주문 (관리자·상품·고객보다 먼저)
+    php -r 'require "/var/www/shared/src/Db.php";
+        $pdo = BuildMate\Shared\Db::connect(getenv("DB_NAME"));
+        $stmt = $pdo->prepare("SELECT p.file_name FROM review_photos p JOIN reviews r ON r.id = p.review_id JOIN members m ON m.id = r.member_id WHERE m.email = ?");
+        $stmt->execute([$argv[1]]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $file) { @unlink($argv[2] . "/" . basename($file)); }' -- "$CUSTOMER_EMAIL" "$REVIEW_PHOTO_DIR" >/dev/null 2>&1 || true
+    sql_one "DELETE p FROM review_photos p JOIN reviews r ON r.id = p.review_id JOIN members m ON m.id = r.member_id WHERE m.email = ?" "$CUSTOMER_EMAIL" >/dev/null 2>&1 || true
+    sql_one "DELETE r FROM reviews r JOIN members m ON m.id = r.member_id WHERE m.email = ?" "$CUSTOMER_EMAIL" >/dev/null 2>&1 || true
+    sql_one "DELETE oi FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" "$CUSTOMER_EMAIL" >/dev/null 2>&1 || true
+    sql_one "DELETE o FROM orders o JOIN members m ON m.id = o.member_id WHERE m.email = ?" "$CUSTOMER_EMAIL" >/dev/null 2>&1 || true
     sql_one "DELETE FROM admins WHERE email IN (?, ?, ?)" "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" >/dev/null 2>&1 || true
     # 검증 상품: 그 상품의 작업 로그는 위에서 임시 owner 로그와 함께 지워졌고, 주문·장바구니에 쓰이지 않은 새 상품이라 바로 지울 수 있다
     sql_one "DELETE FROM products WHERE brand = ? AND name = ?" "$PRODUCT_BRAND" "$PRODUCT_NAME" >/dev/null 2>&1 || true
@@ -541,5 +554,68 @@ REVOKES=$(sql_one "SELECT COUNT(*) FROM point_entries WHERE member_id = ? AND ty
 customer_points
 grep -qF '관리자 회수' "$BODY" || fail "고객 /points.php에 '관리자 회수'가 안 보임"
 pass "300원 회수 동시 10번 → 3번 성공·7번 거부, 잔액 1,000 → 100, 고객 화면에 '관리자 회수'"
+
+# ----- Task 10: 리뷰 (검증 고객이 Task 7 검증 상품(FIRST_ID)을 산 것으로 주문·주문 상품·리뷰·사진 1장을 DB에 직접 넣는다) -----
+# 리뷰 쓰기 화면 자체는 check-checkout.sh가 본다. 여기서는 관리자 숨김·답변이 쇼핑몰 상세·사진 주소에 바로 반영되는지만.
+REVIEW_TEXT="검증 리뷰 ${RUN}"
+read -r REVIEW_ID PHOTO_ID < <(php -r 'require "/var/www/shared/src/Db.php";
+    $pdo = BuildMate\Shared\Db::connect(getenv("DB_NAME")); $now = date("Y-m-d H:i:s");
+    [, $memberId, $productId, $text, $dir] = $argv;
+    $pdo->prepare("INSERT INTO orders (order_no, member_id, order_key, items_total, points_used, paid_total, receiver_name, receiver_phone, address, created_at, updated_at)
+                   VALUES (?, ?, ?, 129000, 0, 129000, ?, ?, ?, ?, ?)")
+        ->execute(["CHK" . bin2hex(random_bytes(6)), $memberId, bin2hex(random_bytes(32)), "검증고객", "010-0000-0000", "시뮬레이션", $now, $now]);
+    $pdo->prepare("INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, line_total, points_used, paid_amount, status, created_at, updated_at)
+                   VALUES (?, ?, ?, 129000, 1, 129000, 0, 129000, ?, ?, ?)")
+        ->execute([$pdo->lastInsertId(), $productId, "검증 상품", "confirmed", $now, $now]);
+    $pdo->prepare("INSERT INTO reviews (order_item_id, member_id, product_id, rating, content, is_hidden, created_at, updated_at) VALUES (?, ?, ?, 1, ?, 0, ?, ?)")
+        ->execute([$pdo->lastInsertId(), $memberId, $productId, $text, $now, $now]);
+    $reviewId = $pdo->lastInsertId();
+    $file = "check-" . bin2hex(random_bytes(12)) . ".png";   // 1x1 PNG. 끝날 때 이 리뷰의 사진 이름으로 찾아 지운다
+    file_put_contents("$dir/$file", base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="));
+    $pdo->prepare("INSERT INTO review_photos (review_id, file_name, mime, size, sort_order, created_at) VALUES (?, ?, ?, ?, 1, ?)")
+        ->execute([$reviewId, $file, "image/png", filesize("$dir/$file"), $now]);
+    echo $reviewId, " ", $pdo->lastInsertId();' -- "$CUSTOMER_ID" "$FIRST_ID" "$REVIEW_TEXT" "$REVIEW_PHOTO_DIR")
+review_logs() { sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE action = ? AND target_id = ?" "$1" "$REVIEW_ID"; }
+
+# 33. viewer: 폼 없음·숨김 POST 403 / owner가 숨김 → 303·로그 1줄, 쇼핑몰 상세에서 리뷰가 빠지고(개수·평균 포함 → "아직 리뷰가 없습니다")
+#     쇼핑몰 사진 주소 404, 관리자 사진 주소는 200 + nosniff / 다시 보이기 → 쇼핑몰 상세에 돌아옴
+next; [ -n "${REVIEW_ID:-}" ] && [ -n "${PHOTO_ID:-}" ] || fail "검증 리뷰를 만들지 못함"
+req GET "/products/${FIRST_ID}"
+grep -qF "$REVIEW_TEXT" "$BODY" || fail "숨기기 전 쇼핑몰 상세에 검증 리뷰가 없음"
+req GET "/review_photo.php?id=${PHOTO_ID}"
+[ "$STATUS" = 200 ] || fail "숨기기 전 쇼핑몰 사진 주소가 200이 아님 (${STATUS})"
+: > "$JAR"; login_as "$VIEWER_EMAIL"
+req GET "/admin/reviews/${REVIEW_ID}"
+[ "$STATUS" = 200 ] && ! grep -qF "/reviews/${REVIEW_ID}/hide" "$BODY" || fail "viewer 리뷰 화면에 숨김 폼이 보임 (${STATUS})"
+req POST "/admin/reviews/${REVIEW_ID}/hide" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "reason=몰래"
+[ "$STATUS" = 403 ] && [ "$(sql_one "SELECT is_hidden FROM reviews WHERE id = ?" "$REVIEW_ID")" = 0 ] || fail "viewer 숨김 POST는 403이고 그대로여야 함 (${STATUS})"
+: > "$JAR"; login_as "$OWNER_EMAIL"
+req GET "/admin/reviews/${REVIEW_ID}"
+req POST "/admin/reviews/${REVIEW_ID}/hide" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "reason=검증 숨김"
+[ "$STATUS" = 303 ] && [ "$(location)" = "/admin/reviews/${REVIEW_ID}" ] && [ "$(review_logs review.hide)" = 1 ] || fail "숨김은 303 + 로그 1줄이어야 함 (${STATUS})"
+req GET "/products/${FIRST_ID}"
+[ "$STATUS" = 200 ] && ! grep -qF "$REVIEW_TEXT" "$BODY" && grep -qF '아직 리뷰가 없습니다' "$BODY" || fail "숨긴 리뷰가 쇼핑몰 상세에 남아 있음"
+req GET "/review_photo.php?id=${PHOTO_ID}"
+[ "$STATUS" = 404 ] || fail "숨긴 리뷰 사진이 쇼핑몰 주소로 보임 (${STATUS})"
+req GET "/admin/reviews/photos/${PHOTO_ID}"
+[ "$STATUS" = 200 ] && grep -qi '^x-content-type-options: nosniff' "$HDR" && grep -qi '^content-type: image/png' "$HDR" || fail "관리자 사진 주소는 200 + image/png + nosniff여야 함 (${STATUS})"
+req GET "/admin/reviews/${REVIEW_ID}"
+req POST "/admin/reviews/${REVIEW_ID}/show" --data-urlencode "csrf_test_name=$(csrf)"
+[ "$STATUS" = 303 ] && [ "$(review_logs review.show)" = 1 ] || fail "다시 보이기는 303 + 로그 1줄이어야 함 (${STATUS})"
+req GET "/products/${FIRST_ID}"
+grep -qF "$REVIEW_TEXT" "$BODY" || fail "다시 보이게 한 리뷰가 쇼핑몰 상세에 안 돌아옴"
+pass "viewer 403 / 숨김 303·로그 → 쇼핑몰 상세·개수·사진에서 빠짐(사진 404), 관리자 사진 200·nosniff / 다시 보이기 → 돌아옴"
+
+# 34. 답변 → 303·로그 1줄, 쇼핑몰 상세에 "BuildMate 답변"과 글이 이스케이프되어(태그가 글자로) 보임. 사유 없는 숨김 → 422
+next; req GET "/admin/reviews/${REVIEW_ID}"
+req POST "/admin/reviews/${REVIEW_ID}/reply" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "reply=<b>검증 답변</b> 교환해 드렸습니다."
+[ "$STATUS" = 303 ] && [ "$(review_logs review.reply)" = 1 ] || fail "답변은 303 + 로그 1줄이어야 함 (${STATUS})"
+req GET "/products/${FIRST_ID}"
+grep -qF 'BuildMate 답변' "$BODY" && grep -qF '&lt;b&gt;검증 답변&lt;/b&gt;' "$BODY" && ! grep -qF '<b>검증 답변</b>' "$BODY" \
+    || fail "쇼핑몰 상세에 'BuildMate 답변'이 이스케이프되어 보여야 함"
+req GET "/admin/reviews/${REVIEW_ID}"
+req POST "/admin/reviews/${REVIEW_ID}/hide" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "reason= "
+[ "$STATUS" = 422 ] && grep -qF '사유를' "$BODY" && [ "$(review_logs review.hide)" = 1 ] || fail "사유 없는 숨김은 422 + 로그 그대로여야 함 (${STATUS})"
+pass "답변 303·로그 → 쇼핑몰 상세에 'BuildMate 답변'(태그는 글자로), 사유 없는 숨김 422"
 
 echo "ALL CHECKS PASSED"

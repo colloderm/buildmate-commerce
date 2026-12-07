@@ -447,3 +447,38 @@ body.admin { font-size: 14px; }
 .member-balance strong { display: block; font-size: 22px; font-variant-numeric: tabular-nums; color: var(--gold-ink); }
 .point-form h3 { margin: 0 0 10px; font-size: 14px; }
 .point-form .money input { width: auto; }
+
+/* ===== 리뷰 (4단계 Task 10) =====
+   목록: 맨 앞 칸이 별점(쇼핑몰과 같은 금색 접점 .pins) → 낮은 별점이 줄 첫머리에서 보인다.
+   숨긴 리뷰는 줄을 흐리게(글은 그대로 읽히게 대비 유지), 상태 칸에 점선 "숨김" 표시와 이유. */
+.review-table .review-rating span:last-child { margin-left: 4px; color: var(--gold-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.review-table .review-cell { min-width: 18em; max-width: 42em; }
+.review-table .review-product { display: block; font-size: 12px; line-height: 1.4; }
+.review-table .review-excerpt {   /* 내용은 두 줄까지만: 전문은 리뷰 화면에서 */
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    margin-top: 2px; color: var(--ink);
+}
+.review-table .review-excerpt:hover { color: var(--action); }
+.review-thumbs { display: flex; gap: 4px; margin-top: 6px; }
+.review-thumbs img { width: 40px; height: 40px; object-fit: cover; border: 1px solid var(--solder); border-radius: 3px; background: var(--thumb-bg); }
+.review-table tr.is-hidden td { background: var(--silk); }
+.review-table tr.is-hidden .review-excerpt { color: var(--ink-soft); }
+.review-flags span { display: block; font-size: 13px; }
+.review-flags .deal-state { display: inline-block; margin-bottom: 2px; }
+.review-flags .review-why { max-width: 12em; color: var(--ink-soft); font-size: 12px; }
+
+/* 리뷰 화면: 왼쪽 = 쇼핑몰에서 보이는 모양 그대로(별점 → 본문 → 사진 → 답변), 오른쪽 = 노출 상태와 폼 */
+.review-card.is-hidden { border-style: dashed; }
+.review-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 10px; color: var(--ink-soft); font-size: 13px; }
+.review-card-meta .pins span { width: 9px; height: 17px; }
+.review-card .review-text { white-space: normal; }
+.review-card dl { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--solder); }
+.review-visibility { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.review-visibility strong { display: block; margin-bottom: 2px; color: var(--ok); font-size: 16px; }
+.review-visibility.is-hidden strong { color: var(--red); }
+.reply-form textarea {
+    display: block; width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--solder); border-radius: var(--radius);
+    font: inherit; font-weight: 400; line-height: 1.6; resize: vertical;
+}
+.reply-form textarea[aria-invalid="true"] { border-color: var(--red); }
+.review-side .stock-form .btn.ghost { width: 100%; }
