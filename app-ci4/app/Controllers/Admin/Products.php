@@ -17,6 +17,8 @@ use Config\AdminPermissions;
  * 성공 → 303으로 그 상품 화면 + 결과 안내(세션 admin_result, 주문 처리와 같은 방식),
  * 틀린 입력 → 422로 같은 폼을 칸별 이유·입력값과 함께 다시 그린다. POST는 전역 CSRF 필터가 먼저 검사한다.
  * 재고는 상품 폼으로 바꾸지 않는다. 재고 칸 옆의 작은 폼으로 변화량만 보낸다(stock, Task 6: StockAdjustment).
+ * 스펙(5단계 Task 2)도 따로 저장한다(specs): 한 폼에서 카테고리를 바꾸면 화면의 스펙 칸은 아직 이전 카테고리 칸이라
+ * 맞지 않는 값이 섞인다. 카테고리를 저장한 뒤 새 카테고리의 칸이 나오고, 이전 스펙은 ProductCatalog::update가 지운다.
  */
 class Products extends BaseController
 {
@@ -98,7 +100,7 @@ class Products extends BaseController
             return $this->formPage(null, $values, $e->errors);
         }
 
-        return $this->done($id, '상품을 등록했습니다: ' . trim($values['brand']) . ' ' . trim($values['name']) . '. 재고 0개로 시작합니다.');
+        return $this->done($id, '상품을 등록했습니다: ' . trim($values['brand']) . ' ' . trim($values['name']) . '. 재고 0개로 시작합니다. 스펙은 아래 스펙 칸에서 입력하세요.');
     }
 
     /** GET /admin/products/{id}: 수정 화면 (viewer는 같은 화면을 읽기만) */
@@ -150,6 +152,34 @@ class Products extends BaseController
         return $this->done($id, sprintf('재고를 바꿨습니다: %s개 → %s개 (%+d)', number_format($after - $amount), number_format($after), $amount));
     }
 
+    /**
+     * POST /admin/products/{id}/specs: 스펙 저장 (5단계 Task 2). 폼 칸 이름 spec[항목 코드], 여러 값은 spec[코드][].
+     * 성공 → 303 + "스펙을 저장했습니다", 틀린 값 → 422로 같은 화면, 스펙 칸 아래 이유와 입력한 값.
+     */
+    public function specs(int $id): RedirectResponse|string
+    {
+        $product = $this->findOr404($id);
+        $posted  = $this->request->getPost('spec');
+        $posted  = is_array($posted) ? $posted : [];
+
+        // 지금 카테고리의 항목을 모두 채운다: 꺼진 체크 상자는 브라우저가 아예 보내지 않으므로 "빈 값(지움)"으로 본다.
+        // 지금 카테고리에 없는 코드는 받지 않는다(다른 탭에서 카테고리를 바꾼 뒤 옛 화면으로 저장해도 섞이지 않게)
+        $input = [];
+        foreach (service('productSpecs')->definitions((int) $product['category_id']) as $definition) {
+            $input[$definition['code']] = $posted[$definition['code']] ?? ($definition['multiple'] ? [] : '');
+        }
+
+        try {
+            $changed = service('productCatalog')->updateSpecs($this->adminId(), $id, $input);
+        } catch (ProductRejected $e) {
+            $this->response->setStatusCode(422);
+
+            return $this->formPage($product, $product, [], [], ['values' => $input, 'errors' => $e->errors]);
+        }
+
+        return $this->done($id, $changed ? '스펙을 저장했습니다.' : '바뀐 스펙이 없습니다.');
+    }
+
     // ----- 화면 -----
 
     /**
@@ -158,8 +188,9 @@ class Products extends BaseController
      * @param array<string, mixed>  $values 칸에 채울 값 (거부됐으면 입력한 그대로: 틀린 칸도 고칠 수 있게)
      * @param array<string, string> $errors 칸 → 이유
      * @param array{delta?: string, reason?: string, errors?: array<string, string>} $stockForm 재고 증감 폼이 거부됐을 때 입력값·이유 (Task 6)
+     * @param array{values?: array<string, mixed>, errors?: array<string, string>} $specForm 스펙 폼이 거부됐을 때 입력값·이유 (5단계 Task 2)
      */
-    private function formPage(?array $product, array $values, array $errors = [], array $stockForm = []): string
+    private function formPage(?array $product, array $values, array $errors = [], array $stockForm = [], array $specForm = []): string
     {
         $filled = [];
         foreach (self::FIELDS as $field) {
@@ -178,7 +209,23 @@ class Products extends BaseController
             'canManage'  => $this->canManage(),
             'result'     => session('admin_result'),
             'stockForm'  => $stockForm + ['delta' => '', 'reason' => '', 'errors' => []],
+            'specs'      => $product === null ? null : $this->specForm($product, $specForm),
         ]);
+    }
+
+    /**
+     * 스펙 칸 (5단계 Task 2): 상품의 저장된 카테고리 항목, 칸에 채울 값(거부됐으면 입력한 그대로, 아니면 저장된 값), 칸별 이유.
+     * 등록 화면에는 없다: 카테고리가 정해지고 상품 번호가 생긴 뒤 수정 화면에서 입력한다.
+     */
+    private function specForm(array $product, array $specForm): array
+    {
+        $specs = service('productSpecs');
+
+        return [
+            'definitions' => $specs->definitions((int) $product['category_id']),
+            'values'      => $specForm['values'] ?? ($specs->of([(int) $product['id']])[(int) $product['id']] ?? []),
+            'errors'      => $specForm['errors'] ?? [],
+        ];
     }
 
     /** 성공: 결과 안내를 세션에 담고 그 상품 화면으로 303 (새로고침해도 다시 저장되지 않게) */

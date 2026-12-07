@@ -19,6 +19,8 @@ use Throwable;
  *   재고는 선점(StockReservation)이 동시에 빼고 있어 "재고를 17로" 같은 덮어쓰기는 위험하다 → Task 6 증감으로만
  * - 가격을 바꿔도 이미 한 주문은 그대로다: 주문 상품(order_items)이 주문 때 이름·가격을 복사해 두었다(3단계)
  * - 변경과 작업 로그(product.create / product.update)를 한 트랜잭션에. 수정은 바뀐 칸만 남기고, 바뀐 것이 없으면 로그도 없다
+ * - 스펙(5단계 Task 2): updateSpecs()가 ProductSpecs::save + 로그 product.specs를 한 트랜잭션에.
+ *   카테고리를 바꾸면 이전 카테고리의 스펙은 그 카테고리에서만 뜻이 있으므로 같은 트랜잭션에서 지우고 product.specs로 남긴다
  */
 final class ProductCatalog
 {
@@ -34,6 +36,7 @@ final class ProductCatalog
     public function __construct(
         private readonly BaseConnection $db,
         private readonly AdminActivity $activity,
+        private readonly ProductSpecs $specs,
     ) {
     }
 
@@ -154,9 +157,37 @@ final class ProductCatalog
 
             $this->db->table('products')->where('id', $productId)->update($after + ['updated_at' => date('Y-m-d H:i:s')]);
             $this->activity->record($adminId, 'product.update', 'product', $productId, $this->forLog($before), $this->forLog($after));
+            if (isset($after['category_id'])) {
+                // 빈 입력으로 저장하면 save()가 "지금 카테고리에 없는 항목"의 값만 지운다 (방금 바꾼 카테고리를 같은 트랜잭션에서 읽음)
+                $this->recordSpecs($adminId, $productId, $this->specs->save($productId, []));
+            }
 
             return true;
         });
+    }
+
+    /**
+     * 상품 스펙 저장 (5단계 Task 2, 관리자 수정 화면의 스펙 칸). 입력 모양은 ProductSpecs::save와 같다.
+     *
+     * @return bool 바뀐 것이 있었는지 (없으면 로그도 없음)
+     *
+     * @throws ProductRejected 틀린 값(칸별 이유) 또는 없는 상품. 아무것도 바뀌지 않는다
+     */
+    public function updateSpecs(int $adminId, int $productId, array $input): bool
+    {
+        return $this->transaction(fn (): bool => $this->recordSpecs($adminId, $productId, $this->specs->save($productId, $input)));
+    }
+
+    /** 바뀐 스펙을 로그 product.specs로: 항목 이름과 값 글자("305mm", "HDMI, DP"), 항목 순서대로 */
+    private function recordSpecs(int $adminId, int $productId, array $changes): bool
+    {
+        if ($changes === []) {
+            return false;
+        }
+        $lines = $this->specs->describe($changes);
+        $this->activity->record($adminId, 'product.specs', 'product', $productId, ['specs' => $lines['before']], ['specs' => $lines['after']]);
+
+        return true;
     }
 
     /**

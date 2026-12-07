@@ -144,7 +144,7 @@ final class AdminProductsTest extends CIUnitTestCase
         $result->assertStatus(303);
         $this->assertStringEndsWith("/admin/products/{$id}", $result->response()->getHeaderLine('Location'));
         $result->assertSessionHas('admin_result', [
-            'message' => '상품을 등록했습니다: 테스트전자 테스트 RTX 5070. 재고 0개로 시작합니다.', 'details' => [],
+            'message' => '상품을 등록했습니다: 테스트전자 테스트 RTX 5070. 재고 0개로 시작합니다. 스펙은 아래 스펙 칸에서 입력하세요.', 'details' => [],
         ]);
         $this->assertSame(1, $this->database->table('admin_action_logs')->where('action', 'product.create')->countAllResults());
     }

@@ -297,6 +297,34 @@ body.admin { font-size: 14px; }
     .product-fields, .status-choice { grid-template-columns: 1fr; }
 }
 
+/* ===== 상품 스펙 입력 (5단계 Task 2) =====
+ * 기본 정보 폼 아래 따로 저장하는 폼. 넓은 화면에서는 오른쪽 재고 칸이 두 폼 옆을 다 차지하고(2줄),
+ * 좁은 화면에서는 기본 정보 → 스펙 → 재고 순서(HTML 순서)로 쌓인다.
+ * 칸 모양은 기본 정보와 같다(2열, 숫자는 가격처럼 단위를 오른쪽에). 여러 값 항목은 판매 상태 카드와 같은 말:
+ * 고른 것 = 코발트 테두리 + 왼쪽 안쪽 막대. 새 색 없음 */
+.product-edit > .product-side { grid-column: 2; grid-row: 1 / span 2; }
+.spec-form h2 { margin: 0 0 4px; font-size: 18px; }
+.spec-form > .admin-note:first-of-type { margin-top: 0; }
+.spec-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin: 12px 0 8px; padding: 0; border: 0; min-width: 0; }
+.spec-fields .money input { max-width: 10em; }
+.spec-fields[disabled] input, .spec-fields[disabled] select { background: var(--silk); color: var(--ink); }
+.admin-form .spec-fields [aria-invalid="true"] { border-color: var(--red); }
+.spec-multi { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
+.spec-multi legend { margin-bottom: 6px; font-weight: 500; }
+.spec-multi .field-error { flex-basis: 100%; }
+.admin-form .spec-pick {
+    display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 7px 12px;
+    border: 1px solid var(--solder); border-radius: var(--radius); background: var(--surface); font-weight: 400; cursor: pointer;
+}
+.admin-form .spec-pick input { width: auto; height: auto; margin: 0; }
+.admin-form .spec-pick:has(input:checked) { border-color: var(--action); box-shadow: inset 3px 0 0 var(--action); }
+.admin-form .spec-pick:has(input:focus-visible) { outline: 2px solid var(--action); outline-offset: 2px; }
+.spec-fields[disabled] .spec-pick { cursor: default; background: var(--silk); }
+@media (max-width: 900px) {
+    .product-edit > .product-side { grid-column: auto; grid-row: auto; }
+    .spec-fields { grid-template-columns: 1fr; }
+}
+
 /* ===== 상품 엑셀 일괄 등록 (4단계 Task 7) ===== */
 /* 엑셀 줄 번호 칸: 엑셀 왼쪽 줄 번호처럼 회색 바탕·오른쪽 정렬·고정폭 숫자. 오류 표와 미리보기 표가 같은 모양이라
    "3번째 줄"을 관리자 엑셀의 3번 줄과 바로 맞춰 볼 수 있다. 이 화면에서 모양을 내는 곳은 여기 하나다 */

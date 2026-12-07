@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계, Task 7에서 26~28단계, Task 8에서 29~30단계, Task 9에서 31~32단계, Task 10에서 33~34단계 추가)
+# 관리자 로그인·권한·계정 관리·주문 조회·상품 등록 끝-끝 검증 (4단계 Task 1, Task 2에서 13~16단계, Task 3에서 17~19단계, Task 5에서 20~22단계, Task 6에서 23~25단계, Task 7에서 26~28단계, Task 8에서 29~30단계, Task 9에서 31~32단계, Task 10에서 33~34단계, 5단계 Task 2에서 35단계 추가)
 #
 # 무엇을: 실제 HTTP 요청으로 관리자 로그인 흐름과 경계를 확인한다.
 #   - 비로그인·고객 쿠키만 있는 요청은 관리자 로그인으로
@@ -617,5 +617,34 @@ req GET "/admin/reviews/${REVIEW_ID}"
 req POST "/admin/reviews/${REVIEW_ID}/hide" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "reason= "
 [ "$STATUS" = 422 ] && grep -qF '사유를' "$BODY" && [ "$(review_logs review.hide)" = 1 ] || fail "사유 없는 숨김은 422 + 로그 그대로여야 함 (${STATUS})"
 pass "답변 303·로그 → 쇼핑몰 상세에 'BuildMate 답변'(태그는 글자로), 사유 없는 숨김 422"
+
+# ===== 5단계 Task 2: 상품 스펙 입력 (21단계에서 만든 검증 상품, 카테고리 = 첫 카테고리 CPU. 항목은 SpecSeeder가 만든 것) =====
+spec_option() { sql_one "SELECT o.id FROM spec_options o JOIN spec_attributes a ON a.id = o.attribute_id WHERE a.code = ? AND o.name = ?" "$1" "$2"; }
+spec_rows() { sql_one "SELECT (SELECT COUNT(*) FROM product_spec_options WHERE product_id = ?) + (SELECT COUNT(*) FROM product_spec_numbers WHERE product_id = ?)" "$PRODUCT_ID" "$PRODUCT_ID"; }
+spec_logs() { sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE action = 'product.specs' AND target_id = ?" "$PRODUCT_ID"; }
+post_specs() {   # $1 코어 수 → 스펙 폼 POST (소켓 AM5, 지원 메모리 DDR5 고정)
+    req POST "/admin/products/${PRODUCT_ID}/specs" --data-urlencode "csrf_test_name=$(csrf)"         --data-urlencode "spec[cpu.socket]=${AM5_ID}" --data-urlencode "spec[cpu.memory][]=${DDR5_ID}" --data-urlencode "spec[cpu.cores]=$1"
+}
+
+# 35. viewer: 스펙 칸은 잠겨 보이고 POST 403 / owner 저장 → 303·값 3줄·로그 1줄, 작업 로그 화면 "스펙 수정" /
+#     틀린 숫자("8코어") → 422 + 이유, 값·로그 그대로
+next; AM5_ID=$(spec_option cpu.socket AM5); DDR5_ID=$(spec_option cpu.memory DDR5)
+[ -n "$AM5_ID" ] && [ -n "$DDR5_ID" ] || fail "CPU 스펙 항목이 없음: php spark db:seed SpecSeeder를 먼저 실행하세요"
+: > "$JAR"; login_as "$VIEWER_EMAIL"
+req GET "/admin/products/${PRODUCT_ID}"
+[ "$STATUS" = 200 ] && grep -qF '<fieldset class="spec-fields" disabled>' "$BODY" && ! grep -qF '스펙 저장</button>' "$BODY" || fail "viewer 상품 화면의 스펙 칸이 잠겨 있지 않음 (${STATUS})"
+post_specs 8
+[ "$STATUS" = 403 ] && [ "$(spec_rows)" = 0 ] || fail "viewer 스펙 POST는 403이고 값이 없어야 함 (${STATUS})"
+: > "$JAR"; login_as "$OWNER_EMAIL"
+req GET "/admin/products/${PRODUCT_ID}"
+grep -qF 'name="spec[cpu.cores]"' "$BODY" || fail "owner 상품 화면에 CPU 스펙 칸이 없음"
+post_specs 8
+[ "$STATUS" = 303 ] && [ "$(location)" = "/admin/products/${PRODUCT_ID}" ] && [ "$(spec_rows)" = 3 ] && [ "$(spec_logs)" = 1 ] || fail "스펙 저장은 303 + 값 3줄 + 로그 1줄이어야 함 (${STATUS})"
+req GET /admin/logs
+grep -qF '스펙 수정' "$BODY" && grep -qF '코어 수: (없음) → 8개' "$BODY" || fail "작업 로그 화면에 '스펙 수정'과 '코어 수: (없음) → 8개'가 없음"
+req GET "/admin/products/${PRODUCT_ID}"
+post_specs 8코어
+[ "$STATUS" = 422 ] && grep -qF '정수로 적어 주세요' "$BODY" && [ "$(sql_one "SELECT n.value FROM product_spec_numbers n JOIN spec_attributes a ON a.id = n.attribute_id WHERE n.product_id = ? AND a.code = 'cpu.cores'" "$PRODUCT_ID")" = 8 ] && [ "$(spec_logs)" = 1 ]     || fail "틀린 숫자는 422 + 이유, 값·로그 그대로여야 함 (${STATUS})"
+pass "viewer 잠금·403 / owner 스펙 저장 303·값 3줄·로그 '코어 수: (없음) → 8개' / '8코어' → 422, 그대로"
 
 echo "ALL CHECKS PASSED"

@@ -8,6 +8,7 @@
  * 재고는 상품 폼으로 바꾸지 않는다: 옆 재고 칸의 작은 폼으로 변화량(+5, -3)과 사유만 보낸다(Task 6, 선점과 동시에 덮어쓰지 않게).
  * $stockForm(delta, reason, errors)은 그 폼이 거부됐을 때 다시 채울 값. 조회 전용이면 폼을 그리지 않는다.
  * viewer에게는 같은 화면을 <fieldset disabled>로 잠가 보여 주고 저장 버튼을 그리지 않는다(진짜 막기는 경로 필터 403).
+ * $specs(5단계 Task 2, 수정 화면만): definitions(카테고리 항목), values(코드 → 칸 값), errors(코드 → 이유). 기본 정보 아래 따로 저장하는 폼.
  *
  * @var \CodeIgniter\View\View $this
  */
@@ -84,6 +85,68 @@ $stock   = $isNew ? 0 : (int) $product['stock'];
             </p>
         <?php endif ?>
     </form>
+
+    <?php if ($specs !== null): ?>
+        <?php
+        // 스펙 (5단계 Task 2): 기본 정보와 따로 저장하는 폼. 칸 이름 spec[항목 코드], 여러 값은 spec[코드][].
+        // 칸 값은 저장된 값(번호·숫자) 또는 거부됐을 때 입력한 글자. 조작된 모양(한 값 칸에 배열 등)은 빈 칸으로 그린다
+        $specErrors  = $specs['errors'];
+        $one         = static fn (mixed $value): string => is_scalar($value) ? (string) $value : '';
+        $many        = static fn (mixed $value): array => is_array($value) ? array_map('strval', array_filter($value, 'is_scalar')) : [];
+        $specInvalid = static fn (string $code): string => isset($specErrors[$code])
+            ? ' aria-invalid="true" aria-describedby="err-spec-' . esc($code, 'attr') . '"' : '';
+        $specWhy     = static fn (string $code): string => isset($specErrors[$code])
+            ? '<span class="field-error" id="err-spec-' . esc($code, 'attr') . '">' . esc($specErrors[$code]) . '</span>' : '';
+        ?>
+        <form class="admin-form spec-form" method="post" action="/admin/products/<?= (int) $product['id'] ?>/specs">
+            <h2>스펙</h2>
+            <p class="admin-note"><?= esc($categories[$product['category_id']] ?? '') ?> 항목입니다. 카테고리를 바꾸면 저장할 때 지금 스펙이 지워지고 새 카테고리 항목이 나옵니다.</p>
+            <?php if ($specErrors !== []): ?>
+                <p class="form-error" role="alert">고칠 스펙이 <?= count($specErrors) ?>개 있습니다. 칸 아래 이유를 보고 다시 저장하세요.</p>
+            <?php endif ?>
+            <?php if ($specs['definitions'] === []): ?>
+                <p class="admin-note">이 카테고리에는 스펙 항목이 없습니다.</p>
+            <?php else: ?>
+                <?= csrf_field() ?>
+                <fieldset class="spec-fields"<?= $canManage ? '' : ' disabled' ?>>
+                    <?php foreach ($specs['definitions'] as $definition): ?>
+                        <?php $code = $definition['code']; $value = $specs['values'][$code] ?? null; ?>
+                        <?php if ($definition['multiple']): ?>
+                            <fieldset class="spec-multi">
+                                <legend><?= esc($definition['name']) ?> <span class="muted">(여러 개 고를 수 있음)</span></legend>
+                                <?php foreach ($definition['options'] as $optionId => $optionName): ?>
+                                    <label class="spec-pick">
+                                        <input type="checkbox" name="spec[<?= esc($code, 'attr') ?>][]" value="<?= (int) $optionId ?>"<?= in_array((string) $optionId, $many($value), true) ? ' checked' : '' ?>>
+                                        <?= esc($optionName) ?>
+                                    </label>
+                                <?php endforeach ?>
+                                <?= $specWhy($code) ?>
+                            </fieldset>
+                        <?php elseif ($definition['type'] === 'number'): ?>
+                            <label><?= esc($definition['name']) ?>
+                                <span class="money"><input type="text" name="spec[<?= esc($code, 'attr') ?>]" inputmode="numeric" autocomplete="off" value="<?= esc($one($value), 'attr') ?>"<?= $specInvalid($code) ?>><span><?= esc($definition['unit'] ?? '') ?></span></span>
+                                <?= $specWhy($code) ?>
+                            </label>
+                        <?php else: ?>
+                            <label><?= esc($definition['name']) ?>
+                                <select name="spec[<?= esc($code, 'attr') ?>]"<?= $specInvalid($code) ?>>
+                                    <option value="">모름</option>
+                                    <?php foreach ($definition['options'] as $optionId => $optionName): ?>
+                                        <option value="<?= (int) $optionId ?>"<?= $one($value) === (string) $optionId ? ' selected' : '' ?>><?= esc($optionName) ?></option>
+                                    <?php endforeach ?>
+                                </select>
+                                <?= $specWhy($code) ?>
+                            </label>
+                        <?php endif ?>
+                    <?php endforeach ?>
+                </fieldset>
+                <?php if ($canManage): ?>
+                    <button class="btn" type="submit">스펙 저장</button>
+                    <p class="admin-note">모르는 값은 비워 두세요. 바꾼 항목은 작업 로그에 남습니다.</p>
+                <?php endif ?>
+            <?php endif ?>
+        </form>
+    <?php endif ?>
 
     <?php if (! $isNew): ?>
         <aside class="product-side">
