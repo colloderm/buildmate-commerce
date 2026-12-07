@@ -13,6 +13,7 @@ use App\Services\Payment\MockPaymentGateway;
 use App\Services\PointAdjustment;
 use App\Services\ProductCatalog;
 use App\Services\ProductImport;
+use App\Services\ProductSpecs;
 use App\Services\ReviewModeration;
 use App\Services\StockAdjustment;
 use BuildMate\Shared\Db;
@@ -174,6 +175,16 @@ class Services extends BaseService
         }
 
         return new ReviewModeration(db_connect(), static::adminActivity());
+    }
+
+    /** 상품 스펙 정의·값 읽기·검사·저장 (5단계 Task 1). 사용: service('productSpecs') */
+    public static function productSpecs(bool $getShared = true): ProductSpecs
+    {
+        if ($getShared) {
+            return static::getSharedInstance('productSpecs');
+        }
+
+        return new ProductSpecs(db_connect());
     }
 
     /** 관리자 특가 관리 (4단계 Task 8): 만들기·수정·지금 끝내기·취소 + 작업 로그. 사용: service('dealCatalog') */
