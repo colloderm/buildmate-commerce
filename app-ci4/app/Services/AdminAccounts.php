@@ -21,6 +21,13 @@ final class AdminAccounts
     /** 관리자 권한이 더 커서 고객(8자)보다 길게 */
     public const MIN_PASSWORD_LENGTH = 12;
 
+    /**
+     * 외부 시연용 체험 관리자 (조회 전용, DemoAdminSeeder가 만든다). 관리자 로그인 화면에 공개하는 계정이라 비밀번호를 코드에 둔다
+     * (쇼핑몰 데모 회원과 같은 방식, 실제 관리자 아님). 누구나 쓰므로 비밀번호는 바꿀 수 없다 (changePassword).
+     */
+    public const TRIAL_EMAIL    = 'trial-admin@buildmate.local';
+    public const TRIAL_PASSWORD = 'trial-admin-1234';
+
     public function __construct(
         private readonly BaseConnection $db,
         private readonly AdminActivity $activity,
@@ -143,8 +150,12 @@ final class AdminAccounts
     public function changePassword(int $adminId, string $current, string $new): void
     {
         $this->transaction(function () use ($adminId, $current, $new): void {
-            $row = $this->db->query('SELECT password_hash FROM admins WHERE id = ? FOR UPDATE', [$adminId])->getRowArray();
+            $row = $this->db->query('SELECT email, password_hash FROM admins WHERE id = ? FOR UPDATE', [$adminId])->getRowArray();
 
+            // 공개 체험 계정: 방문자 한 명이 바꾸면 다음 사람이 못 들어온다 (이메일 비교는 DB와 같게 대소문자 무시)
+            if ($row !== null && strcasecmp($row['email'], self::TRIAL_EMAIL) === 0) {
+                throw new AdminActionRejected('체험용 계정은 비밀번호를 바꿀 수 없습니다.');
+            }
             if ($row === null || ! password_verify($current, $row['password_hash'])) {
                 throw new AdminActionRejected('현재 비밀번호가 맞지 않습니다.');
             }

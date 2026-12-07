@@ -82,6 +82,7 @@ body.admin { font-size: 14px; }
     border: 1px solid var(--solder); border-radius: var(--radius); font: inherit;
 }
 .gate-card .btn { width: 100%; margin-top: 6px; }
+.gate-card .hint { margin: 16px 0 0; font-size: 13px; }   /* 체험용 관리자 안내 (외부 시연). 쇼핑몰 로그인 .auth .hint와 같은 모양 */
 .gate-card .form-error { margin: 0 0 16px; padding: 10px 12px; border-left: 4px solid var(--red); background: #FDF1F0; color: var(--red); font-weight: 500; }
 
 .forbidden { max-width: 560px; padding: 24px; background: var(--surface); border: 1px solid var(--solder); border-left: 4px solid var(--red); border-radius: var(--radius); }

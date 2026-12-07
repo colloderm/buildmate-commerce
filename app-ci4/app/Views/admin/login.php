@@ -44,6 +44,8 @@ $version    = static fn (string $file): string => (string) filemtime($legacyRoot
             <input type="password" name="password" autocomplete="current-password" required>
         </label>
         <button class="btn" type="submit">로그인</button>
+        <!-- 외부 시연용 공개 계정 (DemoAdminSeeder). 조회만 되고 비밀번호도 못 바꾼다. 쇼핑몰 로그인의 데모 회원 안내와 같은 방식 -->
+        <p class="hint">체험용 관리자(조회 전용): <?= esc(\App\Services\AdminAccounts::TRIAL_EMAIL) ?> / <?= esc(\App\Services\AdminAccounts::TRIAL_PASSWORD) ?></p>
     </form>
 </main>
 </body>
