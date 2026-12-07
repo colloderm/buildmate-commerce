@@ -38,7 +38,7 @@ final class Cart
     public function add(int $memberId, int $productId, int $quantity): CartResult
     {
         if ($quantity < 1 || $quantity > self::MAX_QUANTITY) {
-            return new CartResult(false, 'quantity', '수량은 1~' . self::MAX_QUANTITY . '개로 입력해 주세요.');
+            return self::refused('quantity');
         }
 
         // 판매 중인 상품만 담는다. 숨김 상품과 없는 번호는 같은 문구 (숨긴 상품의 존재를 드러내지 않음)
@@ -47,10 +47,10 @@ final class Cart
         $stock = $stmt->fetchColumn();
 
         if ($stock === false) {
-            return new CartResult(false, 'unavailable', '담을 수 없는 상품입니다.');
+            return self::refused('unavailable');
         }
         if ((int) $stock <= 0) {
-            return new CartResult(false, 'sold_out', '품절된 상품입니다.');
+            return self::refused('sold_out');
         }
 
         $isDeal = $this->deals->active([$productId]) !== [];
@@ -74,7 +74,7 @@ final class Cart
         for ($attempt = 1; $attempt <= 2; $attempt++) {
             $update->execute([$quantity, $now, $memberId, $productId, $quantity, $limit]);
             if ($update->rowCount() === 1) {
-                return new CartResult(true, null, '장바구니에 담았습니다.');
+                return new CartResult(true, null, self::message('added'));
             }
 
             if ($quantity > $limit) {
@@ -86,7 +86,7 @@ final class Cart
                     'INSERT INTO cart_items (member_id, product_id, quantity, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
                 )->execute([$memberId, $productId, $quantity, $now, $now]);
 
-                return new CartResult(true, null, '장바구니에 담았습니다.');
+                return new CartResult(true, null, self::message('added'));
             } catch (PDOException $e) {
                 // 1062 = 유일 제약(회원, 상품) 위반 = 이미 담겨 있음. 그 밖의 DB 오류는 숨기지 않고 그대로 던진다
                 if (($e->errorInfo[1] ?? null) !== 1062) {
@@ -95,8 +95,32 @@ final class Cart
             }
         }
 
-        return $isDeal
-            ? new CartResult(false, 'deal_limit', '특가 상품은 1인 1개만 살 수 있습니다. 이미 장바구니에 담겨 있습니다.')
-            : new CartResult(false, 'limit', "더 담을 수 없습니다. 이 상품은 장바구니에 최대 {$limit}개까지 담을 수 있습니다.");
+        return self::refused($isDeal ? 'deal_limit' : 'limit', $limit);
+    }
+
+    /**
+     * 결과 이유 코드의 화면 문구. 담기 결과를 이유 코드로만 넘겨받는 화면(CI4 상품 목록: 돌아갈 주소에 ?cart=limit&max=3)도
+     * 이 함수로 문구를 만든다: 문구가 한 곳에 있어 레거시 담기와 글자까지 같다.
+     *
+     * @param string $reason added | quantity | unavailable | sold_out | limit | deal_limit
+     * @param int    $limit  limit일 때만 쓰는 한도 수량
+     * @return string|null 모르는 코드면 null (주소로 받은 값을 그대로 믿지 않는다)
+     */
+    public static function message(string $reason, int $limit = 0): ?string
+    {
+        return match ($reason) {
+            'added'       => '장바구니에 담았습니다.',
+            'quantity'    => '수량은 1~' . self::MAX_QUANTITY . '개로 입력해 주세요.',
+            'unavailable' => '담을 수 없는 상품입니다.',
+            'sold_out'    => '품절된 상품입니다.',
+            'limit'       => "더 담을 수 없습니다. 이 상품은 장바구니에 최대 {$limit}개까지 담을 수 있습니다.",
+            'deal_limit'  => '특가 상품은 1인 1개만 살 수 있습니다. 이미 장바구니에 담겨 있습니다.',
+            default       => null,
+        };
+    }
+
+    private static function refused(string $reason, int $limit = 0): CartResult
+    {
+        return new CartResult(false, $reason, (string) self::message($reason, $limit), $limit);
     }
 }

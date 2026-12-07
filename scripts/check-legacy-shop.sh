@@ -394,8 +394,9 @@ pass "재고 초과 담기 → 거부, 3개 유지"
 
 # 39. 숨김·품절·없는 상품, 잘못된 수량은 담기지 않는다
 next
+# 돌아갈 곳은 레거시 화면(/cart.php): 5단계 Task 4부터 /products는 CI4라 레거시 일회성 안내를 보여 주지 않는다
 for bad in "$HIDDEN_ID" "$SOLD_ID" 999999 abc; do
-    add_to_cart "$bad" 1 /products; follow
+    add_to_cart "$bad" 1 /cart.php; follow
     grep -qE '담을 수 없는 상품입니다\.|품절된 상품입니다\.' "$BODY" || fail "상품 ${bad} 담기 거부 문구가 없음"
 done
 for bad in 0 100 abc; do
@@ -445,12 +446,28 @@ follow
 grep -qF '장바구니에서 뺐습니다.' "$BODY" && grep -qF '장바구니가 비어 있습니다' "$BODY" && [ "$(cart_rows "$TEST_EMAIL")" = 0 ] || fail "삭제 후 빈 장바구니 안내가 나와야 함"
 pass "삭제 → 빈 장바구니 안내"
 
-# 44. 품절 상품은 상세·목록에서 담기 버튼이 비활성
+# 44. 품절 상품은 상세·목록에서 담기 버튼이 비활성. 목록 줄별 담기는 5단계 Task 4부터 CI4
+#     (POST /products/{id}/cart, CI4 CSRF 토큰 csrf_test_name, 결과는 보던 목록으로 303 + ?cart= 안내)
 next; jreq GET "/products/${SOLD_ID}"
 grep -qE '<button[^>]*disabled[^>]*>품절</button>' "$BODY" || fail "품절 상품 상세에 비활성 '품절' 버튼이 없음"
 jreq GET '/products?category=gpu'
-[ "$(grep -c 'action="/cart_add.php"' "$BODY")" -eq 5 ] && grep -qE '<button[^>]*disabled[^>]*>품절</button>' "$BODY" || fail "그래픽카드 목록은 담기 폼 5개 + 품절 1개여야 함"
-pass "품절 → 비활성 버튼 (상세·목록), 목록 줄별 담기"
+[ "$(grep -cE 'action="/products/[0-9]+/cart"' "$BODY")" -eq 5 ] && grep -qE '<button[^>]*disabled[^>]*>품절</button>' "$BODY" || fail "그래픽카드 목록은 담기 폼 5개 + 품절 1개여야 함"
+CI4_CSRF=$(sed -n 's/.*name="csrf_test_name" value="\([0-9a-f]*\)".*/\1/p' "$BODY" | head -n 1)
+jreq POST "/products/${PID}/cart" --data-urlencode "csrf_test_name=${CI4_CSRF}" --data-urlencode "quantity=1" --data-urlencode "return=/products?category=gpu"
+# CI4는 이동 주소를 APP_URL을 붙인 절대 주소로 보내므로 뒷부분만 비교한다
+[ "$STATUS" = 303 ] && [[ "$(location)" == */products\?category=gpu\&cart=added ]] && [ "$(cart_qty "$TEST_EMAIL" "$PID")" = 1 ]     || fail "목록 담기는 303 → 보던 목록(&cart=added), 1개 담김이어야 함: $STATUS $(location)"
+jreq GET '/products?category=gpu&cart=added'
+grep -qF '장바구니에 담았습니다.' "$BODY" && grep -q '<span class="cart-count">1</span>' "$BODY" || fail "목록에 담기 안내·배지 1이 없음"
+cart_action delete "$(cart_item "$TEST_EMAIL" "$PID")"   # 다음 단계가 빈 장바구니로 시작하게 (레거시 $CSRF는 같은 세션이라 그대로)
+[ "$(cart_rows "$TEST_EMAIL")" = 0 ] || fail "확인용으로 담은 줄이 지워지지 않음"
+# 비로그인 목록 담기 → 로그인 화면(돌아갈 목록 + 장바구니 안내). 레거시 담기와 같은 문구
+new_session; jreq GET '/products?category=gpu'
+CI4_CSRF=$(sed -n 's/.*name="csrf_test_name" value="\([0-9a-f]*\)".*/\1/p' "$BODY" | head -n 1)
+jreq POST "/products/${PID}/cart" --data-urlencode "csrf_test_name=${CI4_CSRF}" --data-urlencode "quantity=1" --data-urlencode "return=/products?category=gpu"
+[ "$STATUS" = 303 ] && [[ "$(location)" == */login.php\?return=%2Fproducts%3Fcategory%3Dgpu\&reason=cart ]] || fail "비로그인 목록 담기는 로그인 화면으로: $STATUS $(location)"
+jreq GET '/login.php?return=%2Fproducts%3Fcategory%3Dgpu&reason=cart'
+grep -qF '로그인하면 장바구니를 쓸 수 있습니다.' "$BODY" && grep -q 'name="return" value="/products?category=gpu"' "$BODY" || fail "로그인 화면에 장바구니 안내·돌아갈 목록이 없음"
+pass "품절 → 비활성 버튼 (상세·목록), 목록 줄별 담기(CI4: 303 + 안내, 비로그인 → 로그인 안내)"
 
 # ===== Task 7: 마이페이지 틀 =====
 

@@ -15,11 +15,13 @@ final class CartResult
     /**
      * @param string|null $reason 담겼으면 null. 아니면 quantity(수량 범위) | unavailable(판매 중 아님·없음) |
      *                            sold_out(품절) | limit(한도 초과) | deal_limit(특가 1인 1개)
+     * @param int $limit reason이 limit일 때 그 상품의 한도 수량 (CI4 목록이 돌아갈 주소에 ?cart=limit&max=3으로 넘긴다)
      */
     public function __construct(
         public readonly bool $added,
         public readonly ?string $reason,
         public readonly string $message,
+        public readonly int $limit = 0,
     ) {
     }
 }

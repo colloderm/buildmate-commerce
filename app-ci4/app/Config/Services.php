@@ -13,6 +13,7 @@ use App\Services\Payment\MockPaymentGateway;
 use App\Services\PointAdjustment;
 use App\Services\ProductCatalog;
 use App\Services\ProductImport;
+use App\Services\ProductSearch;
 use App\Services\ProductSpecs;
 use App\Services\ReviewModeration;
 use App\Services\StockAdjustment;
@@ -110,6 +111,16 @@ class Services extends BaseService
         $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
 
         return new SpecialDeals(Db::connect($database));
+    }
+
+    /** 쇼핑몰 상품 목록·검색 (5단계 Task 4, 레거시에서 이관). 사용: service('productSearch') */
+    public static function productSearch(bool $getShared = true): ProductSearch
+    {
+        if ($getShared) {
+            return static::getSharedInstance('productSearch');
+        }
+
+        return new ProductSearch(db_connect());
     }
 
     /**

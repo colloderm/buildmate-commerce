@@ -45,6 +45,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <?php
 // 화면: 공통 머리글·바닥글 안에 로그인 상자 (2단계 Task 2에서 레이아웃 적용, 위의 처리 로직은 그대로)
 $page_title = '로그인';
+// CI4 상품 목록에서 비로그인으로 담기를 누르면 ?reason=cart로 온다 (5단계 Task 4). CI4는 레거시 flash를 못 남기므로
+// 레거시 담기(require_member)가 보여 주던 안내를 여기서 같은 문구로 보여 준다. 정해 둔 값만 알아보고 문구는 주소에서 받지 않는다
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && get_string('reason') === 'cart') {
+    flash('info', '로그인하면 장바구니를 쓸 수 있습니다.');
+}
 require __DIR__ . '/../inc/layout_header.php';
 ?>
 <main class="wrap">
