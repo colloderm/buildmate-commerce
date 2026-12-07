@@ -37,6 +37,9 @@ class Logs extends BaseController
         'deal.cancel'        => '특가 취소',
         'point.grant'        => '적립금 지급',   // Task 9
         'point.revoke'       => '적립금 회수',
+        'review.hide'        => '리뷰 숨김',   // Task 10
+        'review.show'        => '리뷰 다시 보이기',
+        'review.reply'       => '리뷰 답변',
     ];
 
     /**
@@ -52,6 +55,7 @@ class Logs extends BaseController
         'file' => '파일', 'conditions' => '조건', 'rows' => '줄 수', 'product_ids' => '등록한 상품',
         'price' => '가격', 'stock' => '재고', 'status' => '상태', 'balance' => '잔액', 'amount' => '금액', 'reason' => '사유',
         'restock' => '재고 되돌림', 'description' => '설명',
+        'hidden' => '쇼핑몰', 'reply' => '답변',   // 리뷰 (Task 10. 숨김 사유는 reason)
     ];
 
     public function index(): string
@@ -104,6 +108,12 @@ class Logs extends BaseController
         if (($memberIds = $idsOf('member')) !== []) {   // 회원(Task 9 적립금): "회원 #번호 이름". 작업 로그는 대표만 보므로 가리지 않는다
             foreach ($db->table('members')->select('id, name')->whereIn('id', $memberIds)->get()->getResultArray() as $member) {
                 $labels["member:{$member['id']}"] = "회원 #{$member['id']} {$member['name']}";
+            }
+        }
+        if (($reviewIds = $idsOf('review')) !== []) {   // 리뷰(Task 10) "리뷰 #번호 · 브랜드 이름"
+            foreach ($db->table('reviews r')->select('r.id, p.brand, p.name')->join('products p', 'p.id = r.product_id')
+                ->whereIn('r.id', $reviewIds)->get()->getResultArray() as $review) {
+                $labels["review:{$review['id']}"] = "리뷰 #{$review['id']} · {$review['brand']} {$review['name']}";
             }
         }
         if (($dealIds = $idsOf('deal')) !== []) {   // 특가(Task 8) "특가 #번호 · 브랜드 이름". 취소해 지운 특가는 target()이 처리
@@ -208,6 +218,9 @@ class Logs extends BaseController
             // 설명은 길 수 있어 앞부분만 (전체 값은 로그 DB에 그대로 있다)
             'description' => $value === null ? '(없음)' : mb_strimwidth((string) $value, 0, 60, '…'),
             'restock'   => $value ? '예' : '아니오',
+            'hidden'    => $value ? '숨김' : '보임',   // 리뷰 쇼핑몰 노출 (Task 10)
+            // 리뷰 답변은 길 수 있어 앞부분만 (설명과 같다). 처음 쓴 답변의 before는 null
+            'reply'     => $value === null ? '(없음)' : mb_strimwidth((string) $value, 0, 60, '…'),
             // 상품 번호 목록: 1,000개도 될 수 있어 앞 20개만 (전체는 로그 DB에 그대로 있다)
             'product_ids' => implode(', ', array_map(static fn ($id): string => '#' . (int) $id, array_slice((array) $value, 0, 20)))
                 . (count((array) $value) > 20 ? ' 외 ' . number_format(count((array) $value) - 20) . '개' : ''),

@@ -72,6 +72,13 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->get('members/(:num)', 'Admin\Members::show/$1', ['filter' => 'admin:members.view']);
     $routes->post('members/(:num)/points/grant', 'Admin\Members::grant/$1', ['filter' => 'admin:points.manage']);
     $routes->post('members/(:num)/points/revoke', 'Admin\Members::revoke/$1', ['filter' => 'admin:points.manage']);
+    // 리뷰 (Task 10): 보기·사진은 모든 역할(viewer는 작성자를 가려서), 숨김·다시 보이기·답변은 reviews.manage
+    $routes->get('reviews', 'Admin\Reviews::index', ['filter' => 'admin:reviews.view']);
+    $routes->get('reviews/photos/(:num)', 'Admin\Reviews::photo/$1', ['filter' => 'admin:reviews.view']);
+    $routes->get('reviews/(:num)', 'Admin\Reviews::show/$1', ['filter' => 'admin:reviews.view']);
+    $routes->post('reviews/(:num)/hide', 'Admin\Reviews::hide/$1', ['filter' => 'admin:reviews.manage']);
+    $routes->post('reviews/(:num)/show', 'Admin\Reviews::unhide/$1', ['filter' => 'admin:reviews.manage']);
+    $routes->post('reviews/(:num)/reply', 'Admin\Reviews::reply/$1', ['filter' => 'admin:reviews.manage']);
     // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
     $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
     $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);

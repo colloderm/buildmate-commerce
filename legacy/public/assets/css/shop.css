@@ -520,6 +520,12 @@ p.form-error { font-weight: 500; }
 .review-photos { display: flex; gap: 8px; margin-top: 12px; }
 .review-photos img { display: block; width: 88px; height: 88px; object-fit: cover; border: 1px solid var(--solder); border-radius: var(--radius); background: var(--thumb-bg); }
 .reviews-note { margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
+/* 관리자 답변 (4단계 Task 10, 상품 상세 + 관리자 리뷰 화면 공용): 고객 리뷰 아래 들여 쓰고,
+   왼쪽 코발트 선이 리뷰에서 이어진 회로선처럼 "이 리뷰에 단 답"임을 보여 준다. 고객 글(금색 별점)과 색으로 구분 */
+.review-reply { margin: 14px 0 0 14px; padding: 2px 0 2px 14px; border-left: 2px solid var(--action); }
+.review-reply p { margin: 0; font-size: 14px; line-height: 1.7; }
+.review-reply .review-reply-head { margin-bottom: 4px; color: var(--action); font-size: 13px; font-weight: 700; }
+.review-reply-head span { margin-left: 8px; color: var(--ink-soft); font-weight: 400; }
 @media (max-width: 640px) {
     .review-write { padding: 20px 16px; }
     .rating-pins { gap: 2px; }

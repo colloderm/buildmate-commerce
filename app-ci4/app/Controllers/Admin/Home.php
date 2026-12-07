@@ -33,6 +33,8 @@ class Home extends BaseController
                 ->where('stock <=', self::LOW_STOCK)
                 ->countAllResults(),
             'lowStockLimit' => self::LOW_STOCK,
+            // 쇼핑몰에 보이는데 아직 답변이 없는 리뷰 (Task 10). 숨긴 리뷰는 고객이 보지 않으니 할 일에서 뺀다
+            'unansweredReviews' => $db->table('reviews')->where('is_hidden', 0)->where('reply', null)->countAllResults(),
         ]);
     }
 }

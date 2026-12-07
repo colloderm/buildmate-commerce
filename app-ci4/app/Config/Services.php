@@ -13,6 +13,7 @@ use App\Services\Payment\MockPaymentGateway;
 use App\Services\PointAdjustment;
 use App\Services\ProductCatalog;
 use App\Services\ProductImport;
+use App\Services\ReviewModeration;
 use App\Services\StockAdjustment;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\LoginThrottle;
@@ -163,6 +164,16 @@ class Services extends BaseService
         }
 
         return new PointAdjustment(db_connect(), static::adminActivity());
+    }
+
+    /** 관리자 리뷰 숨김·다시 보이기·답변 (4단계 Task 10): 리뷰 줄 잠금 + 작업 로그. 사용: service('reviewModeration') */
+    public static function reviewModeration(bool $getShared = true): ReviewModeration
+    {
+        if ($getShared) {
+            return static::getSharedInstance('reviewModeration');
+        }
+
+        return new ReviewModeration(db_connect(), static::adminActivity());
     }
 
     /** 관리자 특가 관리 (4단계 Task 8): 만들기·수정·지금 끝내기·취소 + 작업 로그. 사용: service('dealCatalog') */
