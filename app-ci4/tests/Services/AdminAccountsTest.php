@@ -250,6 +250,18 @@ final class AdminAccountsTest extends CIUnitTestCase
         $this->assertStringNotContainsString('new-password-5678', json_encode($this->logs()));
     }
 
+    public function test_trial_account_password_cannot_be_changed(): void
+    {
+        // 외부 시연에서 누구나 쓰는 공개 계정: 방문자가 비밀번호를 바꾸면 다음 사람이 못 들어온다
+        $id = $this->accounts->create(null, AdminAccounts::TRIAL_EMAIL, '체험 관리자', 'viewer', AdminAccounts::TRIAL_PASSWORD);
+
+        $this->assertRejectedWithoutLog(
+            fn () => $this->accounts->changePassword($id, AdminAccounts::TRIAL_PASSWORD, 'new-password-5678'),
+            '체험용 계정',
+        );
+        $this->assertTrue(password_verify(AdminAccounts::TRIAL_PASSWORD, $this->row($id)['password_hash']));
+    }
+
     // ----- 작업 로그 자체 -----
 
     public function test_activity_log_refuses_to_write_outside_a_transaction(): void

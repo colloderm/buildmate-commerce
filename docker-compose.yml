@@ -35,19 +35,43 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       COOKIE_SECURE: ${COOKIE_SECURE}
       APP_URL: ${APP_URL}
-      # CI4 실행 모드. development = 에러 상세 표시·디버그 툴바 (배포 시 production)
+      # CLI(spark)의 CI4 실행 모드. 웹 요청은 nginx 문마다 정한다(개발 문 development, 시연 문 production)
       CI_ENVIRONMENT: development
 
   nginx:
     image: nginx:1.27-alpine
     ports:
-      - "8080:80"
+      - "8080:80"     # 로컬 개발. 시연 문 8081은 PC 밖으로 열지 않는다 (tailscale만 docker 안에서 들어옴)
+    environment:
+      # templates/default.conf.template의 ${DEMO_URL} 자리에 들어간다 (비어 있어도 시작은 됨)
+      DEMO_URL: ${DEMO_URL:-}
     volumes:
       - .:/var/www
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx:/etc/nginx/buildmate:ro                 # routes.conf·php.conf
+      - ./docker/nginx/templates:/etc/nginx/templates:ro       # 시작할 때 conf.d/default.conf로 만들어짐
     # nginx는 시작할 때 php:9000 주소를 찾으므로 php가 먼저 있어야 함
     depends_on:
       - php
+
+  # 외부 시연 (내 PC + Tailscale Funnel, 무료, PC가 켜져 있을 때만). 고정 주소 https://buildmate.<내 tailnet>.ts.net
+  # profiles: .env에 COMPOSE_PROFILES=demo가 있을 때만 docker compose up -d에 함께 켜진다 (README "외부 시연").
+  # 저장소를 처음 받은 사람은 Tailscale 없이 그대로 실행된다
+  tailscale:
+    # Tailscale 공식 이미지, stable 채널 버전 고정 (올릴 때는 이 줄만 바꾼다)
+    image: tailscale/tailscale:v1.104.7
+    profiles: ["demo"]
+    environment:
+      # 처음 로그인할 때만 쓰인다 (이후는 볼륨의 로그인 상태). .env에만 두고 커밋하지 않음
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: buildmate                     # 주소의 앞부분: https://buildmate.<tailnet>.ts.net
+      TS_STATE_DIR: /var/lib/tailscale           # 로그인 상태를 볼륨에 둔다 → 다시 켜도 같은 기기·같은 주소
+      TS_SERVE_CONFIG: /config/serve.json        # Funnel 설정: 443 → nginx 시연 문(8081)
+      TS_USERSPACE: "true"                       # Docker Desktop(Windows)에서 /dev/net/tun·관리 권한 없이 동작
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./docker/tailscale:/config:ro
+    depends_on:
+      - nginx
 
 volumes:
   mysql-data:
@@ -55,3 +79,4 @@ volumes:
   ci4-debugbar:
   ci4-session:
   ci4-cache:
+  tailscale-state:

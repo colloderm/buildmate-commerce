@@ -1,0 +1,27 @@
+# nginx 공식 이미지가 시작할 때 ${DEMO_URL} 같은 환경 변수 자리를 채워 /etc/nginx/conf.d/default.conf로 만든다.
+# (환경 변수로 정해진 이름만 바꾸므로 $uri 같은 nginx 변수는 그대로 남는다)
+#
+# 문을 둘로 나눈 이유: 개발과 외부 시연을 동시에 켜 두기 위해서다 (외부 시연 작업, 2026-12-07 사용자 요청).
+# 같은 PHP 컨테이너를 쓰지만, 시연 문으로 들어온 요청만 운영 모드·시연 주소·에러 숨김으로 처리한다.
+# 그래서 시연이 켜져 있어도 로컬(8080)에서는 디버그 툴바와 확인 스크립트를 그대로 쓸 수 있다.
+
+# 로컬 개발: http://localhost:8080 (compose가 8080 → 80으로 연결)
+server {
+    listen 80;
+    set $bm_ci_env        development;          # 에러 상세·디버그 툴바
+    set $bm_app_url       "";                   # 비움 = .env의 APP_URL(localhost)
+    set $bm_cookie_secure "";                   # 비움 = .env의 COOKIE_SECURE
+    set $bm_php_value     "display_errors=On";
+    include /etc/nginx/buildmate/routes.conf;
+}
+
+# 외부 시연: Tailscale Funnel(https://buildmate.<tailnet>.ts.net)만 docker 안 네트워크로 들어온다.
+# 8081은 PC 밖으로 열지 않는다(compose ports에 없음)
+server {
+    listen 8081;
+    set $bm_ci_env        production;           # 디버그 툴바·에러 상세를 외부 방문자에게 보이지 않게
+    set $bm_app_url       "${DEMO_URL}";        # CI4 이동 주소가 localhost가 아니라 시연 주소로
+    set $bm_cookie_secure 1;                    # 시연은 HTTPS라 로그인 쿠키에 Secure
+    set $bm_php_value     "display_errors=Off"; # 레거시 에러 메시지에 서버 안 파일 경로·SQL이 보이지 않게
+    include /etc/nginx/buildmate/routes.conf;
+}
