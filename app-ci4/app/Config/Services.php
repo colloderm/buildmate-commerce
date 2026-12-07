@@ -144,7 +144,7 @@ class Services extends BaseService
             return static::getSharedInstance('productCatalog');
         }
 
-        return new ProductCatalog(db_connect(), static::adminActivity());
+        return new ProductCatalog(db_connect(), static::adminActivity(), static::productSpecs());
     }
 
     /** 관리자 재고 증감 (4단계 Task 6): 변화량만, 조건부 UPDATE + 작업 로그. 사용: service('stockAdjustment') */

@@ -54,6 +54,7 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->get('products/(:num)', 'Admin\Products::edit/$1', ['filter' => 'admin:products.view']);
     $routes->post('products/(:num)', 'Admin\Products::update/$1', ['filter' => 'admin:products.manage']);
     $routes->post('products/(:num)/stock', 'Admin\Products::stock/$1', ['filter' => 'admin:products.manage']);   // Task 6 재고 증감
+    $routes->post('products/(:num)/specs', 'Admin\Products::specs/$1', ['filter' => 'admin:products.manage']);   // 5단계 Task 2 스펙 입력
     // 상품 엑셀 일괄 등록 (Task 7): 업로드 화면 → 양식 → 업로드(검사·미리보기) → 확인(등록·취소). 전부 products.manage
     $routes->get('products/import', 'Admin\ProductImports::form', ['filter' => 'admin:products.manage']);
     $routes->get('products/import/template', 'Admin\ProductImports::template', ['filter' => 'admin:products.manage']);

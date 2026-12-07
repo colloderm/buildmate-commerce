@@ -35,8 +35,59 @@ final class ProductSpecs
      */
     public function definitions(int $categoryId): array
     {
+        return $this->load('category_id', [$categoryId]);
+    }
+
+    /**
+     * 바뀐 값(save()의 반환)을 사람이 읽는 글자로 (Task 2 작업 로그). 항목 순서대로 [항목 이름, 글자] 목록 두 개.
+     * 로그에는 번호가 아니라 그때의 이름을 남긴다: 나중에 선택지 이름이 바뀌어도 당시 기록 그대로 읽힌다.
+     * 목록으로 두는 이유: MySQL JSON은 객체 키 순서를 바꿔 저장하지만 목록 순서는 지킨다.
+     *
+     * @param array<string, array{before: int|list<int>|null, after: int|list<int>|null}> $changes
+     * @return array{before: list<array{0: string, 1: ?string}>, after: list<array{0: string, 1: ?string}>}
+     */
+    public function describe(array $changes): array
+    {
+        $lines = ['before' => [], 'after' => []];
+        if ($changes === []) {
+            return $lines;
+        }
+        foreach ($this->load('code', array_keys($changes)) as $definition) {
+            foreach (['before', 'after'] as $side) {
+                $lines[$side][] = [$definition['name'], self::text($definition, $changes[$definition['code']][$side])];
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * 값 하나를 화면 글자로: 선택지는 이름(여러 개면 선택지 순서대로 ", "), 숫자는 천 단위 쉼표 + 단위("1,000GB"), 값 없음은 null.
+     * Task 5 상세 스펙표도 이 모양을 쓴다.
+     *
+     * @param array{type: string, unit: ?string, options: array<int, string>} $definition definitions()의 한 줄
+     */
+    public static function text(array $definition, int|array|null $value): ?string
+    {
+        if ($value === null || $value === []) {
+            return null;
+        }
+        if ($definition['type'] === 'number') {
+            return number_format((int) $value) . ($definition['unit'] ?? '');
+        }
+
+        return implode(', ', array_values(array_intersect_key($definition['options'], array_flip((array) $value))));
+    }
+
+    /**
+     * 항목 정의를 읽는다 (카테고리로, 또는 코드 목록으로). 화면 순서 = sort_order.
+     *
+     * @param 'category_id'|'code' $column 상수로만 부른다 (입력값 아님)
+     */
+    private function load(string $column, array $values): array
+    {
         $attributes = $this->db->table('spec_attributes')
-            ->where('category_id', $categoryId)
+            ->whereIn($column, $values)
             ->orderBy('sort_order')->orderBy('id')
             ->get()->getResultArray();
         if ($attributes === []) {

@@ -40,6 +40,7 @@ class Logs extends BaseController
         'review.hide'        => '리뷰 숨김',   // Task 10
         'review.show'        => '리뷰 다시 보이기',
         'review.reply'       => '리뷰 답변',
+        'product.specs'      => '스펙 수정',   // 5단계 Task 2 (카테고리를 바꿔 지운 스펙도 이 종류)
     ];
 
     /**
@@ -190,6 +191,16 @@ class Logs extends BaseController
         if ($after === [] && $before !== []) {
             // 지우기(특가 취소, Task 8): 바뀐 뒤 값이 없으니 지운 값을 "칸: 값"으로 보여 준다
             [$after, $before] = [$before, []];
+        }
+
+        // 스펙 (5단계 Task 2): 칸이 카테고리마다 달라 FIELDS에 둘 수 없다. 로그가 [항목 이름, 글자] 목록을 항목 순서대로
+        // before·after에 같은 길이로 담아 두었으므로 같은 자리끼리 짝짓는다. 값 없음(null)은 "(없음)"
+        if (isset($after['specs'])) {
+            foreach ($after['specs'] as $i => [$name, $value]) {
+                $lines[] = $name . ': ' . ($before['specs'][$i][1] ?? '(없음)') . ' → ' . ($value ?? '(없음)');
+            }
+
+            return $lines;
         }
 
         // 칸 순서는 FIELDS 순서로 고정한다 (MySQL JSON은 키 순서를 자기 기준으로 바꿔 저장한다)
