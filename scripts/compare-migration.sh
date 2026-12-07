@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+#
+# 레거시 → CI4 이관 전후 비교 (5단계 Task 4~5)
+#
+# 무엇을: 정해 둔 주소 목록을 열고, 화면에서 의미 있는 값만 뽑아 한 파일로 남긴다.
+#         상태 코드, 제목, 선택한 카테고리·검색어, 개수, 상품 번호·이름·재고 문구·가격 글자, 정렬·페이지 링크,
+#         빈 화면·404 문구, 담기 후 돌아올 주소. HTML 들여쓰기·줄바꿈처럼 의미 없는 차이는 보지 않는다.
+# 왜:     주소를 바꾸지 않고 처리하는 쪽만 바꾸므로(이관 원칙 1·2), "옮기기 전과 같은 결과"를 사람 눈이 아니라 파일 차이로 확인한다.
+#         이관 전에 레거시 상태를 먼저 기록해 두고, 옮긴 뒤 같은 스크립트로 차이가 0줄인지 본다.
+# 실행:   docker compose exec php bash /var/www/scripts/compare-migration.sh record /var/www/docs/results/<파일>   (기준 기록)
+#         docker compose exec php bash /var/www/scripts/compare-migration.sh check  /var/www/docs/results/<파일>   (기준과 비교, 차이 있으면 종료 코드 1)
+# 전제:   CatalogSeeder 샘플 데이터. 비로그인으로 본다 (로그인 머리글의 로그아웃 버튼은 예상된 차이: ADR 002)
+# 일부러 보지 않는 것 (예상된 차이, docs/migration.md에 기록):
+#   - 담기 폼의 주소(action)와 CSRF 칸: 이관한 화면의 POST는 CI4가 받는다 (ADR 002)
+#   - 특가 남은 시간(초 단위로 줄어드는 숫자): 실행 시각마다 다르다. 끝나는 시각 글자는 본다
+#
+set -u
+
+MODE="${1:-}"
+FILE="${2:-}"
+if [ "$MODE" != record ] && [ "$MODE" != check ] || [ -z "$FILE" ]; then
+    echo "사용: compare-migration.sh record|check <결과 파일>" >&2
+    exit 2
+fi
+
+BASE="${BASE_URL:-http://nginx}"
+BODY="$(mktemp)"
+OUT="$(mktemp)"
+EXTRACT="$(mktemp --suffix=.php)"
+
+# 값 조회·임시 특가용 (check-legacy-shop.sh와 같은 방식: 공유 클래스 Db로 개발 DB, 값은 바인딩)
+sql_one() {
+    php -r 'require "/var/www/shared/src/Db.php";
+        $stmt = BuildMate\Shared\Db::connect(getenv("DB_NAME"))->prepare($argv[1]);
+        $stmt->execute(array_slice($argv, 2));
+        echo $stmt->fetchColumn();' -- "$@"
+}
+
+# 특가 표시도 비교하려고 임시 특가를 하나 둔다. 끝 시각을 고정해 "몇 월 며칠까지" 글자가 실행마다 같게 한다
+DEAL_PRODUCT=$(sql_one "SELECT id FROM products WHERE name LIKE ?" "%RX 7600 Fighter%")
+DEAL_ID=$(php -r 'require "/var/www/shared/src/Db.php";
+    $pdo = BuildMate\Shared\Db::connect(getenv("DB_NAME"));
+    $now = date("Y-m-d H:i:s");
+    $pdo->prepare("INSERT INTO special_deals (product_id, deal_price, starts_at, ends_at, created_at, updated_at) VALUES (?, 299000, ?, ?, ?, ?)")
+        ->execute([$argv[1], date("Y-m-d H:i:s", time() - 60), "2099-12-31 23:59:00", $now, $now]);
+    echo $pdo->lastInsertId();' -- "$DEAL_PRODUCT")
+
+cleanup() {
+    rm -f "$BODY" "$OUT" "$EXTRACT"
+    sql_one "DELETE FROM special_deals WHERE id = ?" "$DEAL_ID" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# HTML에서 비교할 값만 뽑는 PHP (DOM으로 읽으므로 들여쓰기·속성 순서 차이는 보지 않는다)
+cat > "$EXTRACT" <<'PHP'
+<?php
+libxml_use_internal_errors(true);
+$dom = new DOMDocument();
+$dom->loadHTML('<?xml encoding="utf-8"?>' . file_get_contents($argv[1]));
+$x = new DOMXPath($dom);
+$cls = static fn (string $c): string => "contains(concat(' ', normalize-space(@class), ' '), ' {$c} ')";
+$text = static fn (?DOMNode $n): string => $n === null ? '' : trim(preg_replace('/\s+/u', ' ', $n->textContent));
+$one = static fn (string $q): ?DOMNode => $x->query($q)->item(0);
+
+// 실행 시각마다 달라지는 특가 남은 시간 숫자는 지운다
+foreach (iterator_to_array($x->query("//*[{$cls('deal-clock')}]")) as $clock) {
+    $clock->parentNode->removeChild($clock);
+}
+
+$lines   = [];
+$lines[] = 'title: ' . $text($one('//title'));
+$lines[] = 'category: ' . ($one("//nav[{$cls('cat-strip')}]//a[@aria-current]")?->getAttribute('href') ?? '-');
+$lines[] = 'search: ' . ($one("//form[{$cls('search')}]//input[@name='q']")?->getAttribute('value') ?? '');
+$lines[] = 'h1: ' . $text($one('//main//h1'));
+if (($note = $one("//*[{$cls('search-note')}]")) !== null) {
+    $lines[] = 'note: ' . $text($note);
+}
+foreach ($x->query("//nav[{$cls('sort')}]/a") as $a) {
+    $lines[] = 'sort: ' . $text($a) . ' ' . $a->getAttribute('href') . ($a->hasAttribute('aria-current') ? ' [현재]' : '');
+}
+foreach ($x->query("//div[{$cls('row')}]") as $row) {
+    $name   = $x->query(".//a[{$cls('name')}]", $row)->item(0);
+    $return = $x->query(".//input[@name='return']", $row)->item(0);
+    $lines[] = 'row: ' . implode(' | ', [
+        $name?->getAttribute('href'),
+        $text($x->query(".//*[{$cls('brand')}]", $row)->item(0)),
+        $text($name),
+        $text($x->query(".//*[{$cls('stock')}]", $row)->item(0)),
+        $text($x->query(".//*[{$cls('price')}]", $row)->item(0)),
+        $text($x->query('.//button', $row)->item(0)) . ($return !== null ? ' → ' . $return->getAttribute('value') : ''),
+    ]);
+}
+if (($empty = $one("//main//*[{$cls('empty')}]")) !== null) {
+    $lines[] = 'empty: ' . $text($empty);
+    foreach ($x->query('.//a', $empty) as $a) {
+        $lines[] = 'empty-link: ' . $a->getAttribute('href');
+    }
+}
+foreach ($x->query("//nav[{$cls('pager')}]/a") as $a) {
+    $lines[] = 'page: ' . $text($a) . ' ' . $a->getAttribute('href') . ($a->hasAttribute('aria-current') ? ' [현재]' : '');
+}
+echo implode("\n", $lines), "\n";
+PHP
+
+# 비교할 주소: "경로|쿼리 값1|쿼리 값2..." (쿼리 값은 curl이 URL 인코딩한다. 한글·공백·특수문자 그대로 적는다)
+URLS=(
+    '/products'
+    '/products|category=cpu' '/products|category=mainboard' '/products|category=memory' '/products|category=gpu'
+    '/products|category=storage' '/products|category=psu' '/products|category=case'
+    '/products|category=gpu|sort=price_asc' '/products|category=gpu|sort=price_desc' '/products|category=gpu|sort=name'
+    '/products|category=gpu|sort=new' '/products|category=gpu|sort=id;DROP TABLE products'
+    '/products|page=2' '/products|page=0' '/products|page=abc' '/products|page=999' '/products|page[]=1'
+    '/products|q=삼성 990' '/products|q=990' '/products|q=  RTX   4070  ' '/products|q=%' '/products|q=_' '/products|q=a_b'
+    '/products|q=<script>alert(1)</script>' "/products|q=' OR 1=1 --"
+    '/products|q=가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하'
+    '/products|q=RTX 4070 SUPER 벤투스 2X OC D6X 12GB' '/products|q=없는상품이름'
+    '/products|q=RX 7600' '/products|category=gpu|q=RTX|sort=price_desc'
+    '/products|category=nope' '/products|category[]=gpu' '/products|q[]=RTX' '/products|category=psu|q=없는상품이름'
+)
+
+: > "$OUT"
+TIMES=()
+for entry in "${URLS[@]}"; do
+    IFS='|' read -r -a parts <<< "$entry"
+    path="${parts[0]}"
+    args=()
+    for kv in "${parts[@]:1}"; do args+=(--data-urlencode "$kv"); done
+    # -g: page[]=1 같은 주소의 [ ]를 curl 패턴으로 해석하지 않음
+    result=$(curl -s -g -G -o "$BODY" -w '%{http_code} %{time_total}' "${args[@]}" "${BASE}${path}")
+    TIMES+=("${result#* }")
+    {
+        echo "== ${entry}"
+        echo "status: ${result% *}"
+        php "$EXTRACT" "$BODY"
+    } >> "$OUT"
+done
+
+# 응답 시간은 참고용(파일에 넣지 않음): 개발 PC·Docker 상태에 따라 달라진다. 대량 데이터 측정은 6단계
+AVG=$(printf '%s\n' "${TIMES[@]}" | awk '{ s += $1 } END { printf "%.3f", s / NR }')
+echo "주소 ${#URLS[@]}개, 평균 응답 ${AVG}초"
+
+if [ "$MODE" = record ]; then
+    cp "$OUT" "$FILE"
+    echo "기록함: ${FILE} ($(wc -l < "$FILE")줄)"
+    exit 0
+fi
+
+if diff -u "$FILE" "$OUT"; then
+    echo "차이 없음 (0줄): ${FILE}"
+else
+    echo "차이 있음: 위 diff (- 기준, + 지금)"
+    exit 1
+fi

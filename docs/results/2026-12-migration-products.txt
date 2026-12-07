@@ -1,0 +1,618 @@
+== /products
+status: 200
+title: 전체 상품 - BuildMate
+category: -
+search: 
+h1: 전체 상품 상품 38개
+sort: 신상품순 /products [현재]
+sort: 낮은 가격순 /products?sort=price_asc
+sort: 높은 가격순 /products?sort=price_desc
+sort: 이름순 /products?sort=name
+row: /products/1 | AMD | 라이젠7 7800X3D 정품 멀티팩 | 재고 있음 | 489,000원 | 담기 → /products
+row: /products/2 | ASUS | TUF GAMING B650-PLUS WIFI | 재고 있음 | 259,000원 | 담기 → /products
+row: /products/3 | 삼성전자 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products
+row: /products/5 | 삼성전자 | 990 PRO M.2 NVMe 2TB | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/6 | 시소닉 | FOCUS GX-850 GOLD 풀모듈러 | 2개 남음 | 179,000원 | 담기 → /products
+row: /products/7 | 리안리 | LANCOOL 216 블랙 | 품절 | 129,000원 | 품절
+row: /products/8 | AMD | 라이젠5 7600 정품 멀티팩 | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/9 | MSI | MAG B650 토마호크 WIFI | 재고 있음 | 279,000원 | 담기 → /products
+row: /products/10 | 삼성전자 | DDR5-5600 16GB | 재고 있음 | 62,000원 | 담기 → /products
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products
+row: /products/12 | 삼성전자 | 870 EVO SATA SSD 1TB | 재고 있음 | 119,000원 | 담기 → /products
+row: /products/13 | 마이크로닉스 | Classic II 700W 80PLUS 브론즈 | 재고 있음 | 79,000원 | 담기 → /products
+row: /products/14 | 프랙탈디자인 | North 차콜 블랙 | 재고 있음 | 199,000원 | 담기 → /products
+row: /products/15 | AMD | 라이젠9 9900X 정품 박스 | 재고 있음 | 579,000원 | 담기 → /products
+row: /products/16 | GIGABYTE | B650M AORUS ELITE AX | 재고 있음 | 229,000원 | 담기 → /products
+row: /products/17 | SK하이닉스 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 132,000원 | 담기 → /products
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products
+row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
+page: 1 /products [현재]
+page: 2 /products?page=2
+page: 다음 /products?page=2
+== /products|category=cpu
+status: 200
+title: CPU - BuildMate
+category: /products?category=cpu
+search: 
+h1: CPU 상품 6개
+sort: 신상품순 /products?category=cpu [현재]
+sort: 낮은 가격순 /products?category=cpu&sort=price_asc
+sort: 높은 가격순 /products?category=cpu&sort=price_desc
+sort: 이름순 /products?category=cpu&sort=name
+row: /products/1 | AMD | 라이젠7 7800X3D 정품 멀티팩 | 재고 있음 | 489,000원 | 담기 → /products?category=cpu
+row: /products/8 | AMD | 라이젠5 7600 정품 멀티팩 | 재고 있음 | 239,000원 | 담기 → /products?category=cpu
+row: /products/15 | AMD | 라이젠9 9900X 정품 박스 | 재고 있음 | 579,000원 | 담기 → /products?category=cpu
+row: /products/22 | 인텔 | 코어 i5-14400F 정품 | 재고 있음 | 219,000원 | 담기 → /products?category=cpu
+row: /products/29 | 인텔 | 코어 i7-14700K 정품 | 4개 남음 | 539,000원 | 담기 → /products?category=cpu
+row: /products/36 | 인텔 | 코어 울트라5 245K 정품 | 재고 있음 | 389,000원 | 담기 → /products?category=cpu
+== /products|category=mainboard
+status: 200
+title: 메인보드 - BuildMate
+category: /products?category=mainboard
+search: 
+h1: 메인보드 상품 6개
+sort: 신상품순 /products?category=mainboard [현재]
+sort: 낮은 가격순 /products?category=mainboard&sort=price_asc
+sort: 높은 가격순 /products?category=mainboard&sort=price_desc
+sort: 이름순 /products?category=mainboard&sort=name
+row: /products/2 | ASUS | TUF GAMING B650-PLUS WIFI | 재고 있음 | 259,000원 | 담기 → /products?category=mainboard
+row: /products/9 | MSI | MAG B650 토마호크 WIFI | 재고 있음 | 279,000원 | 담기 → /products?category=mainboard
+row: /products/16 | GIGABYTE | B650M AORUS ELITE AX | 재고 있음 | 229,000원 | 담기 → /products?category=mainboard
+row: /products/23 | ASRock | B760M Pro RS D5 | 재고 있음 | 159,000원 | 담기 → /products?category=mainboard
+row: /products/30 | ASUS | PRIME Z790-P D5 | 3개 남음 | 289,000원 | 담기 → /products?category=mainboard
+row: /products/37 | MSI | PRO B760M-A WIFI DDR5 | 재고 있음 | 199,000원 | 담기 → /products?category=mainboard
+== /products|category=memory
+status: 200
+title: 메모리 - BuildMate
+category: /products?category=memory
+search: 
+h1: 메모리 상품 5개
+sort: 신상품순 /products?category=memory [현재]
+sort: 낮은 가격순 /products?category=memory&sort=price_asc
+sort: 높은 가격순 /products?category=memory&sort=price_desc
+sort: 이름순 /products?category=memory&sort=name
+row: /products/3 | 삼성전자 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 129,000원 | 담기 → /products?category=memory
+row: /products/10 | 삼성전자 | DDR5-5600 16GB | 재고 있음 | 62,000원 | 담기 → /products?category=memory
+row: /products/17 | SK하이닉스 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 132,000원 | 담기 → /products?category=memory
+row: /products/24 | G.SKILL | DDR5-6000 CL30 TRIDENT Z5 RGB 32GB (16GB×2) | 5개 남음 | 189,000원 | 담기 → /products?category=memory
+row: /products/31 | TeamGroup | DDR4-3200 T-FORCE VULCAN Z 16GB (8GB×2) | 재고 있음 | 49,000원 | 담기 → /products?category=memory
+== /products|category=gpu
+status: 200
+title: 그래픽카드 - BuildMate
+category: /products?category=gpu
+search: 
+h1: 그래픽카드 상품 6개
+sort: 신상품순 /products?category=gpu [현재]
+sort: 낮은 가격순 /products?category=gpu&sort=price_asc
+sort: 높은 가격순 /products?category=gpu&sort=price_desc
+sort: 이름순 /products?category=gpu&sort=name
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products?category=gpu
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products?category=gpu
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products?category=gpu
+row: /products/25 | ZOTAC | 지포스 RTX 4070 Ti SUPER Trinity Black 16GB | 품절 | 1,189,000원 | 품절
+row: /products/32 | ASUS | DUAL 지포스 RTX 4060 OC 8GB | 재고 있음 | 419,000원 | 담기 → /products?category=gpu
+row: /products/38 | PowerColor | 라데온 RX 7600 Fighter 8GB | 재고 있음 | 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음 | 담기 → /products?category=gpu
+== /products|category=storage
+status: 200
+title: 저장장치 - BuildMate
+category: /products?category=storage
+search: 
+h1: 저장장치 상품 6개
+sort: 신상품순 /products?category=storage [현재]
+sort: 낮은 가격순 /products?category=storage&sort=price_asc
+sort: 높은 가격순 /products?category=storage&sort=price_desc
+sort: 이름순 /products?category=storage&sort=name
+row: /products/5 | 삼성전자 | 990 PRO M.2 NVMe 2TB | 재고 있음 | 239,000원 | 담기 → /products?category=storage
+row: /products/12 | 삼성전자 | 870 EVO SATA SSD 1TB | 재고 있음 | 119,000원 | 담기 → /products?category=storage
+row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 | 129,000원 | 담기 → /products?category=storage
+row: /products/26 | WD | WD_BLACK SN850X M.2 NVMe 1TB | 재고 있음 | 139,000원 | 담기 → /products?category=storage
+row: /products/33 | 마이크론 | Crucial P3 Plus M.2 NVMe 1TB | 재고 있음 | 89,000원 | 담기 → /products?category=storage
+row: /products/39 | 씨게이트 | 바라쿠다 HDD 2TB (ST2000DM008) | 재고 있음 | 85,000원 | 담기 → /products?category=storage
+== /products|category=psu
+status: 200
+title: 파워 - BuildMate
+category: /products?category=psu
+search: 
+h1: 파워 상품 4개
+sort: 신상품순 /products?category=psu [현재]
+sort: 낮은 가격순 /products?category=psu&sort=price_asc
+sort: 높은 가격순 /products?category=psu&sort=price_desc
+sort: 이름순 /products?category=psu&sort=name
+row: /products/6 | 시소닉 | FOCUS GX-850 GOLD 풀모듈러 | 2개 남음 | 179,000원 | 담기 → /products?category=psu
+row: /products/13 | 마이크로닉스 | Classic II 700W 80PLUS 브론즈 | 재고 있음 | 79,000원 | 담기 → /products?category=psu
+row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products?category=psu
+row: /products/27 | 슈퍼플라워 | LEADEX III GOLD 750W | 재고 있음 | 139,000원 | 담기 → /products?category=psu
+== /products|category=case
+status: 200
+title: 케이스 - BuildMate
+category: /products?category=case
+search: 
+h1: 케이스 상품 5개
+sort: 신상품순 /products?category=case [현재]
+sort: 낮은 가격순 /products?category=case&sort=price_asc
+sort: 높은 가격순 /products?category=case&sort=price_desc
+sort: 이름순 /products?category=case&sort=name
+row: /products/7 | 리안리 | LANCOOL 216 블랙 | 품절 | 129,000원 | 품절
+row: /products/14 | 프랙탈디자인 | North 차콜 블랙 | 재고 있음 | 199,000원 | 담기 → /products?category=case
+row: /products/21 | NZXT | H5 Flow 블랙 | 재고 있음 | 119,000원 | 담기 → /products?category=case
+row: /products/28 | 앱코 | G30 트루포스 미들타워 블랙 | 재고 있음 | 59,000원 | 담기 → /products?category=case
+row: /products/35 | 쿨러마스터 | MasterBox Q300L | 4개 남음 | 69,000원 | 담기 → /products?category=case
+== /products|category=gpu|sort=price_asc
+status: 200
+title: 그래픽카드 - BuildMate
+category: /products?category=gpu
+search: 
+h1: 그래픽카드 상품 6개
+sort: 신상품순 /products?category=gpu
+sort: 낮은 가격순 /products?category=gpu&sort=price_asc [현재]
+sort: 높은 가격순 /products?category=gpu&sort=price_desc
+sort: 이름순 /products?category=gpu&sort=name
+row: /products/38 | PowerColor | 라데온 RX 7600 Fighter 8GB | 재고 있음 | 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음 | 담기 → /products?category=gpu&sort=price_asc
+row: /products/32 | ASUS | DUAL 지포스 RTX 4060 OC 8GB | 재고 있음 | 419,000원 | 담기 → /products?category=gpu&sort=price_asc
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products?category=gpu&sort=price_asc
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products?category=gpu&sort=price_asc
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products?category=gpu&sort=price_asc
+row: /products/25 | ZOTAC | 지포스 RTX 4070 Ti SUPER Trinity Black 16GB | 품절 | 1,189,000원 | 품절
+== /products|category=gpu|sort=price_desc
+status: 200
+title: 그래픽카드 - BuildMate
+category: /products?category=gpu
+search: 
+h1: 그래픽카드 상품 6개
+sort: 신상품순 /products?category=gpu
+sort: 낮은 가격순 /products?category=gpu&sort=price_asc
+sort: 높은 가격순 /products?category=gpu&sort=price_desc [현재]
+sort: 이름순 /products?category=gpu&sort=name
+row: /products/25 | ZOTAC | 지포스 RTX 4070 Ti SUPER Trinity Black 16GB | 품절 | 1,189,000원 | 품절
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products?category=gpu&sort=price_desc
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products?category=gpu&sort=price_desc
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products?category=gpu&sort=price_desc
+row: /products/32 | ASUS | DUAL 지포스 RTX 4060 OC 8GB | 재고 있음 | 419,000원 | 담기 → /products?category=gpu&sort=price_desc
+row: /products/38 | PowerColor | 라데온 RX 7600 Fighter 8GB | 재고 있음 | 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음 | 담기 → /products?category=gpu&sort=price_desc
+== /products|category=gpu|sort=name
+status: 200
+title: 그래픽카드 - BuildMate
+category: /products?category=gpu
+search: 
+h1: 그래픽카드 상품 6개
+sort: 신상품순 /products?category=gpu
+sort: 낮은 가격순 /products?category=gpu&sort=price_asc
+sort: 높은 가격순 /products?category=gpu&sort=price_desc
+sort: 이름순 /products?category=gpu&sort=name [현재]
+row: /products/32 | ASUS | DUAL 지포스 RTX 4060 OC 8GB | 재고 있음 | 419,000원 | 담기 → /products?category=gpu&sort=name
+row: /products/38 | PowerColor | 라데온 RX 7600 Fighter 8GB | 재고 있음 | 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음 | 담기 → /products?category=gpu&sort=name
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products?category=gpu&sort=name
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products?category=gpu&sort=name
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products?category=gpu&sort=name
+row: /products/25 | ZOTAC | 지포스 RTX 4070 Ti SUPER Trinity Black 16GB | 품절 | 1,189,000원 | 품절
+== /products|category=gpu|sort=new
+status: 200
+title: 그래픽카드 - BuildMate
+category: /products?category=gpu
+search: 
+h1: 그래픽카드 상품 6개
+sort: 신상품순 /products?category=gpu [현재]
+sort: 낮은 가격순 /products?category=gpu&sort=price_asc
+sort: 높은 가격순 /products?category=gpu&sort=price_desc
+sort: 이름순 /products?category=gpu&sort=name
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products?category=gpu
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products?category=gpu
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products?category=gpu
+row: /products/25 | ZOTAC | 지포스 RTX 4070 Ti SUPER Trinity Black 16GB | 품절 | 1,189,000원 | 품절
+row: /products/32 | ASUS | DUAL 지포스 RTX 4060 OC 8GB | 재고 있음 | 419,000원 | 담기 → /products?category=gpu
+row: /products/38 | PowerColor | 라데온 RX 7600 Fighter 8GB | 재고 있음 | 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음 | 담기 → /products?category=gpu
+== /products|category=gpu|sort=id;DROP TABLE products
+status: 200
+title: 그래픽카드 - BuildMate
+category: /products?category=gpu
+search: 
+h1: 그래픽카드 상품 6개
+sort: 신상품순 /products?category=gpu [현재]
+sort: 낮은 가격순 /products?category=gpu&sort=price_asc
+sort: 높은 가격순 /products?category=gpu&sort=price_desc
+sort: 이름순 /products?category=gpu&sort=name
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products?category=gpu
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products?category=gpu
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products?category=gpu
+row: /products/25 | ZOTAC | 지포스 RTX 4070 Ti SUPER Trinity Black 16GB | 품절 | 1,189,000원 | 품절
+row: /products/32 | ASUS | DUAL 지포스 RTX 4060 OC 8GB | 재고 있음 | 419,000원 | 담기 → /products?category=gpu
+row: /products/38 | PowerColor | 라데온 RX 7600 Fighter 8GB | 재고 있음 | 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음 | 담기 → /products?category=gpu
+== /products|page=2
+status: 200
+title: 전체 상품 - BuildMate
+category: -
+search: 
+h1: 전체 상품 상품 38개
+sort: 신상품순 /products [현재]
+sort: 낮은 가격순 /products?sort=price_asc
+sort: 높은 가격순 /products?sort=price_desc
+sort: 이름순 /products?sort=name
+row: /products/21 | NZXT | H5 Flow 블랙 | 재고 있음 | 119,000원 | 담기 → /products?page=2
+row: /products/22 | 인텔 | 코어 i5-14400F 정품 | 재고 있음 | 219,000원 | 담기 → /products?page=2
+row: /products/23 | ASRock | B760M Pro RS D5 | 재고 있음 | 159,000원 | 담기 → /products?page=2
+row: /products/24 | G.SKILL | DDR5-6000 CL30 TRIDENT Z5 RGB 32GB (16GB×2) | 5개 남음 | 189,000원 | 담기 → /products?page=2
+row: /products/25 | ZOTAC | 지포스 RTX 4070 Ti SUPER Trinity Black 16GB | 품절 | 1,189,000원 | 품절
+row: /products/26 | WD | WD_BLACK SN850X M.2 NVMe 1TB | 재고 있음 | 139,000원 | 담기 → /products?page=2
+row: /products/27 | 슈퍼플라워 | LEADEX III GOLD 750W | 재고 있음 | 139,000원 | 담기 → /products?page=2
+row: /products/28 | 앱코 | G30 트루포스 미들타워 블랙 | 재고 있음 | 59,000원 | 담기 → /products?page=2
+row: /products/29 | 인텔 | 코어 i7-14700K 정품 | 4개 남음 | 539,000원 | 담기 → /products?page=2
+row: /products/30 | ASUS | PRIME Z790-P D5 | 3개 남음 | 289,000원 | 담기 → /products?page=2
+row: /products/31 | TeamGroup | DDR4-3200 T-FORCE VULCAN Z 16GB (8GB×2) | 재고 있음 | 49,000원 | 담기 → /products?page=2
+row: /products/32 | ASUS | DUAL 지포스 RTX 4060 OC 8GB | 재고 있음 | 419,000원 | 담기 → /products?page=2
+row: /products/33 | 마이크론 | Crucial P3 Plus M.2 NVMe 1TB | 재고 있음 | 89,000원 | 담기 → /products?page=2
+row: /products/35 | 쿨러마스터 | MasterBox Q300L | 4개 남음 | 69,000원 | 담기 → /products?page=2
+row: /products/36 | 인텔 | 코어 울트라5 245K 정품 | 재고 있음 | 389,000원 | 담기 → /products?page=2
+row: /products/37 | MSI | PRO B760M-A WIFI DDR5 | 재고 있음 | 199,000원 | 담기 → /products?page=2
+row: /products/38 | PowerColor | 라데온 RX 7600 Fighter 8GB | 재고 있음 | 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음 | 담기 → /products?page=2
+row: /products/39 | 씨게이트 | 바라쿠다 HDD 2TB (ST2000DM008) | 재고 있음 | 85,000원 | 담기 → /products?page=2
+page: 이전 /products
+page: 1 /products
+page: 2 /products?page=2 [현재]
+== /products|page=0
+status: 200
+title: 전체 상품 - BuildMate
+category: -
+search: 
+h1: 전체 상품 상품 38개
+sort: 신상품순 /products [현재]
+sort: 낮은 가격순 /products?sort=price_asc
+sort: 높은 가격순 /products?sort=price_desc
+sort: 이름순 /products?sort=name
+row: /products/1 | AMD | 라이젠7 7800X3D 정품 멀티팩 | 재고 있음 | 489,000원 | 담기 → /products
+row: /products/2 | ASUS | TUF GAMING B650-PLUS WIFI | 재고 있음 | 259,000원 | 담기 → /products
+row: /products/3 | 삼성전자 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products
+row: /products/5 | 삼성전자 | 990 PRO M.2 NVMe 2TB | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/6 | 시소닉 | FOCUS GX-850 GOLD 풀모듈러 | 2개 남음 | 179,000원 | 담기 → /products
+row: /products/7 | 리안리 | LANCOOL 216 블랙 | 품절 | 129,000원 | 품절
+row: /products/8 | AMD | 라이젠5 7600 정품 멀티팩 | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/9 | MSI | MAG B650 토마호크 WIFI | 재고 있음 | 279,000원 | 담기 → /products
+row: /products/10 | 삼성전자 | DDR5-5600 16GB | 재고 있음 | 62,000원 | 담기 → /products
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products
+row: /products/12 | 삼성전자 | 870 EVO SATA SSD 1TB | 재고 있음 | 119,000원 | 담기 → /products
+row: /products/13 | 마이크로닉스 | Classic II 700W 80PLUS 브론즈 | 재고 있음 | 79,000원 | 담기 → /products
+row: /products/14 | 프랙탈디자인 | North 차콜 블랙 | 재고 있음 | 199,000원 | 담기 → /products
+row: /products/15 | AMD | 라이젠9 9900X 정품 박스 | 재고 있음 | 579,000원 | 담기 → /products
+row: /products/16 | GIGABYTE | B650M AORUS ELITE AX | 재고 있음 | 229,000원 | 담기 → /products
+row: /products/17 | SK하이닉스 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 132,000원 | 담기 → /products
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products
+row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
+page: 1 /products [현재]
+page: 2 /products?page=2
+page: 다음 /products?page=2
+== /products|page=abc
+status: 200
+title: 전체 상품 - BuildMate
+category: -
+search: 
+h1: 전체 상품 상품 38개
+sort: 신상품순 /products [현재]
+sort: 낮은 가격순 /products?sort=price_asc
+sort: 높은 가격순 /products?sort=price_desc
+sort: 이름순 /products?sort=name
+row: /products/1 | AMD | 라이젠7 7800X3D 정품 멀티팩 | 재고 있음 | 489,000원 | 담기 → /products
+row: /products/2 | ASUS | TUF GAMING B650-PLUS WIFI | 재고 있음 | 259,000원 | 담기 → /products
+row: /products/3 | 삼성전자 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products
+row: /products/5 | 삼성전자 | 990 PRO M.2 NVMe 2TB | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/6 | 시소닉 | FOCUS GX-850 GOLD 풀모듈러 | 2개 남음 | 179,000원 | 담기 → /products
+row: /products/7 | 리안리 | LANCOOL 216 블랙 | 품절 | 129,000원 | 품절
+row: /products/8 | AMD | 라이젠5 7600 정품 멀티팩 | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/9 | MSI | MAG B650 토마호크 WIFI | 재고 있음 | 279,000원 | 담기 → /products
+row: /products/10 | 삼성전자 | DDR5-5600 16GB | 재고 있음 | 62,000원 | 담기 → /products
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products
+row: /products/12 | 삼성전자 | 870 EVO SATA SSD 1TB | 재고 있음 | 119,000원 | 담기 → /products
+row: /products/13 | 마이크로닉스 | Classic II 700W 80PLUS 브론즈 | 재고 있음 | 79,000원 | 담기 → /products
+row: /products/14 | 프랙탈디자인 | North 차콜 블랙 | 재고 있음 | 199,000원 | 담기 → /products
+row: /products/15 | AMD | 라이젠9 9900X 정품 박스 | 재고 있음 | 579,000원 | 담기 → /products
+row: /products/16 | GIGABYTE | B650M AORUS ELITE AX | 재고 있음 | 229,000원 | 담기 → /products
+row: /products/17 | SK하이닉스 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 132,000원 | 담기 → /products
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products
+row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
+page: 1 /products [현재]
+page: 2 /products?page=2
+page: 다음 /products?page=2
+== /products|page=999
+status: 200
+title: 전체 상품 - BuildMate
+category: -
+search: 
+h1: 전체 상품 상품 38개
+sort: 신상품순 /products [현재]
+sort: 낮은 가격순 /products?sort=price_asc
+sort: 높은 가격순 /products?sort=price_desc
+sort: 이름순 /products?sort=name
+empty: 이 페이지에는 상품이 없습니다. 첫 페이지로
+empty-link: /products
+page: 이전 /products?page=998
+== /products|page[]=1
+status: 200
+title: 전체 상품 - BuildMate
+category: -
+search: 
+h1: 전체 상품 상품 38개
+sort: 신상품순 /products [현재]
+sort: 낮은 가격순 /products?sort=price_asc
+sort: 높은 가격순 /products?sort=price_desc
+sort: 이름순 /products?sort=name
+row: /products/1 | AMD | 라이젠7 7800X3D 정품 멀티팩 | 재고 있음 | 489,000원 | 담기 → /products
+row: /products/2 | ASUS | TUF GAMING B650-PLUS WIFI | 재고 있음 | 259,000원 | 담기 → /products
+row: /products/3 | 삼성전자 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products
+row: /products/5 | 삼성전자 | 990 PRO M.2 NVMe 2TB | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/6 | 시소닉 | FOCUS GX-850 GOLD 풀모듈러 | 2개 남음 | 179,000원 | 담기 → /products
+row: /products/7 | 리안리 | LANCOOL 216 블랙 | 품절 | 129,000원 | 품절
+row: /products/8 | AMD | 라이젠5 7600 정품 멀티팩 | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/9 | MSI | MAG B650 토마호크 WIFI | 재고 있음 | 279,000원 | 담기 → /products
+row: /products/10 | 삼성전자 | DDR5-5600 16GB | 재고 있음 | 62,000원 | 담기 → /products
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products
+row: /products/12 | 삼성전자 | 870 EVO SATA SSD 1TB | 재고 있음 | 119,000원 | 담기 → /products
+row: /products/13 | 마이크로닉스 | Classic II 700W 80PLUS 브론즈 | 재고 있음 | 79,000원 | 담기 → /products
+row: /products/14 | 프랙탈디자인 | North 차콜 블랙 | 재고 있음 | 199,000원 | 담기 → /products
+row: /products/15 | AMD | 라이젠9 9900X 정품 박스 | 재고 있음 | 579,000원 | 담기 → /products
+row: /products/16 | GIGABYTE | B650M AORUS ELITE AX | 재고 있음 | 229,000원 | 담기 → /products
+row: /products/17 | SK하이닉스 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 132,000원 | 담기 → /products
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products
+row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
+page: 1 /products [현재]
+page: 2 /products?page=2
+page: 다음 /products?page=2
+== /products|q=삼성 990
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: 삼성 990
+h1: 검색 결과 상품 1개
+note: '삼성 990'(으)로 찾은 상품
+sort: 신상품순 /products?q=%EC%82%BC%EC%84%B1+990 [현재]
+sort: 낮은 가격순 /products?q=%EC%82%BC%EC%84%B1+990&sort=price_asc
+sort: 높은 가격순 /products?q=%EC%82%BC%EC%84%B1+990&sort=price_desc
+sort: 이름순 /products?q=%EC%82%BC%EC%84%B1+990&sort=name
+row: /products/5 | 삼성전자 | 990 PRO M.2 NVMe 2TB | 재고 있음 | 239,000원 | 담기 → /products?q=%EC%82%BC%EC%84%B1+990
+== /products|q=990
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: 990
+h1: 검색 결과 상품 2개
+note: '990'(으)로 찾은 상품
+sort: 신상품순 /products?q=990 [현재]
+sort: 낮은 가격순 /products?q=990&sort=price_asc
+sort: 높은 가격순 /products?q=990&sort=price_desc
+sort: 이름순 /products?q=990&sort=name
+row: /products/5 | 삼성전자 | 990 PRO M.2 NVMe 2TB | 재고 있음 | 239,000원 | 담기 → /products?q=990
+row: /products/15 | AMD | 라이젠9 9900X 정품 박스 | 재고 있음 | 579,000원 | 담기 → /products?q=990
+== /products|q=  RTX   4070  
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: RTX   4070
+h1: 검색 결과 상품 2개
+note: 'RTX 4070'(으)로 찾은 상품
+sort: 신상품순 /products?q=RTX+++4070 [현재]
+sort: 낮은 가격순 /products?q=RTX+++4070&sort=price_asc
+sort: 높은 가격순 /products?q=RTX+++4070&sort=price_desc
+sort: 이름순 /products?q=RTX+++4070&sort=name
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products?q=RTX+++4070
+row: /products/25 | ZOTAC | 지포스 RTX 4070 Ti SUPER Trinity Black 16GB | 품절 | 1,189,000원 | 품절
+== /products|q=%
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: %
+h1: 검색 결과 상품 0개
+note: '%'(으)로 찾은 상품
+sort: 신상품순 /products?q=%25 [현재]
+sort: 낮은 가격순 /products?q=%25&sort=price_asc
+sort: 높은 가격순 /products?q=%25&sort=price_desc
+sort: 이름순 /products?q=%25&sort=name
+empty: '%'에 맞는 상품이 없습니다. 검색어를 줄이거나 다른 카테고리를 골라 보세요. 전체 상품 보기
+empty-link: /products
+== /products|q=_
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: _
+h1: 검색 결과 상품 1개
+note: '_'(으)로 찾은 상품
+sort: 신상품순 /products?q=_ [현재]
+sort: 낮은 가격순 /products?q=_&sort=price_asc
+sort: 높은 가격순 /products?q=_&sort=price_desc
+sort: 이름순 /products?q=_&sort=name
+row: /products/26 | WD | WD_BLACK SN850X M.2 NVMe 1TB | 재고 있음 | 139,000원 | 담기 → /products?q=_
+== /products|q=a_b
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: a_b
+h1: 검색 결과 상품 0개
+note: 'a_b'(으)로 찾은 상품
+sort: 신상품순 /products?q=a_b [현재]
+sort: 낮은 가격순 /products?q=a_b&sort=price_asc
+sort: 높은 가격순 /products?q=a_b&sort=price_desc
+sort: 이름순 /products?q=a_b&sort=name
+empty: 'a_b'에 맞는 상품이 없습니다. 검색어를 줄이거나 다른 카테고리를 골라 보세요. 전체 상품 보기
+empty-link: /products
+== /products|q=<script>alert(1)</script>
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: <script>alert(1)</script>
+h1: 검색 결과 상품 0개
+note: '<script>alert(1)</script>'(으)로 찾은 상품
+sort: 신상품순 /products?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E [현재]
+sort: 낮은 가격순 /products?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E&sort=price_asc
+sort: 높은 가격순 /products?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E&sort=price_desc
+sort: 이름순 /products?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E&sort=name
+empty: '<script>alert(1)</script>'에 맞는 상품이 없습니다. 검색어를 줄이거나 다른 카테고리를 골라 보세요. 전체 상품 보기
+empty-link: /products
+== /products|q=' OR 1=1 --
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: ' OR 1=1 --
+h1: 검색 결과 상품 0개
+note: '' OR 1=1 --'(으)로 찾은 상품
+sort: 신상품순 /products?q=%27+OR+1%3D1+-- [현재]
+sort: 낮은 가격순 /products?q=%27+OR+1%3D1+--&sort=price_asc
+sort: 높은 가격순 /products?q=%27+OR+1%3D1+--&sort=price_desc
+sort: 이름순 /products?q=%27+OR+1%3D1+--&sort=name
+empty: '' OR 1=1 --'에 맞는 상품이 없습니다. 검색어를 줄이거나 다른 카테고리를 골라 보세요. 전체 상품 보기
+empty-link: /products
+== /products|q=가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: 가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아
+h1: 검색 결과 상품 0개
+note: '가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아'(으)로 찾은 상품
+sort: 신상품순 /products?q=%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84 [현재]
+sort: 낮은 가격순 /products?q=%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84&sort=price_asc
+sort: 높은 가격순 /products?q=%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84&sort=price_desc
+sort: 이름순 /products?q=%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84%EC%9E%90%EC%B0%A8%EC%B9%B4%ED%83%80%ED%8C%8C%ED%95%98%EA%B0%80%EB%82%98%EB%8B%A4%EB%9D%BC%EB%A7%88%EB%B0%94%EC%82%AC%EC%95%84&sort=name
+empty: '가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아'에 맞는 상품이 없습니다. 검색어를 줄이거나 다른 카테고리를 골라 보세요. 전체 상품 보기
+empty-link: /products
+== /products|q=RTX 4070 SUPER 벤투스 2X OC D6X 12GB
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: RTX 4070 SUPER 벤투스 2X OC D6X 12GB
+h1: 검색 결과 상품 1개
+note: 'RTX 4070 SUPER 벤투스 2X OC D6X 12GB'(으)로 찾은 상품
+sort: 신상품순 /products?q=RTX+4070+SUPER+%EB%B2%A4%ED%88%AC%EC%8A%A4+2X+OC+D6X+12GB [현재]
+sort: 낮은 가격순 /products?q=RTX+4070+SUPER+%EB%B2%A4%ED%88%AC%EC%8A%A4+2X+OC+D6X+12GB&sort=price_asc
+sort: 높은 가격순 /products?q=RTX+4070+SUPER+%EB%B2%A4%ED%88%AC%EC%8A%A4+2X+OC+D6X+12GB&sort=price_desc
+sort: 이름순 /products?q=RTX+4070+SUPER+%EB%B2%A4%ED%88%AC%EC%8A%A4+2X+OC+D6X+12GB&sort=name
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products?q=RTX+4070+SUPER+%EB%B2%A4%ED%88%AC%EC%8A%A4+2X+OC+D6X+12GB
+== /products|q=없는상품이름
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: 없는상품이름
+h1: 검색 결과 상품 0개
+note: '없는상품이름'(으)로 찾은 상품
+sort: 신상품순 /products?q=%EC%97%86%EB%8A%94%EC%83%81%ED%92%88%EC%9D%B4%EB%A6%84 [현재]
+sort: 낮은 가격순 /products?q=%EC%97%86%EB%8A%94%EC%83%81%ED%92%88%EC%9D%B4%EB%A6%84&sort=price_asc
+sort: 높은 가격순 /products?q=%EC%97%86%EB%8A%94%EC%83%81%ED%92%88%EC%9D%B4%EB%A6%84&sort=price_desc
+sort: 이름순 /products?q=%EC%97%86%EB%8A%94%EC%83%81%ED%92%88%EC%9D%B4%EB%A6%84&sort=name
+empty: '없는상품이름'에 맞는 상품이 없습니다. 검색어를 줄이거나 다른 카테고리를 골라 보세요. 전체 상품 보기
+empty-link: /products
+== /products|q=RX 7600
+status: 200
+title: 검색 결과 - BuildMate
+category: -
+search: RX 7600
+h1: 검색 결과 상품 1개
+note: 'RX 7600'(으)로 찾은 상품
+sort: 신상품순 /products?q=RX+7600 [현재]
+sort: 낮은 가격순 /products?q=RX+7600&sort=price_asc
+sort: 높은 가격순 /products?q=RX+7600&sort=price_desc
+sort: 이름순 /products?q=RX+7600&sort=name
+row: /products/38 | PowerColor | 라데온 RX 7600 Fighter 8GB | 재고 있음 | 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음 | 담기 → /products?q=RX+7600
+== /products|category=gpu|q=RTX|sort=price_desc
+status: 200
+title: 그래픽카드 - BuildMate
+category: /products?category=gpu
+search: RTX
+h1: 그래픽카드 상품 4개
+note: 'RTX'(으)로 찾은 상품
+sort: 신상품순 /products?category=gpu&q=RTX
+sort: 낮은 가격순 /products?category=gpu&q=RTX&sort=price_asc
+sort: 높은 가격순 /products?category=gpu&q=RTX&sort=price_desc [현재]
+sort: 이름순 /products?category=gpu&q=RTX&sort=name
+row: /products/25 | ZOTAC | 지포스 RTX 4070 Ti SUPER Trinity Black 16GB | 품절 | 1,189,000원 | 품절
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products?category=gpu&q=RTX&sort=price_desc
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products?category=gpu&q=RTX&sort=price_desc
+row: /products/32 | ASUS | DUAL 지포스 RTX 4060 OC 8GB | 재고 있음 | 419,000원 | 담기 → /products?category=gpu&q=RTX&sort=price_desc
+== /products|category=nope
+status: 404
+title: 찾을 수 없음 - BuildMate
+category: -
+search: 
+h1: 찾는 카테고리가 없습니다.
+empty: 찾는 카테고리가 없습니다.전체 상품 보기
+empty-link: /products
+== /products|category[]=gpu
+status: 200
+title: 전체 상품 - BuildMate
+category: -
+search: 
+h1: 전체 상품 상품 38개
+sort: 신상품순 /products [현재]
+sort: 낮은 가격순 /products?sort=price_asc
+sort: 높은 가격순 /products?sort=price_desc
+sort: 이름순 /products?sort=name
+row: /products/1 | AMD | 라이젠7 7800X3D 정품 멀티팩 | 재고 있음 | 489,000원 | 담기 → /products
+row: /products/2 | ASUS | TUF GAMING B650-PLUS WIFI | 재고 있음 | 259,000원 | 담기 → /products
+row: /products/3 | 삼성전자 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products
+row: /products/5 | 삼성전자 | 990 PRO M.2 NVMe 2TB | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/6 | 시소닉 | FOCUS GX-850 GOLD 풀모듈러 | 2개 남음 | 179,000원 | 담기 → /products
+row: /products/7 | 리안리 | LANCOOL 216 블랙 | 품절 | 129,000원 | 품절
+row: /products/8 | AMD | 라이젠5 7600 정품 멀티팩 | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/9 | MSI | MAG B650 토마호크 WIFI | 재고 있음 | 279,000원 | 담기 → /products
+row: /products/10 | 삼성전자 | DDR5-5600 16GB | 재고 있음 | 62,000원 | 담기 → /products
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products
+row: /products/12 | 삼성전자 | 870 EVO SATA SSD 1TB | 재고 있음 | 119,000원 | 담기 → /products
+row: /products/13 | 마이크로닉스 | Classic II 700W 80PLUS 브론즈 | 재고 있음 | 79,000원 | 담기 → /products
+row: /products/14 | 프랙탈디자인 | North 차콜 블랙 | 재고 있음 | 199,000원 | 담기 → /products
+row: /products/15 | AMD | 라이젠9 9900X 정품 박스 | 재고 있음 | 579,000원 | 담기 → /products
+row: /products/16 | GIGABYTE | B650M AORUS ELITE AX | 재고 있음 | 229,000원 | 담기 → /products
+row: /products/17 | SK하이닉스 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 132,000원 | 담기 → /products
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products
+row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
+page: 1 /products [현재]
+page: 2 /products?page=2
+page: 다음 /products?page=2
+== /products|q[]=RTX
+status: 200
+title: 전체 상품 - BuildMate
+category: -
+search: 
+h1: 전체 상품 상품 38개
+sort: 신상품순 /products [현재]
+sort: 낮은 가격순 /products?sort=price_asc
+sort: 높은 가격순 /products?sort=price_desc
+sort: 이름순 /products?sort=name
+row: /products/1 | AMD | 라이젠7 7800X3D 정품 멀티팩 | 재고 있음 | 489,000원 | 담기 → /products
+row: /products/2 | ASUS | TUF GAMING B650-PLUS WIFI | 재고 있음 | 259,000원 | 담기 → /products
+row: /products/3 | 삼성전자 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/4 | MSI | 지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB | 3개 남음 | 899,000원 | 담기 → /products
+row: /products/5 | 삼성전자 | 990 PRO M.2 NVMe 2TB | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/6 | 시소닉 | FOCUS GX-850 GOLD 풀모듈러 | 2개 남음 | 179,000원 | 담기 → /products
+row: /products/7 | 리안리 | LANCOOL 216 블랙 | 품절 | 129,000원 | 품절
+row: /products/8 | AMD | 라이젠5 7600 정품 멀티팩 | 재고 있음 | 239,000원 | 담기 → /products
+row: /products/9 | MSI | MAG B650 토마호크 WIFI | 재고 있음 | 279,000원 | 담기 → /products
+row: /products/10 | 삼성전자 | DDR5-5600 16GB | 재고 있음 | 62,000원 | 담기 → /products
+row: /products/11 | GIGABYTE | 지포스 RTX 4060 Ti WINDFORCE OC 8GB | 5개 남음 | 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음 | 담기 → /products
+row: /products/12 | 삼성전자 | 870 EVO SATA SSD 1TB | 재고 있음 | 119,000원 | 담기 → /products
+row: /products/13 | 마이크로닉스 | Classic II 700W 80PLUS 브론즈 | 재고 있음 | 79,000원 | 담기 → /products
+row: /products/14 | 프랙탈디자인 | North 차콜 블랙 | 재고 있음 | 199,000원 | 담기 → /products
+row: /products/15 | AMD | 라이젠9 9900X 정품 박스 | 재고 있음 | 579,000원 | 담기 → /products
+row: /products/16 | GIGABYTE | B650M AORUS ELITE AX | 재고 있음 | 229,000원 | 담기 → /products
+row: /products/17 | SK하이닉스 | DDR5-5600 32GB (16GB×2) | 재고 있음 | 132,000원 | 담기 → /products
+row: /products/18 | SAPPHIRE | 라데온 RX 7800 XT PULSE 16GB | 재고 있음 | 729,000원 | 담기 → /products
+row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 | 129,000원 | 담기 → /products
+row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
+page: 1 /products [현재]
+page: 2 /products?page=2
+page: 다음 /products?page=2
+== /products|category=psu|q=없는상품이름
+status: 200
+title: 파워 - BuildMate
+category: /products?category=psu
+search: 없는상품이름
+h1: 파워 상품 0개
+note: '없는상품이름'(으)로 찾은 상품
+sort: 신상품순 /products?category=psu&q=%EC%97%86%EB%8A%94%EC%83%81%ED%92%88%EC%9D%B4%EB%A6%84 [현재]
+sort: 낮은 가격순 /products?category=psu&q=%EC%97%86%EB%8A%94%EC%83%81%ED%92%88%EC%9D%B4%EB%A6%84&sort=price_asc
+sort: 높은 가격순 /products?category=psu&q=%EC%97%86%EB%8A%94%EC%83%81%ED%92%88%EC%9D%B4%EB%A6%84&sort=price_desc
+sort: 이름순 /products?category=psu&q=%EC%97%86%EB%8A%94%EC%83%81%ED%92%88%EC%9D%B4%EB%A6%84&sort=name
+empty: '없는상품이름'에 맞는 상품이 없습니다. 검색어를 줄이거나 다른 카테고리를 골라 보세요. 전체 상품 보기
+empty-link: /products

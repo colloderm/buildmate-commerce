@@ -53,17 +53,37 @@ abstract class BaseController extends Controller
      * 머리글은 레거시와 같은 모양이어야 하므로 레거시 layout_header.php가 보여 주는 것과 같은 값을 모은다:
      * 회원 이름, 장바구니에 담긴 상품 종류 수(배지), 카테고리 줄. 뷰는 DB를 직접 읽지 않고 이 값만 쓴다.
      *
-     * @param array{id: int, name: string} $member 로그인 회원 (current_member())
+     * 5단계 Task 4부터 상품 목록처럼 비로그인도 보는 화면이 생겨 $member가 null일 수 있다.
+     * 그때 머리글은 로그인(지금 주소로 돌아오기)·회원가입 링크를 보여 준다 (레거시 머리글과 같은 주소).
+     *
+     * @param array{id: int, name: string}|null $member 로그인 회원 (current_member()), 비로그인이면 null
      */
-    protected function shopLayoutData(array $member): array
+    protected function shopLayoutData(?array $member): array
     {
         $db = db_connect();
 
+        // 로그인하면 지금 보던 주소로 돌아온다 (MemberFilter와 같은 방법으로 경로 + 쿼리를 만든다)
+        $here  = '/' . ltrim($this->request->getPath(), '/');
+        $query = $this->request->getUri()->getQuery();
+
         return [
             'member'     => $member,
-            'cartCount'  => $db->table('cart_items')->where('member_id', $member['id'])->countAllResults(),
-            'categories' => $db->table('categories')->select('slug, name')->orderBy('sort_order')->get()->getResultArray(),
+            'cartCount'  => $member === null ? 0 : $db->table('cart_items')->where('member_id', $member['id'])->countAllResults(),
+            'categories' => $db->table('categories')->select('id, slug, name')->orderBy('sort_order')->get()->getResultArray(),
+            'loginUrl'   => '/login.php?return=' . rawurlencode($query === '' ? $here : "{$here}?{$query}"),
         ];
+    }
+
+    /**
+     * 쇼핑몰 디자인의 404 화면 (5단계 Task 4, 레거시 not_found()와 같은 모양·문구). 없는 카테고리, Task 5의 없는 상품.
+     * CI4 기본 404(PageNotFoundException)는 쇼핑몰 머리글이 없는 다른 화면이라 이관한 화면에서는 이것을 쓴다.
+     */
+    protected function shopNotFound(string $message, array $layout): ResponseInterface
+    {
+        return $this->response->setStatusCode(404)->setBody(view('errors/shop_404', $layout + [
+            'pageTitle' => '찾을 수 없음',
+            'message'   => $message,
+        ]));
     }
 
     /**
