@@ -589,4 +589,32 @@ jreq GET /cart.php
 grep -qF '특가 상품은 1인 1개만 살 수 있습니다. 수량을 1개로 바꿔 주세요.' "$BODY" || fail "2개 담긴 특가에 이유가 없음"
 pass "특가 장바구니: 특가 가격, 수량 2 변경 거부, 특가 전에 2개 담은 줄은 이유 표시"
 
+# ===== 5단계 Task 3: 담기 규칙을 공용 클래스(shared/src/Cart.php)로 옮김. 위 34~39·55단계가 문구·동작이 같은지 본다 =====
+
+# 57. 같은 회원이 재고 3개 상품을 동시에 10번 1개씩 담기 → 장바구니 1줄, 수량 정확히 3 (한도를 넘지 않고, 줄이 둘로 갈라지지 않음)
+#     처음 담기가 겹치면 INSERT 하나만 성공하고 나머지는 1062 → 조건부 UPDATE를 다시 시도한다 (Cart::add).
+#     요청마다 따로 로그인한 세션을 쓴다: 한 세션이면 PHP 파일 세션의 잠금 때문에 요청이 차례로 처리되어 DB 동시성을 확인하지 못한다.
+#     두 번째 테스트 회원을 쓴다 (첫 번째 회원은 49단계에서 일부러 잠가 두어 10분 동안 로그인할 수 없다)
+next; sql_one "DELETE ci FROM cart_items ci JOIN members m ON m.id = ci.member_id WHERE m.email = ? AND ci.product_id = ?" "$TEST_EMAIL2" "$PID" >/dev/null
+MAIN_JAR="$JAR"; PAR="$(mktemp -d)"
+for i in $(seq 1 10); do
+    JAR="${PAR}/jar${i}"; new_session
+    jreq GET /login.php; CSRF=$(extract_csrf); login_try "$TEST_EMAIL2" "$TEST_PW"
+    [ "$STATUS" = 302 ] || fail "동시 담기용 ${i}번째 로그인이 안 됨"
+    jreq GET "/products/${PID}"; extract_csrf > "${PAR}/token${i}"
+done
+JAR="$MAIN_JAR"
+for i in $(seq 1 10); do
+    curl -s -o /dev/null -w '%{http_code}\n' -b "${PAR}/jar${i}" -X POST --data-urlencode "_csrf=$(cat "${PAR}/token${i}")" \
+        --data-urlencode "product_id=${PID}" --data-urlencode "quantity=1" --data-urlencode "return=/products/${PID}" \
+        "${BASE}/cart_add.php" > "${PAR}/code${i}" &
+done
+wait
+CODES=$(cat "${PAR}"/code* | sort | uniq -c | awk '{ print $2 "x" $1 }' | tr '\n' ' ')
+rm -rf "$PAR"
+[ "$CODES" = "302x10 " ] || fail "동시 담기 10번은 모두 302여야 함 (DB 오류 없이): ${CODES}"
+ROWS=$(sql_one "SELECT COUNT(*) FROM cart_items ci JOIN members m ON m.id = ci.member_id WHERE m.email = ? AND ci.product_id = ?" "$TEST_EMAIL2" "$PID")
+[ "$ROWS" = 1 ] && [ "$(cart_qty "$TEST_EMAIL2" "$PID")" = 3 ] || fail "동시 담기 뒤 1줄·수량 3이어야 함 (줄 ${ROWS}, 수량 $(cart_qty "$TEST_EMAIL2" "$PID"))"
+pass "동시 담기 10번(재고 3) → 모두 302, 장바구니 1줄·수량 3"
+
 echo "ALL CHECKS PASSED"

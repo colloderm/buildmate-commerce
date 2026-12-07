@@ -44,10 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success', '장바구니에서 뺐습니다.');
     } elseif ($action === 'update') {
         $quantity = post_int('quantity', 0);
-        $limit    = min(MAX_CART_QTY, (int) $item['stock']);
-        if (deals()->active([(int) $item['product_id']]) !== []) {
-            $limit = min($limit, \BuildMate\Shared\SpecialDeals::MAX_PER_MEMBER);   // 특가는 1인 1개
-        }
+        // 한도 = min(99, 재고), 특가는 1인 1개 (담기와 같은 규칙, 5단계 Task 3에서 Cart::limit으로 모음)
+        $limit    = \BuildMate\Shared\Cart::limit((int) $item['stock'], deals()->active([(int) $item['product_id']]) !== []);
 
         if ($item['status'] !== 'on_sale' || $limit < 1) {
             flash('error', '판매 중지되었거나 품절된 상품은 수량을 바꿀 수 없습니다. 장바구니에서 빼 주세요.');
@@ -101,7 +99,7 @@ foreach ($items as &$item) {
     };
     $item['deal']       = $deal;
     $item['line_total'] = ($deal['price'] ?? (int) $item['price']) * $qty;
-    $item['limit']      = max(1, min($deal === null ? MAX_CART_QTY : 1, $stock));
+    $item['limit']      = max(1, \BuildMate\Shared\Cart::limit($stock, $deal !== null));
 
     if ($item['issue'] === null) {
         $total += $item['line_total'];

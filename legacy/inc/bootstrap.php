@@ -12,8 +12,11 @@ require_once __DIR__ . '/../../shared/src/Db.php';
 require_once __DIR__ . '/../../shared/src/LoginThrottle.php';   // SharedAuth가 쓰는 로그인 실패 제한 (4단계 Task 1에서 분리)
 require_once __DIR__ . '/../../shared/src/SharedAuth.php';
 require_once __DIR__ . '/../../shared/src/SpecialDeals.php';
+require_once __DIR__ . '/../../shared/src/CartResult.php';   // 장바구니 담기 규칙 (5단계 Task 3, cart_add.php에서 옮김)
+require_once __DIR__ . '/../../shared/src/Cart.php';
 require_once __DIR__ . '/csrf.php';
 
+use BuildMate\Shared\Cart;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\SharedAuth;
 use BuildMate\Shared\SpecialDeals;
@@ -214,6 +217,14 @@ function deals(): SpecialDeals
     return $deals ??= new SpecialDeals(db());
 }
 
+/** 장바구니 담기 규칙 (5단계 Task 3). CI4의 service('cart')와 같은 클래스라 레거시·CI4 담기 버튼이 같은 규칙을 쓴다 */
+function cart(): Cart
+{
+    static $cart = null;
+
+    return $cart ??= new Cart(db(), deals());
+}
+
 /**
  * 특가 남은 시간 글자: "6일 23:59:12", 하루 미만이면 "23:59:12".
  * 처음 화면은 서버가 이 글자로 그리고, 이후 1초마다 assets/js/deal-countdown.js가 같은 모양으로 바꾼다.
@@ -277,9 +288,6 @@ function stock_status(int $stock): array
 }
 
 // ===== 로그인 필요 화면·일회성 안내·장바구니 (2단계 Task 6) =====
-
-/** 장바구니에 한 상품을 담을 수 있는 최대 수량. 재고가 더 적으면 재고가 한도가 된다 */
-const MAX_CART_QTY = 99;
 
 /**
  * 리뷰 사진 (3단계 Task 8). 저장은 review_write.php, 내려 주기는 review_photo.php.

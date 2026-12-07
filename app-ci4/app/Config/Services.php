@@ -16,6 +16,7 @@ use App\Services\ProductImport;
 use App\Services\ProductSpecs;
 use App\Services\ReviewModeration;
 use App\Services\StockAdjustment;
+use BuildMate\Shared\Cart;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\LoginThrottle;
 use BuildMate\Shared\SharedAuth;
@@ -109,6 +110,22 @@ class Services extends BaseService
         $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
 
         return new SpecialDeals(Db::connect($database));
+    }
+
+    /**
+     * 장바구니 담기 규칙 (5단계 Task 3). 사용: service('cart')
+     *
+     * 레거시 cart_add.php와 같은 클래스라 PDO로 연결한다 (specialDeals와 같은 방식). 특가 1인 1개 판단에 같은 PDO의 SpecialDeals를 쓴다.
+     */
+    public static function cart(bool $getShared = true): Cart
+    {
+        if ($getShared) {
+            return static::getSharedInstance('cart');
+        }
+
+        $pdo = Db::connect(ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME'));
+
+        return new Cart($pdo, new SpecialDeals($pdo));
     }
 
     /**

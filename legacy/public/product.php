@@ -34,7 +34,7 @@ if ($product === false) {
 
 // 특가 중이면 특가 가격, 수량은 1개까지 (3단계 Task 6. 진짜 검사는 cart_add.php와 주문서가 한다)
 $deal    = deals()->active([(int) $product['id']])[(int) $product['id']] ?? null;
-$max_qty = min($deal === null ? MAX_CART_QTY : \BuildMate\Shared\SpecialDeals::MAX_PER_MEMBER, (int) $product['stock']);
+$max_qty = \BuildMate\Shared\Cart::limit((int) $product['stock'], $deal !== null);
 
 // 리뷰 (3단계 Task 8): 숨기지 않은 리뷰의 수·평균과 최근 20건, 그 사진들. 관리자 답변(4단계 Task 10)도 함께 읽는다
 $stmt = db()->prepare('SELECT COUNT(*) AS total, AVG(rating) AS average FROM reviews WHERE product_id = ? AND is_hidden = 0');
