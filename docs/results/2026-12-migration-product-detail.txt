@@ -1,0 +1,143 @@
+== /products/1
+status: 200
+title: 라이젠7 7800X3D 정품 멀티팩 - BuildMate
+category: /products?category=cpu
+search: 
+h1: 라이젠7 7800X3D 정품 멀티팩
+crumb: 홈 /
+crumb: CPU /products?category=cpu
+icon: #i-cpu
+brand: AMD
+price: 489,000원
+deal-rule: 
+stock: 재고 있음
+buy: 장바구니 담기 수량 1~24 → /products/1
+desc: 상품 설명 AMD 라이젠7 7800X3D 정품 멀티팩. 데스크톱용 프로세서입니다. (샘플 데이터: 실제 판매 상품이 아닙니다)
+reviews: 리뷰 0
+reviews-empty: 아직 리뷰가 없습니다. 이 상품을 사고 구매를 확정하면 주문 상세에서 리뷰를 쓸 수 있습니다.
+reviews-note: 구매를 확정한 고객만 리뷰를 쓸 수 있습니다.
+== /products/11
+status: 200
+title: 지포스 RTX 4060 Ti WINDFORCE OC 8GB - BuildMate
+category: /products?category=gpu
+search: 
+h1: 지포스 RTX 4060 Ti WINDFORCE OC 8GB
+crumb: 홈 /
+crumb: 그래픽카드 /products?category=gpu
+icon: #i-gpu
+brand: GIGABYTE
+price: 정가 549,000원 14%특가 469,000원특가12월 10일 12:44까지남음
+deal-rule: 특가 상품은 한 사람이 1개만 살 수 있습니다.
+stock: 5개 남음
+buy: 장바구니 담기 수량 1~1 → /products/11
+desc: 상품 설명 GIGABYTE 지포스 RTX 4060 Ti WINDFORCE OC 8GB. 데스크톱용 그래픽카드입니다. (샘플 데이터: 실제 판매 상품이 아닙니다)
+reviews: 리뷰 5
+average: 4.2 평균 별점 5점 중 4.2점
+review: 4점 정** 2026.12.07 | 별점 5점 중 4점 접점 4 | 가격 대비 괜찮습니다. 고부하에서 코일 소음이 아주 약간 들립니다. |  | 
+review: 5점 최** 2026.12.07 | 별점 5점 중 5점 접점 5 | 작은 미들타워 케이스에도 여유 있게 들어갔습니다. 배송도 빨랐어요. |  | 
+review: 3점 이** 2026.12.07 | 별점 5점 중 3점 접점 3 | 성능은 좋은데 메모리가 8GB라 최신 게임 최고 옵션에서는 아쉬움이 있습니다. |  | 
+review: 5점 박** 2026.12.07 | 별점 5점 중 5점 접점 5 | 조용하고 게임 중에도 60도대라 만족합니다. QHD에서도 옵션 조금만 낮추면 충분해요. |  | 
+review: 4점 데** 2026.12.03 | 별점 5점 중 4점 접점 4 | 4K에서도 DLSS 켜면 충분히 돌아갑니다. 팬 소음이 작고 길이가 짧아 미들 타워에 여유 있게 들어갔습니다. |  | BuildMate 답변 2026.12.07 사용 후기 감사합니다. 미들 타워에서도 설치 공간을 확인해 주셔서 다른 고객분들께 도움이 될 것 같습니다.
+reviews-note: 구매를 확정한 고객만 리뷰를 쓸 수 있습니다.
+== /products/38
+status: 200
+title: 라데온 RX 7600 Fighter 8GB - BuildMate
+category: /products?category=gpu
+search: 
+h1: 라데온 RX 7600 Fighter 8GB
+crumb: 홈 /
+crumb: 그래픽카드 /products?category=gpu
+icon: #i-gpu
+brand: PowerColor
+price: 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음
+deal-rule: 특가 상품은 한 사람이 1개만 살 수 있습니다.
+stock: 재고 있음
+buy: 장바구니 담기 수량 1~1 → /products/38
+desc: 상품 설명 PowerColor 라데온 RX 7600 Fighter 8GB. 데스크톱용 그래픽카드입니다. (샘플 데이터: 실제 판매 상품이 아닙니다)
+reviews: 리뷰 0
+reviews-empty: 아직 리뷰가 없습니다. 이 상품을 사고 구매를 확정하면 주문 상세에서 리뷰를 쓸 수 있습니다.
+reviews-note: 구매를 확정한 고객만 리뷰를 쓸 수 있습니다.
+== /products/7
+status: 200
+title: LANCOOL 216 블랙 - BuildMate
+category: /products?category=case
+search: 
+h1: LANCOOL 216 블랙
+crumb: 홈 /
+crumb: 케이스 /products?category=case
+icon: #i-case
+brand: 리안리
+price: 129,000원
+deal-rule: 
+stock: 품절
+buy: 품절 [비활성]
+desc: 상품 설명 리안리 LANCOOL 216 블랙. 데스크톱용 PC 케이스입니다. (샘플 데이터: 실제 판매 상품이 아닙니다)
+reviews: 리뷰 0
+reviews-empty: 아직 리뷰가 없습니다. 이 상품을 사고 구매를 확정하면 주문 상세에서 리뷰를 쓸 수 있습니다.
+reviews-note: 구매를 확정한 고객만 리뷰를 쓸 수 있습니다.
+== /products/25
+status: 200
+title: 지포스 RTX 4070 Ti SUPER Trinity Black 16GB - BuildMate
+category: /products?category=gpu
+search: 
+h1: 지포스 RTX 4070 Ti SUPER Trinity Black 16GB
+crumb: 홈 /
+crumb: 그래픽카드 /products?category=gpu
+icon: #i-gpu
+brand: ZOTAC
+price: 1,189,000원
+deal-rule: 
+stock: 품절
+buy: 품절 [비활성]
+desc: 상품 설명 ZOTAC 지포스 RTX 4070 Ti SUPER Trinity Black 16GB. 데스크톱용 그래픽카드입니다. (샘플 데이터: 실제 판매 상품이 아닙니다)
+reviews: 리뷰 0
+reviews-empty: 아직 리뷰가 없습니다. 이 상품을 사고 구매를 확정하면 주문 상세에서 리뷰를 쓸 수 있습니다.
+reviews-note: 구매를 확정한 고객만 리뷰를 쓸 수 있습니다.
+== /products/34
+status: 404
+title: 찾을 수 없음 - BuildMate
+category: -
+search: 
+h1: 찾는 상품이 없습니다.
+empty: 찾는 상품이 없습니다.전체 상품 보기
+empty-link: /products
+== /products/999999
+status: 404
+title: 찾을 수 없음 - BuildMate
+category: -
+search: 
+h1: 찾는 상품이 없습니다.
+empty: 찾는 상품이 없습니다.전체 상품 보기
+empty-link: /products
+== /products/0
+status: 404
+title: 찾을 수 없음 - BuildMate
+category: -
+search: 
+h1: 찾는 상품이 없습니다.
+empty: 찾는 상품이 없습니다.전체 상품 보기
+empty-link: /products
+== /products/0012
+status: 404
+title: 찾을 수 없음 - BuildMate
+category: -
+search: 
+h1: 찾는 상품이 없습니다.
+empty: 찾는 상품이 없습니다.전체 상품 보기
+empty-link: /products
+== /products/99999999999999999999
+status: 404
+title: 찾을 수 없음 - BuildMate
+category: -
+search: 
+h1: 찾는 상품이 없습니다.
+empty: 찾는 상품이 없습니다.전체 상품 보기
+empty-link: /products
+== /products/abc
+status: 404
+title: 찾을 수 없음 - BuildMate
+category: -
+search: 
+h1: 찾는 페이지가 없습니다.
+empty: 찾는 페이지가 없습니다.전체 상품 보기
+empty-link: /products

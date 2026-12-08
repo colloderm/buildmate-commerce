@@ -7,19 +7,22 @@
 #         빈 화면·404 문구, 담기 후 돌아올 주소. HTML 들여쓰기·줄바꿈처럼 의미 없는 차이는 보지 않는다.
 # 왜:     주소를 바꾸지 않고 처리하는 쪽만 바꾸므로(이관 원칙 1·2), "옮기기 전과 같은 결과"를 사람 눈이 아니라 파일 차이로 확인한다.
 #         이관 전에 레거시 상태를 먼저 기록해 두고, 옮긴 뒤 같은 스크립트로 차이가 0줄인지 본다.
-# 실행:   docker compose exec php bash /var/www/scripts/compare-migration.sh record /var/www/docs/results/<파일>   (기준 기록)
-#         docker compose exec php bash /var/www/scripts/compare-migration.sh check  /var/www/docs/results/<파일>   (기준과 비교, 차이 있으면 종료 코드 1)
+# 실행:   docker compose exec php bash /var/www/scripts/compare-migration.sh record /var/www/docs/results/<파일> [list|detail]   (기준 기록)
+#         docker compose exec php bash /var/www/scripts/compare-migration.sh check  /var/www/docs/results/<파일> [list|detail]   (기준과 비교, 차이 있으면 종료 코드 1)
+#         list = 상품 목록 주소(Task 4, 기본값), detail = 상품 상세 주소(Task 5)
 # 전제:   CatalogSeeder 샘플 데이터. 비로그인으로 본다 (로그인 머리글의 로그아웃 버튼은 예상된 차이: ADR 002)
 # 일부러 보지 않는 것 (예상된 차이, docs/migration.md에 기록):
 #   - 담기 폼의 주소(action)와 CSRF 칸: 이관한 화면의 POST는 CI4가 받는다 (ADR 002)
 #   - 특가 남은 시간(초 단위로 줄어드는 숫자): 실행 시각마다 다르다. 끝나는 시각 글자는 본다
+#   - 상세의 스펙표: 이관하면서 새로 붙인 것 (Task 5). 내용은 phpunit이 확인한다
 #
 set -u
 
 MODE="${1:-}"
 FILE="${2:-}"
-if [ "$MODE" != record ] && [ "$MODE" != check ] || [ -z "$FILE" ]; then
-    echo "사용: compare-migration.sh record|check <결과 파일>" >&2
+SET="${3:-list}"
+if { [ "$MODE" != record ] && [ "$MODE" != check ]; } || [ -z "$FILE" ] || { [ "$SET" != list ] && [ "$SET" != detail ]; }; then
+    echo "사용: compare-migration.sh record|check <결과 파일> [list|detail]" >&2
     exit 2
 fi
 
@@ -99,6 +102,53 @@ if (($empty = $one("//main//*[{$cls('empty')}]")) !== null) {
 foreach ($x->query("//nav[{$cls('pager')}]/a") as $a) {
     $lines[] = 'page: ' . $text($a) . ' ' . $a->getAttribute('href') . ($a->hasAttribute('aria-current') ? ' [현재]' : '');
 }
+
+// 상품 상세 (Task 5). 상세(.detail)가 있을 때만 뽑으므로 목록 기준 파일은 그대로다
+if (($buy = $one("//div[{$cls('detail')}]")) !== null) {
+    foreach ($x->query("//div[{$cls('crumb')}]/a") as $a) {
+        $lines[] = 'crumb: ' . $text($a) . ' ' . $a->getAttribute('href');
+    }
+    $lines[] = 'icon: ' . ($x->query(".//div[{$cls('thumb')}]//use", $buy)->item(0)?->getAttribute('href') ?? '-');
+    foreach (['brand', 'price', 'deal-rule', 'stock'] as $c) {
+        $lines[] = "{$c}: " . $text($x->query(".//*[{$cls($c)}]", $buy)->item(0));
+    }
+    $qty    = $x->query(".//input[@name='quantity']", $buy)->item(0);
+    $return = $x->query(".//input[@name='return']", $buy)->item(0);
+    $lines[] = 'buy: ' . $text($x->query(".//*[{$cls('buy-box')}]//button", $buy)->item(0))
+        . ($x->query(".//*[{$cls('buy-box')}]//button[@disabled]", $buy)->length > 0 ? ' [비활성]' : '')
+        . ($qty !== null ? " 수량 {$qty->getAttribute('value')}~{$qty->getAttribute('max')}" : '')
+        . ($return !== null ? ' → ' . $return->getAttribute('value') : '');
+}
+if (($desc = $one("//section[{$cls('desc')}]")) !== null) {
+    $lines[] = 'desc: ' . $text($desc);
+}
+if (($reviews = $one("//section[{$cls('reviews')}]")) !== null) {
+    $lines[] = 'reviews: ' . $text($x->query('.//h2', $reviews)->item(0));
+    $avg = $x->query(".//*[{$cls('reviews-average')}]", $reviews)->item(0);
+    if ($avg !== null) {
+        $lines[] = 'average: ' . $text($avg) . ' ' . ($x->query(".//*[@role='img']", $avg)->item(0)?->getAttribute('aria-label') ?? '');
+    }
+    foreach ($x->query(".//li[{$cls('review')}]", $reviews) as $li) {
+        $pins   = $x->query(".//*[{$cls('pins')}]", $li)->item(0);
+        $on     = $x->query(".//*[{$cls('pins')}]/span[{$cls('is-on')}]", $li)->length;
+        $photos = [];
+        foreach ($x->query(".//*[{$cls('review-photos')}]//img", $li) as $img) {
+            $photos[] = $img->getAttribute('src') . ' ' . $img->getAttribute('alt');
+        }
+        $lines[] = 'review: ' . implode(' | ', [
+            $text($x->query(".//*[{$cls('review-meta')}]", $li)->item(0)),
+            ($pins?->getAttribute('aria-label') ?? '') . " 접점 {$on}",
+            $text($x->query(".//*[{$cls('review-text')}]", $li)->item(0)),
+            implode(', ', $photos),
+            $text($x->query(".//*[{$cls('review-reply')}]", $li)->item(0)),
+        ]);
+    }
+    foreach (['reviews-empty', 'reviews-note'] as $c) {
+        if (($n = $x->query(".//*[{$cls($c)}]", $reviews)->item(0)) !== null) {
+            $lines[] = "{$c}: " . $text($n);
+        }
+    }
+}
 echo implode("\n", $lines), "\n";
 PHP
 
@@ -117,6 +167,18 @@ URLS=(
     '/products|q=RX 7600' '/products|category=gpu|q=RTX|sort=price_desc'
     '/products|category=nope' '/products|category[]=gpu' '/products|q[]=RTX' '/products|category=psu|q=없는상품이름'
 )
+
+# 상세 주소 (Task 5): 보통 상품, 특가 + 리뷰(숨긴 리뷰·관리자 답변 포함) 상품, 위 임시 특가 상품, 품절 2개,
+# 숨긴 상품·없는 번호·0·앞에 0이 붙은 번호·아주 큰 번호(모두 같은 404 문구), 숫자가 아닌 번호(nginx 404 화면)
+if [ "$SET" = detail ]; then
+    HIDDEN_PRODUCT=$(sql_one "SELECT id FROM products WHERE status = 'hidden' ORDER BY id LIMIT 1")
+    REVIEWED_PRODUCT=$(sql_one "SELECT product_id FROM reviews GROUP BY product_id ORDER BY COUNT(*) DESC, product_id LIMIT 1")
+    URLS=('/products/1' "/products/${REVIEWED_PRODUCT}" "/products/${DEAL_PRODUCT}")
+    for id in $(sql_one "SELECT GROUP_CONCAT(id ORDER BY id) FROM products WHERE stock = 0 AND status = 'on_sale'" | tr ',' ' '); do
+        URLS+=("/products/${id}")
+    done
+    URLS+=("/products/${HIDDEN_PRODUCT}" '/products/999999' '/products/0' '/products/0012' '/products/99999999999999999999' '/products/abc')
+fi
 
 : > "$OUT"
 TIMES=()
