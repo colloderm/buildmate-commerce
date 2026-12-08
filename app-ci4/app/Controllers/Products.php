@@ -17,7 +17,10 @@ use CodeIgniter\HTTP\ResponseInterface;
  */
 class Products extends BaseController
 {
-    /** 목록 (GET /products?category=gpu&q=…&sort=price_asc&page=2). 입력 규칙은 레거시와 같다: 배열·형식 오류는 기본값 */
+    /**
+     * 목록 (GET /products?category=gpu&q=…&sort=price_asc&page=2). 입력 규칙은 레거시와 같다: 배열·형식 오류는 기본값.
+     * Task 6: 카테고리를 고르면 스펙 필터(spec[gpu.chipset][]=12&spec[gpu.length]=300)와 항목별 개수(패싯)를 더한다
+     */
     public function index(): string|ResponseInterface
     {
         helper('member');
@@ -41,9 +44,23 @@ class Products extends BaseController
             }
         }
 
-        $result   = service('productSearch')->search($category === null ? null : (int) $category['id'], $query, $sort, $page);
+        // 스펙 필터 (Task 6): 카테고리가 있을 때만. 필터 항목 정의에 맞는 주소 값만 쓴다 (나머지는 에러 없이 무시)
+        $definitions = [];
+        $filters     = [];
+        if ($category !== null) {
+            $definitions = array_values(array_filter(
+                service('productSpecs')->definitions((int) $category['id']),
+                static fn (array $d): bool => $d['filterable'] && ($d['type'] === 'option' || $d['ranges'] !== null),
+            ));
+            $filters = ProductSearch::filters($definitions, $this->request->getGet('spec'));
+        }
+
+        $search   = service('productSearch');
+        $result   = $search->search($category === null ? null : (int) $category['id'], $query, $sort, $page, $filters);
         $products = $result['products'];
-        $state    = ['category' => $category['slug'] ?? '', 'q' => $query, 'sort' => $sort, 'page' => $page];
+        // 주소에 다시 쓰는 모양: 선택지 항목 = 번호 목록, 숫자 항목 = 구간 값
+        $spec     = array_map(static fn (array $f): array|int => $f['type'] === 'option' ? $f['options'] : $f['value'], $filters);
+        $state    = ['category' => $category['slug'] ?? '', 'q' => $query, 'sort' => $sort, 'page' => $page, 'spec' => $spec];
         $heading  = $category['name'] ?? ($query !== '' ? '검색 결과' : '전체 상품');
 
         return view('products/index', $layout + [
@@ -62,6 +79,10 @@ class Products extends BaseController
             // 이 페이지 상품 중 특가 중인 것. 정렬은 정가 기준이다 (레거시와 같음, 결과 문서에 한계로 적음)
             'deals'           => service('specialDeals')->active(array_map('intval', array_column($products, 'id'))),
             'listUrl'         => static fn (array $changes): string => self::listUrl($state, $changes),
+            // 스펙 필터 칸 (Task 6): 필터 항목, 고른 값(주소 모양), 항목별 개수
+            'filterDefinitions' => $definitions,
+            'spec'              => $spec,
+            'facets'            => $definitions === [] ? [] : $search->facets((int) $category['id'], $query, $definitions, $filters),
         ]);
     }
 
@@ -160,10 +181,11 @@ class Products extends BaseController
     private static function listUrl(array $state, array $changes): string
     {
         $state = array_filter(array_merge($state, $changes), static fn ($value, $key) => ! (
-            $value === '' || ($key === 'sort' && $value === 'new') || ($key === 'page' && (int) $value === 1)
+            $value === '' || $value === [] || ($key === 'sort' && $value === 'new') || ($key === 'page' && (int) $value === 1)
         ), ARRAY_FILTER_USE_BOTH);
 
-        return '/products' . ($state === [] ? '' : '?' . http_build_query($state));
+        // 스펙 필터 목록은 spec[코드][0]=… 대신 폼이 보내는 것과 같은 spec[코드][]=… 로 (주소가 짧고 폼 제출 결과와 같다)
+        return '/products' . ($state === [] ? '' : '?' . preg_replace('/%5B\d+%5D/', '%5B%5D', http_build_query($state)));
     }
 
     /**

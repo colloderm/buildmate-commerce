@@ -7,12 +7,45 @@
  *
  * 받는 값 (Controllers\Products::index): 레이아웃 값 + $heading, $category(['slug','name']|null), $query, $sort, $page,
  *   $total, $totalPages, $products, $deals [상품 번호 => 특가], $listUrl(array 바꿀 값): string 지금 조건의 목록 주소
+ *   Task 6 스펙 필터: $filterDefinitions(필터 항목, 카테고리 없으면 빈 배열), $spec [코드 => 고른 선택지 번호 목록 | 구간 값],
+ *   $facets [코드 => [선택지 번호 | 구간 값 => 개수]]
+ *
+ * 스펙 필터 칸은 카테고리를 골랐을 때만 붙는다. 그 밖의 마크업은 이관 때(레거시와 같은 HTML) 그대로다.
  *
  * @var \CodeIgniter\View\View $this
  */
 
 use App\Services\ProductSearch;
 use BuildMate\Shared\ShopFormat;
+
+$hasFilters = $filterDefinitions !== [];
+/** 숫자 구간 이름: "300mm 이하", "1,000GB 이상" (정의의 op: max = 이하, min = 이상) */
+$rangeLabel = static fn (array $definition, int $bound): string
+    => number_format($bound) . ($definition['unit'] ?? '') . ($definition['ranges']['op'] === 'max' ? ' 이하' : ' 이상');
+
+/** 고른 조건 칩: [보이는 항목 이름, 값 이름, 그 조건만 뺀 목록 주소] (정의 순서대로) */
+$chips = [];
+foreach ($filterDefinitions as $definition) {
+    $picked = $spec[$definition['code']] ?? null;
+    if ($picked === null) {
+        continue;
+    }
+    if ($definition['type'] === 'number') {
+        $without = $spec;
+        unset($without[$definition['code']]);
+        $chips[] = [$definition['name'], $rangeLabel($definition, $picked), $listUrl(['spec' => $without, 'page' => 1])];
+        continue;
+    }
+    foreach ($picked as $optionId) {
+        $without                      = $spec;
+        $without[$definition['code']] = array_values(array_diff($picked, [$optionId]));
+        if ($without[$definition['code']] === []) {
+            unset($without[$definition['code']]);
+        }
+        $chips[] = [$definition['name'], $definition['options'][$optionId], $listUrl(['spec' => $without, 'page' => 1])];
+    }
+}
+$resetUrl = $listUrl(['spec' => [], 'page' => 1]);   // 스펙 조건만 지우고 카테고리·검색어·정렬은 유지
 
 $this->extend('layouts/shop');
 $this->section('content');
@@ -35,9 +68,77 @@ $this->section('content');
         </nav>
     </div>
 
+    <?php if ($hasFilters): ?>
+    <div class="list-layout">
+        <!-- 스펙 필터 칸 (Task 6). GET 폼이라 결과 주소를 공유·새로고침할 수 있다.
+             JS가 있으면 고르는 즉시 적용(filter-form.js), 없으면 "적용" 버튼. 좁은 화면에서는 JS가 처음에 접어 둔다 -->
+        <details class="filters" open>
+            <summary>필터<?php if ($chips !== []): ?> <span class="filter-picked"><?= count($chips) ?>개 적용</span><?php endif; ?></summary>
+            <form class="filter-form" method="get" action="/products">
+                <input type="hidden" name="category" value="<?= esc($category['slug']) ?>">
+                <?php if ($query !== ''): ?>
+                    <input type="hidden" name="q" value="<?= esc($query) ?>">
+                <?php endif; ?>
+                <?php if ($sort !== 'new'): ?>
+                    <input type="hidden" name="sort" value="<?= esc($sort) ?>">
+                <?php endif; ?>
+                <?php foreach ($filterDefinitions as $definition): ?>
+                    <?php $code = $definition['code']; $counts = $facets[$code]; ?>
+                    <fieldset class="facet">
+                        <legend><?= esc($definition['name']) ?></legend>
+                        <?php if ($definition['type'] === 'option'): ?>
+                            <?php foreach ($definition['options'] as $optionId => $optionName): ?>
+                                <?php
+                                $checked = in_array($optionId, $spec[$code] ?? [], true);
+                                // 개수 0은 골라도 결과가 없으니 누를 수 없게 (이미 고른 것은 뺄 수 있게 그대로 둔다)
+                                $empty = $counts[$optionId] === 0 && ! $checked;
+                                ?>
+                                <label class="facet-option<?= $empty ? ' is-empty' : '' ?>">
+                                    <input type="checkbox" name="spec[<?= esc($code) ?>][]" value="<?= $optionId ?>"<?= $checked ? ' checked' : '' ?><?= $empty ? ' disabled' : '' ?>>
+                                    <span class="facet-name"><?= esc($optionName) ?></span>
+                                    <span class="facet-count"><?= $counts[$optionId] ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <!-- 숫자 항목은 구간 하나만 (겹치는 구간이라 여러 개 고를 의미가 없다) -->
+                            <label class="facet-option">
+                                <input type="radio" name="spec[<?= esc($code) ?>]" value=""<?= isset($spec[$code]) ? '' : ' checked' ?>>
+                                <span class="facet-name">제한 없음</span>
+                            </label>
+                            <?php foreach ($definition['ranges']['values'] as $bound): ?>
+                                <?php $checked = ($spec[$code] ?? null) === $bound; $empty = $counts[$bound] === 0 && ! $checked; ?>
+                                <label class="facet-option<?= $empty ? ' is-empty' : '' ?>">
+                                    <input type="radio" name="spec[<?= esc($code) ?>]" value="<?= (int) $bound ?>"<?= $checked ? ' checked' : '' ?><?= $empty ? ' disabled' : '' ?>>
+                                    <span class="facet-name"><?= esc($rangeLabel($definition, $bound)) ?></span>
+                                    <span class="facet-count"><?= $counts[$bound] ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </fieldset>
+                <?php endforeach; ?>
+                <button class="btn small filter-apply" type="submit">적용</button>
+            </form>
+        </details>
+        <script src="/assets/js/filter-form.js" defer></script>
+
+        <div class="list-main">
+            <?php if ($chips !== []): ?>
+                <!-- 고른 조건: 칩을 누르면 그 조건만 빠진다 -->
+                <div class="filter-chips">
+                    <?php foreach ($chips as [$chipAttribute, $chipValue, $chipUrl]): ?>
+                        <a class="filter-chip" href="<?= esc($chipUrl) ?>" aria-label="<?= esc("{$chipAttribute} {$chipValue} 조건 빼기") ?>"><span class="chip-attr"><?= esc($chipAttribute) ?></span> <?= esc($chipValue) ?> <span class="chip-x" aria-hidden="true">×</span></a>
+                    <?php endforeach; ?>
+                    <a class="filter-reset" href="<?= esc($resetUrl) ?>">필터 초기화</a>
+                </div>
+            <?php endif; ?>
+    <?php endif; ?>
+
     <?php if ($products === []): ?>
         <section class="empty">
-            <?php if ($total === 0 && $query !== ''): ?>
+            <?php if ($total === 0 && $chips !== []): ?>
+                <p>고른 조건에 맞는 상품이 없습니다. 조건을 하나씩 빼 보세요.</p>
+                <a class="btn ghost" href="<?= esc($resetUrl) ?>">필터 초기화</a>
+            <?php elseif ($total === 0 && $query !== ''): ?>
                 <p>'<?= esc($query) ?>'에 맞는 상품이 없습니다. 검색어를 줄이거나 다른 카테고리를 골라 보세요.</p>
                 <a class="btn ghost" href="/products">전체 상품 보기</a>
             <?php elseif ($total === 0): ?>
@@ -89,6 +190,11 @@ $this->section('content');
                 <a href="<?= esc($listUrl(['page' => $page + 1])) ?>">다음</a>
             <?php endif; ?>
         </nav>
+    <?php endif; ?>
+
+    <?php if ($hasFilters): ?>
+        </div>
+    </div>
     <?php endif; ?>
 </main>
 <?php $this->endSection(); ?>
