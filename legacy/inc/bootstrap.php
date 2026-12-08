@@ -12,12 +12,12 @@ require_once __DIR__ . '/../../shared/src/Db.php';
 require_once __DIR__ . '/../../shared/src/LoginThrottle.php';   // SharedAuth가 쓰는 로그인 실패 제한 (4단계 Task 1에서 분리)
 require_once __DIR__ . '/../../shared/src/SharedAuth.php';
 require_once __DIR__ . '/../../shared/src/SpecialDeals.php';
-require_once __DIR__ . '/../../shared/src/CartResult.php';   // 장바구니 담기 규칙 (5단계 Task 3, cart_add.php에서 옮김)
+// 장바구니 규칙 (5단계 Task 3). 담기는 Task 5부터 CI4만 하고, 레거시 장바구니 화면(cart.php)은 수량 한도 Cart::limit을 쓴다
+require_once __DIR__ . '/../../shared/src/CartResult.php';
 require_once __DIR__ . '/../../shared/src/Cart.php';
 require_once __DIR__ . '/../../shared/src/ShopFormat.php';   // 가격·재고 표시 (5단계 Task 4, CI4 상품 목록과 공용)
 require_once __DIR__ . '/csrf.php';
 
-use BuildMate\Shared\Cart;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\SharedAuth;
 use BuildMate\Shared\ShopFormat;
@@ -214,14 +214,6 @@ function deals(): SpecialDeals
     static $deals = null;
 
     return $deals ??= new SpecialDeals(db());
-}
-
-/** 장바구니 담기 규칙 (5단계 Task 3). CI4의 service('cart')와 같은 클래스라 레거시·CI4 담기 버튼이 같은 규칙을 쓴다 */
-function cart(): Cart
-{
-    static $cart = null;
-
-    return $cart ??= new Cart(db(), deals());
 }
 
 /*

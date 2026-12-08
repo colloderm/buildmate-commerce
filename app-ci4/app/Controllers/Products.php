@@ -3,12 +3,13 @@
 namespace App\Controllers;
 
 use App\Services\ProductSearch;
+use App\Services\ProductSpecs;
 use BuildMate\Shared\Cart;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 
 /**
- * 쇼핑몰 상품 목록·검색과 목록의 담기 (5단계 Task 4, 레거시 products.php·cart_add.php에서 CI4로 이관).
+ * 쇼핑몰 상품 목록·검색(5단계 Task 4), 상세(Task 5)와 담기. 레거시 products.php·product.php·cart_add.php에서 CI4로 이관.
  *
  * 레거시와 같은 주소·같은 결과·같은 화면이 목표다 (scripts/compare-migration.sh로 이관 전후 비교).
  * 검색 규칙은 App\Services\ProductSearch, 담기 규칙은 레거시와 같은 BuildMate\Shared\Cart가 맡는다.
@@ -65,14 +66,73 @@ class Products extends BaseController
     }
 
     /**
-     * 목록에서 1개 담기 (POST /products/{id}/cart: quantity, return). 레거시 cart_add.php와 같은 규칙·같은 문구.
+     * 상세 (GET /products/{id}, 5단계 Task 5에서 레거시 product.php를 이관 + 스펙표).
+     * 판매 중인 상품만 보여 준다. 숨김·없는 번호도 같은 404 문구: 다르게 답하면 번호를 넣어 보며 숨긴 상품을 알아낼 수 있다.
+     */
+    public function show(string $id): string|ResponseInterface
+    {
+        helper('member');
+        $layout    = $this->shopLayoutData(current_member());
+        $productId = self::productId($id);
+        $db        = db_connect();
+
+        $product = $productId === 0 ? null : $db->table('products p')
+            ->select('p.id, p.category_id, p.name, p.brand, p.price, p.stock, p.description, c.slug AS category_slug, c.name AS category_name')
+            ->join('categories c', 'c.id = p.category_id')
+            ->where(['p.id' => $productId, 'p.status' => 'on_sale'])
+            ->get()->getRowArray();
+        if ($product === null) {
+            return $this->shopNotFound('찾는 상품이 없습니다.', $layout);
+        }
+
+        // 특가 중이면 특가 가격, 수량은 1개까지 (진짜 검사는 담기(Cart)와 주문서가 한다)
+        $deal = service('specialDeals')->active([$productId])[$productId] ?? null;
+
+        // 리뷰: 숨기지 않은 리뷰의 수·평균과 최근 20건, 그 사진들, 관리자 답변 (레거시와 같은 규칙)
+        $stats   = $db->table('reviews')->select('COUNT(*) AS total, AVG(rating) AS average')
+            ->where(['product_id' => $productId, 'is_hidden' => 0])->get()->getRowArray();
+        // shortcut: 최근 20건만 보여 준다(쪽 나누기 없음). 리뷰가 많은 상품이 생기면 목록 화면처럼 page를 붙인다
+        $reviews = $db->table('reviews r')
+            ->select('r.id, r.rating, r.content, r.created_at, r.reply, r.replied_at, m.name')
+            ->join('members m', 'm.id = r.member_id')
+            ->where(['r.product_id' => $productId, 'r.is_hidden' => 0])
+            ->orderBy('r.created_at', 'DESC')->orderBy('r.id', 'DESC')
+            ->limit(20)->get()->getResultArray();
+        $photos = [];   // 리뷰 번호 → 사진 번호 목록
+        if ($reviews !== []) {
+            $rows = $db->table('review_photos')->select('id, review_id')->whereIn('review_id', array_column($reviews, 'id'))
+                ->orderBy('review_id')->orderBy('sort_order')->get()->getResultArray();
+            foreach ($rows as $photo) {
+                $photos[(int) $photo['review_id']][] = (int) $photo['id'];
+            }
+        }
+
+        return view('products/show', $layout + [
+            'pageTitle'       => $product['name'],
+            'currentCategory' => $product['category_slug'],
+            'shopNotice'      => $this->cartNotice(),
+            'product'         => $product,
+            'deal'            => $deal,
+            'maxQuantity'     => Cart::limit((int) $product['stock'], $deal !== null),
+            'reviewTotal'     => (int) $stats['total'],
+            'reviewAverage'   => (float) $stats['average'],
+            'reviews'         => $reviews,
+            'reviewPhotos'    => $photos,
+            'specs'           => $this->specRows((int) $product['category_id'], $productId),
+        ]);
+    }
+
+    /**
+     * 1개 이상 담기 (POST /products/{id}/cart: quantity, return). 목록(Task 4)과 상세(Task 5)가 쓴다. 레거시 cart_add.php와 같은 규칙·같은 문구.
      *
      * 고객 화면의 CI4에는 세션이 없어서(관리자 세션은 Path=/admin) 레거시처럼 flash를 못 쓴다.
-     * 결과는 돌아갈 주소에 이유 코드(?cart=added, limit이면 &max=3)로 붙이고, 목록이 Cart::message()로 문구를 만든다.
+     * 결과는 돌아갈 주소에 이유 코드(?cart=added, limit이면 &max=3)로 붙이고, 목록·상세가 Cart::message()로 문구를 만든다.
+     * 번호를 string으로 받는 이유: int로 받으면 아주 큰 번호(99999999999999999999)가 TypeError로 500이 된다
      */
-    public function addToCart(int $productId): RedirectResponse
+    public function addToCart(string $id): RedirectResponse
     {
-        $return = $this->listReturn($this->request->getPost('return'));
+        $productId = self::productId($id);   // 틀린 번호는 0 → Cart가 "판매하지 않는 상품"으로 거부 (레거시 post_int 기본값 0과 같음)
+        $return    = $this->cartReturn($this->request->getPost('return'));
 
         // 비로그인: 로그인 화면으로 보내고, 로그인하면 보던 목록으로 돌아온다 (레거시 login.php가 reason=cart 안내를 보여 줌)
         helper('member');
@@ -107,18 +167,44 @@ class Products extends BaseController
     }
 
     /**
-     * 담기 뒤 돌아갈 주소: 상품 목록(/products 또는 /products?…)만 받는다. 그 밖(다른 사이트·관리자·../)이면 /products.
-     * 목록 폼이 보내는 값이 이 모양뿐이라 넓힐 필요가 없다 (오픈 리다이렉트 방지). 이전 안내 값(cart, max)은 떼어 낸다.
+     * 담기 뒤 돌아갈 주소: 상품 목록(/products, /products?…)과 상세(/products/12)만 받는다. 그 밖(다른 사이트·관리자·../)이면 /products.
+     * 목록·상세 폼이 보내는 값이 이 모양뿐이라 넓힐 필요가 없다 (오픈 리다이렉트 방지). 이전 안내 값(cart, max)은 떼어 낸다.
      */
-    private function listReturn(mixed $return): string
+    private function cartReturn(mixed $return): string
     {
-        if (! is_string($return) || preg_match('#\A/products(\?[^\x00-\x1F\x7F\\\\]*)?\z#', $return) !== 1) {
+        if (! is_string($return) || preg_match('#\A(/products(?:/[1-9][0-9]{0,18})?)(\?[^\x00-\x1F\x7F\\\\]*)?\z#', $return, $match) !== 1) {
             return '/products';
         }
         parse_str((string) parse_url($return, PHP_URL_QUERY), $params);
         unset($params['cart'], $params['max']);
 
-        return '/products' . ($params === [] ? '' : '?' . http_build_query($params));
+        return $match[1] . ($params === [] ? '' : '?' . http_build_query($params));
+    }
+
+    /** 주소의 상품 번호: 레거시 get_int와 같이 1 이상 정수만 (0012·너무 큰 수는 0 = 없는 상품) */
+    private static function productId(string $id): int
+    {
+        return filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+    }
+
+    /**
+     * 스펙표 줄: 상품 카테고리의 항목 순서대로 [항목 이름, 값 글자]. 값이 없는 항목은 뺀다 (모르는 값을 "-"로 채우지 않음)
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    private function specRows(int $categoryId, int $productId): array
+    {
+        $specs  = service('productSpecs');
+        $values = $specs->of([$productId])[$productId] ?? [];
+        $rows   = [];
+        foreach ($specs->definitions($categoryId) as $definition) {
+            $text = ProductSpecs::text($definition, $values[$definition['code']] ?? null);
+            if ($text !== null) {
+                $rows[] = [$definition['name'], $text];
+            }
+        }
+
+        return $rows;
     }
 
     /** 주소의 ?cart= 이유 코드를 결과 안내로. 모르는 코드는 무시하고, 한도(max)는 1~99만 믿는다 */

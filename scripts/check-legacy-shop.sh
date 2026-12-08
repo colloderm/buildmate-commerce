@@ -343,9 +343,12 @@ cart_qty()  { sql_one "SELECT ci.quantity FROM cart_items ci JOIN members m ON m
 cart_rows() { sql_one "SELECT COUNT(*) FROM cart_items ci JOIN members m ON m.id = ci.member_id WHERE m.email = ?" "$1"; }
 cart_item() { sql_one "SELECT ci.id FROM cart_items ci JOIN members m ON m.id = ci.member_id WHERE m.email = ? AND ci.product_id = ?" "$1" "$2"; }
 
-# 담기 요청. 사용: add_to_cart 상품번호 수량 [돌아갈주소]  (CSRF는 현재 $CSRF 사용)
+# CI4 CSRF는 쿠키 방식이라 지금 쿠키 값이 곧 토큰이다 (POST마다 새 토큰으로 바뀐다, check-checkout.sh와 같음)
+jar_csrf() { awk '$6 == "csrf_cookie_name" { v = $7 } END { print v }' "$JAR"; }
+# 담기 요청 (5단계 Task 5부터 CI4 POST /products/{id}/cart, 레거시 cart_add.php는 삭제).
+# 사용: add_to_cart 상품번호 수량 [돌아갈주소]. CI4 토큰 쿠키가 있어야 하므로 먼저 CI4 화면(상품 상세)을 연다
 add_to_cart() {
-    jreq POST /cart_add.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "product_id=$1" \
+    jreq POST "/products/$1/cart" --data-urlencode "csrf_test_name=$(jar_csrf)" \
         --data-urlencode "quantity=$2" --data-urlencode "return=${3:-/products/$1}"
 }
 # 장바구니 화면의 변경·삭제 요청. 사용: cart_action update 항목번호 수량 / cart_action delete 항목번호
@@ -353,34 +356,35 @@ cart_action() {
     jreq POST /cart.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "action=$1" \
         --data-urlencode "item_id=$2" --data-urlencode "quantity=${3:-}"
 }
-# 방금 받은 302를 따라가서(일회성 안내를 보려고) 본문을 가져온다
-follow() { jreq GET "$(location)"; }
+# 방금 받은 이동(302·303)을 따라가서 안내를 본다. CI4는 APP_URL을 붙인 절대 주소로 보내므로 앞부분을 떼고 BASE로 요청한다
+follow() { jreq GET "$(location | sed -E 's#^https?://[^/]+##')"; }
 
 # 34. 비로그인: 담기·장바구니 모두 로그인 화면으로 (돌아갈 주소 포함), 아무것도 담기지 않음
-next; new_session; jreq GET "/products/${PID}"; CSRF=$(extract_csrf)
+next; new_session; jreq GET "/products/${PID}"
 add_to_cart "$PID" 1
-[ "$STATUS" = 302 ] && [ "$(location)" = "/login.php?return=%2Fproducts%2F${PID}" ] || fail "비로그인 담기는 로그인 화면(돌아갈 주소 포함)으로 가야 함: $STATUS $(location)"
+[ "$STATUS" = 303 ] && [[ "$(location)" == */login.php\?return=%2Fproducts%2F${PID}\&reason=cart ]] || fail "비로그인 담기는 로그인 화면(돌아갈 주소 + 장바구니 안내)으로 가야 함: $STATUS $(location)"
 jreq GET /cart.php
 [ "$STATUS" = 302 ] && [ "$(location)" = "/login.php?return=%2Fcart.php" ] || fail "비로그인 장바구니는 로그인 화면으로 가야 함"
 pass "비로그인 담기·장바구니 → 로그인 화면 (돌아갈 주소 포함)"
 
-# 35. 로그인 후 상세에 담기 폼 (수량 한도 = min(99, 재고 3)), CSRF 없는 담기는 400
+# 35. 로그인 후 상세에 담기 폼 (CI4 주소, 수량 한도 = min(99, 재고 3)), CSRF 없는 담기는 CI4가 403
 next; login_with_return /products/"$PID" >/dev/null
-jreq GET "/products/${PID}"; CSRF=$(extract_csrf)
-grep -q 'action="/cart_add.php"' "$BODY" && grep -q 'name="quantity" value="1" min="1" max="3"' "$BODY" || fail "상세에 담기 폼(수량 최대 3)이 없음"
-jreq POST /cart_add.php --data-urlencode "product_id=${PID}" --data-urlencode "quantity=1"
-[ "$STATUS" = 400 ] && [ "$(cart_rows "$TEST_EMAIL")" = 0 ] || fail "CSRF 없는 담기는 400이고 아무것도 담기면 안 됨"
-pass "상세 담기 폼(최대 3), CSRF 없으면 400"
+jreq GET "/products/${PID}"
+grep -q "action=\"/products/${PID}/cart\"" "$BODY" && grep -q 'name="quantity" value="1" min="1" max="3"' "$BODY" || fail "상세에 담기 폼(CI4 주소, 수량 최대 3)이 없음"
+jreq POST "/products/${PID}/cart" --data-urlencode "quantity=1"
+[ "$STATUS" = 403 ] && [ "$(cart_rows "$TEST_EMAIL")" = 0 ] || fail "CSRF 없는 담기는 403이고 아무것도 담기면 안 됨"
+pass "상세 담기 폼(CI4 주소, 최대 3), CSRF 없으면 403"
 
-# 36. 담기 → 원래 페이지로 이동(새로고침해도 다시 담기지 않게) + 안내 + 머리글 배지
+# 36. 담기 → 303으로 원래 상세 + ?cart=added (새로고침해도 다시 담기지 않게, PRG) + 안내 + 머리글 배지
+#     CI4 고객 화면에는 세션이 없어 일회성 안내 대신 주소의 이유 코드로 안내한다: 원래 주소로 다시 열면 안내가 없다
 next; add_to_cart "$PID" 1
-[ "$STATUS" = 302 ] && [ "$(location)" = "/products/${PID}" ] || fail "담기 후 302 → /products/${PID}여야 함"
+[ "$STATUS" = 303 ] && [[ "$(location)" == */products/${PID}\?cart=added ]] || fail "담기 후 303 → /products/${PID}?cart=added여야 함: $STATUS $(location)"
 follow
 grep -qF '장바구니에 담았습니다.' "$BODY" || fail "담기 안내 문구가 없음"
 grep -q 'href="/cart.php">장바구니<span class="cart-count">1</span>' "$BODY" || fail "머리글 장바구니 배지가 1이 아님"
-jreq GET "/products/${PID}"; ! grep -qF '장바구니에 담았습니다.' "$BODY" || fail "안내 문구가 한 번만 보여야 함 (새로고침 후 사라짐)"
+jreq GET "/products/${PID}"; ! grep -qF '장바구니에 담았습니다.' "$BODY" || fail "원래 주소로 다시 열면 안내가 없어야 함"
 [ "$(cart_qty "$TEST_EMAIL" "$PID")" = 1 ] || fail "수량 1이어야 함"
-pass "담기 → 원래 페이지, 안내 1회, 배지 1"
+pass "담기 → 303 상세(?cart=added), 안내, 배지 1"
 
 # 37. 같은 상품을 다시 담으면 줄이 늘지 않고 수량이 합쳐진다
 next; add_to_cart "$PID" 2
@@ -394,11 +398,13 @@ pass "재고 초과 담기 → 거부, 3개 유지"
 
 # 39. 숨김·품절·없는 상품, 잘못된 수량은 담기지 않는다
 next
-# 돌아갈 곳은 레거시 화면(/cart.php): 5단계 Task 4부터 /products는 CI4라 레거시 일회성 안내를 보여 주지 않는다
-for bad in "$HIDDEN_ID" "$SOLD_ID" 999999 abc; do
-    add_to_cart "$bad" 1 /cart.php; follow
+# 돌아갈 곳은 목록(/products?cart=…): 숨김·없는 상품의 상세는 404라 거기서는 안내가 보이지 않는다
+for bad in "$HIDDEN_ID" "$SOLD_ID" 999999; do
+    add_to_cart "$bad" 1 /products; follow
     grep -qE '담을 수 없는 상품입니다\.|품절된 상품입니다\.' "$BODY" || fail "상품 ${bad} 담기 거부 문구가 없음"
 done
+# 숫자가 아닌 번호는 CI4 경로에 맞지 않아 쇼핑몰 404 (예전 cart_add.php의 product_id=abc 자리)
+add_to_cart abc 1 /products; is_shop_404 || fail "숫자가 아닌 번호의 담기는 쇼핑몰 404여야 함: status=$STATUS"
 for bad in 0 100 abc; do
     add_to_cart "$PID2" "$bad"; follow
     grep -qF '수량은 1~99개로 입력해 주세요.' "$BODY" || fail "수량 ${bad} 거부 문구가 없음"
@@ -430,7 +436,7 @@ pass "수량 변경 → 2, 0·4·abc는 거부"
 next
 new_session; jreq GET /register.php; CSRF=$(extract_csrf)
 signup "$TEST_EMAIL2" "$TEST_PW" "$TEST_PW" '다른회원'                   # 다른 회원 가입(바로 로그인)
-jreq GET "/products/${PID2}"; CSRF=$(extract_csrf); add_to_cart "$PID2" 5
+jreq GET "/products/${PID2}"; add_to_cart "$PID2" 5
 OTHER_ITEM=$(cart_item "$TEST_EMAIL2" "$PID2")
 login_with_return /cart.php >/dev/null; jreq GET /cart.php; CSRF=$(extract_csrf)   # 다시 첫 번째 회원
 cart_action update "$OTHER_ITEM" 1; follow
@@ -475,7 +481,7 @@ pass "품절 → 비활성 버튼 (상세·목록), 목록 줄별 담기(CI4: 30
 next; new_session; jreq GET /mypage.php
 [ "$STATUS" = 302 ] && [ "$(location)" = "/login.php?return=%2Fmypage.php" ] || fail "비로그인 마이페이지는 로그인 화면(return=/mypage.php)으로 가야 함: $STATUS $(location)"
 follow; grep -qF '마이페이지는 로그인한 뒤 볼 수 있습니다.' "$BODY" || fail "마이페이지 로그인 안내 문구가 없음"
-jreq GET "/products/${PID2}"; CSRF=$(extract_csrf); add_to_cart "$PID2" 1; follow
+jreq GET "/products/${PID2}"; add_to_cart "$PID2" 1; follow
 grep -qF '로그인하면 장바구니를 쓸 수 있습니다.' "$BODY" || fail "장바구니 로그인 안내 문구가 바뀌면 안 됨"
 pass "비로그인 마이페이지 → 로그인 화면, 화면별 안내 문구"
 
@@ -492,7 +498,7 @@ pass "로그인 → 마이페이지: 이름(이스케이프)·이메일·가입�
 
 # 47. 장바구니 요약은 실제 담긴 상품 종류 수와 같다
 next; grep -qF '담긴 상품 <strong>0</strong>종' "$BODY" || fail "빈 장바구니 요약이 0종이어야 함"
-jreq GET "/products/${PID2}"; CSRF=$(extract_csrf); add_to_cart "$PID2" 1
+jreq GET "/products/${PID2}"; add_to_cart "$PID2" 1
 jreq GET /mypage.php; grep -qF '담긴 상품 <strong>1</strong>종' "$BODY" || fail "상품을 담은 뒤 요약이 1종이어야 함"
 pass "장바구니 요약 (0종 → 담은 뒤 1종)"
 
@@ -587,7 +593,7 @@ grep -qE 'data-deal-remaining="3[56][0-9]{2}">0[01]:[0-9]{2}:[0-9]{2}</span>' "$
 pass "특가 표시: 상세(취소선·11%·299,000원·1인 1개·수량 최대 1), 목록, 메인 특가 구역, 남은 시간 카운트다운"
 
 # 55. 담기: 2개는 거부, 1개는 담김, 한 번 더 담으면 1인 1개로 거부 (조건부 UPDATE 한도 = 1)
-next; jreq GET "/products/${DID}"; CSRF=$(extract_csrf)
+next; jreq GET "/products/${DID}"
 add_to_cart "$DID" 2; follow
 [ -z "$(cart_qty "$TEST_EMAIL2" "$DID")" ] || fail "특가 2개는 담기면 안 됨"
 add_to_cart "$DID" 1; follow
@@ -618,20 +624,20 @@ for i in $(seq 1 10); do
     JAR="${PAR}/jar${i}"; new_session
     jreq GET /login.php; CSRF=$(extract_csrf); login_try "$TEST_EMAIL2" "$TEST_PW"
     [ "$STATUS" = 302 ] || fail "동시 담기용 ${i}번째 로그인이 안 됨"
-    jreq GET "/products/${PID}"; extract_csrf > "${PAR}/token${i}"
+    jreq GET "/products/${PID}"; jar_csrf > "${PAR}/token${i}"   # 5단계 Task 5부터 담기는 CI4 (쿠키 토큰)
 done
 JAR="$MAIN_JAR"
 for i in $(seq 1 10); do
-    curl -s -o /dev/null -w '%{http_code}\n' -b "${PAR}/jar${i}" -X POST --data-urlencode "_csrf=$(cat "${PAR}/token${i}")" \
-        --data-urlencode "product_id=${PID}" --data-urlencode "quantity=1" --data-urlencode "return=/products/${PID}" \
-        "${BASE}/cart_add.php" > "${PAR}/code${i}" &
+    curl -s -o /dev/null -w '%{http_code}\n' -b "${PAR}/jar${i}" -X POST --data-urlencode "csrf_test_name=$(cat "${PAR}/token${i}")" \
+        --data-urlencode "quantity=1" --data-urlencode "return=/products/${PID}" \
+        "${BASE}/products/${PID}/cart" > "${PAR}/code${i}" &
 done
 wait
 CODES=$(cat "${PAR}"/code* | sort | uniq -c | awk '{ print $2 "x" $1 }' | tr '\n' ' ')
 rm -rf "$PAR"
-[ "$CODES" = "302x10 " ] || fail "동시 담기 10번은 모두 302여야 함 (DB 오류 없이): ${CODES}"
+[ "$CODES" = "303x10 " ] || fail "동시 담기 10번은 모두 303이어야 함 (DB 오류 없이): ${CODES}"
 ROWS=$(sql_one "SELECT COUNT(*) FROM cart_items ci JOIN members m ON m.id = ci.member_id WHERE m.email = ? AND ci.product_id = ?" "$TEST_EMAIL2" "$PID")
 [ "$ROWS" = 1 ] && [ "$(cart_qty "$TEST_EMAIL2" "$PID")" = 3 ] || fail "동시 담기 뒤 1줄·수량 3이어야 함 (줄 ${ROWS}, 수량 $(cart_qty "$TEST_EMAIL2" "$PID"))"
-pass "동시 담기 10번(재고 3) → 모두 302, 장바구니 1줄·수량 3"
+pass "동시 담기 10번(재고 3) → 모두 303, 장바구니 1줄·수량 3"
 
 echo "ALL CHECKS PASSED"

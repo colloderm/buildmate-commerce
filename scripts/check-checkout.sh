@@ -110,10 +110,11 @@ location() { grep -i '^location:' "$HDR" | head -n 1 | tr -d '\r' | sed 's/^[Ll]
 member_id()   { sql_one "SELECT id FROM members WHERE email = ?" "$TEST_EMAIL"; }
 stock()       { sql_one "SELECT stock FROM products WHERE id = ?" "$1"; }
 active_res()  { sql_one "SELECT GROUP_CONCAT(id ORDER BY id) FROM stock_reservations WHERE member_id = ? AND status = 'active'" "$(member_id)"; }
-add_to_cart() {   # 레거시 상세 화면에서 담기 (CSRF 토큰은 상세 화면에서 꺼낸다)
+# CI4 CSRF는 쿠키 방식이라 지금 쿠키 값이 곧 토큰이다 (POST마다 새 토큰으로 바뀐다)
+jar_csrf()    { awk '$6 == "csrf_cookie_name" { v = $7 } END { print v }' "$JAR"; }
+add_to_cart() {   # 상품 상세(5단계 Task 5부터 CI4)에서 담기. 상세를 열면 CI4 토큰 쿠키가 생긴다
     jreq GET "/products/$1"
-    jreq POST /cart_add.php --data-urlencode "_csrf=$(extract_csrf)" --data-urlencode "product_id=$1" \
-        --data-urlencode "quantity=$2" --data-urlencode "return=/cart.php"
+    jreq POST "/products/$1/cart" --data-urlencode "csrf_test_name=$(jar_csrf)" --data-urlencode "quantity=$2"
 }
 
 PID=$(sql_one "SELECT id FROM products WHERE brand = ? AND name = ?" "삼성전자" "DDR5-5600 16GB")   # 62,000원, 재고 넉넉
@@ -292,8 +293,6 @@ spark()       { su -s /bin/sh www-data -c "cd /var/www/app-ci4 && php spark $*";
 item_of()     { sql_one "SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.order_no = ? ORDER BY i.id LIMIT 1" "$1"; }
 item_status() { sql_one "SELECT status FROM order_items WHERE id = ?" "$1"; }
 cancels()     { sql_one "SELECT COUNT(*) FROM payment_cancels c JOIN payments y ON y.id = c.payment_id JOIN orders o ON o.id = y.order_id WHERE o.member_id = ? AND c.order_item_id IS NOT NULL" "$(member_id)"; }
-# CI4 CSRF는 쿠키 방식이라 지금 쿠키 값이 곧 토큰이다 (POST마다 새 토큰으로 바뀐다)
-jar_csrf()    { awk '$6 == "csrf_cookie_name" { v = $7 } END { print v }' "$JAR"; }
 
 # 17. 남은 장바구니(1개)로 두 번째 주문을 결제한다 → 주문 내역에는 결제한 두 주문만 (15의 결제 실패 주문은 없음)
 next; jreq GET /checkout; order_args

@@ -8,9 +8,11 @@ $routes->get('/', 'Home::index');
 // 로그인 회원 확인 (레거시와 공유하는 bm_auth 쿠키 사용)
 $routes->get('api/me', 'Api\Me::show');
 
-// 상품 목록·검색과 목록의 담기 (5단계 Task 4, 레거시에서 이관). 비로그인도 보는 화면이라 member 필터 없음,
-// 담기 POST는 전역 CSRF 필터가 먼저 검사하고 비로그인은 컨트롤러가 로그인 화면으로 보낸다. 상세(/products/{id})는 Task 5까지 레거시
+// 상품 목록·검색(5단계 Task 4)과 상세(Task 5), 담기. 레거시에서 이관. 비로그인도 보는 화면이라 member 필터 없음,
+// 담기 POST는 전역 CSRF 필터가 먼저 검사하고 비로그인은 컨트롤러가 로그인 화면으로 보낸다.
+// 번호 형식(0012·너무 큰 수)은 컨트롤러가 레거시와 같이 404로 거른다
 $routes->get('products', 'Products::index');
+$routes->get('products/(:num)', 'Products::show/$1');
 $routes->post('products/(:num)/cart', 'Products::addToCart/$1');
 
 // 주문서 → 모의 결제창 → 결과 (3단계 Task 4·5). 전부 회원 전용. POST는 전역 CSRF 필터(Filters::$methods)가 먼저 검사한다

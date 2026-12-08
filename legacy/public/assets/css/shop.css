@@ -533,4 +533,20 @@ p.form-error { font-weight: 500; }
     .rating-pins label small { display: none; }   /* 좁은 화면에서는 "4점"만 (낱말은 고른 뒤 핀 색으로 충분) */
 }
 
+/* ===== 상품 스펙표 (5단계 Task 5, CI4 상품 상세) =====
+ * 부품 데이터시트처럼: 왼쪽 항목 이름 칸은 알루미늄 바탕(--silk)의 흐린 글자, 오른쪽 값은 진한 글자 + 숫자 자리 맞춤.
+ * 상품 설명(.desc)과 같은 카드 결로 두고, 설명보다 위에 붙여 "고를 때 보는 정보"로 묶는다. 금색은 슬롯·특가 전용이라 쓰지 않는다 */
+.specs { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); padding: 24px; margin-bottom: 24px; max-width: 75ch; }
+.specs h2 { margin: 0 0 12px; font-size: 18px; }
+.spec-table { width: 100%; border-collapse: collapse; border-bottom: 1px solid var(--solder); font-variant-numeric: tabular-nums; }
+.spec-table th, .spec-table td { padding: 10px 14px; border-top: 1px solid var(--solder); text-align: left; vertical-align: top; }
+.spec-table th { width: 11em; background: var(--silk); color: var(--ink-soft); font-weight: 500; }
+.spec-table td { color: var(--ink); font-weight: 500; }
+.specs-note { margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
+@media (max-width: 640px) {
+    .specs { padding: 20px 16px; }
+    .spec-table th { width: 40%; }
+    .spec-table th, .spec-table td { padding: 9px 10px; }
+}
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

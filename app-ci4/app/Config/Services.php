@@ -126,7 +126,7 @@ class Services extends BaseService
     /**
      * 장바구니 담기 규칙 (5단계 Task 3). 사용: service('cart')
      *
-     * 레거시 cart_add.php와 같은 클래스라 PDO로 연결한다 (specialDeals와 같은 방식). 특가 1인 1개 판단에 같은 PDO의 SpecialDeals를 쓴다.
+     * 레거시 장바구니(cart.php)와 같은 공용 클래스라 PDO로 연결한다 (specialDeals와 같은 방식). 특가 1인 1개 판단에 같은 PDO의 SpecialDeals를 쓴다.
      */
     public static function cart(bool $getShared = true): Cart
     {
