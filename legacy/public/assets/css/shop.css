@@ -549,4 +549,46 @@ p.form-error { font-weight: 500; }
     .spec-table th, .spec-table td { padding: 9px 10px; }
 }
 
+/* ===== 스펙 필터 (5단계 Task 6, CI4 /products?category=…) =====
+ * 왼쪽 필터 칸 + 오른쪽 결과(목록 줄은 그대로). 필터 칸은 데이터시트처럼 조용하게: 항목마다 위 선 하나, 개수는 오른쪽에 숫자 자리 맞춤.
+ * 눈에 띄는 것은 한 곳: 고른 조건 칩 아래 금색 접점(메인 슬롯·주문서 "재고 확보" 띠와 같은 단자) = "지금 꽂혀 있는 조건".
+ * 칩도 브랜드의 4px 모서리를 그대로 쓴다 (둥근 알약 모양 칩은 쓰지 않음) */
+.list-layout { display: grid; grid-template-columns: 220px 1fr; gap: 20px; align-items: start; }
+.list-main { min-width: 0; }
+.filters { margin-bottom: 24px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.filters summary { padding: 12px 16px; font-weight: 700; cursor: pointer; }
+.filter-picked { margin-left: 4px; font-size: 13px; font-weight: 500; color: var(--action); }
+.filter-form { padding: 0 16px 16px; }
+.facet { margin: 0; padding: 12px 0 6px; border: 0; border-top: 1px solid var(--solder); }
+/* float: 테두리 위에 걸치는 legend 기본 위치 대신 칸 안 첫 줄로 */
+.facet legend { float: left; width: 100%; margin: 0 0 4px; padding: 0; font-size: 14px; font-weight: 700; }
+.facet-option { clear: left; display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; cursor: pointer; }
+.facet-option input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--action); cursor: inherit; }
+.facet-name { flex: 1; min-width: 0; }
+.facet-option input:checked ~ .facet-name { color: var(--action); font-weight: 500; }
+.facet-count { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+/* 개수 0: 골라도 결과가 없으니 흐리게 + 누를 수 없음 (글자로도 0이 보인다) */
+.facet-option.is-empty { opacity: .5; cursor: default; }
+.filter-apply { width: 100%; margin-top: 12px; }
+.filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.filter-chip {
+    position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px 10px;
+    background: var(--surface); border: 1px solid var(--action); border-radius: var(--radius);
+    font-size: 13px; font-weight: 500; text-decoration: none;
+}
+.filter-chip::after {
+    content: ""; position: absolute; left: 8px; right: 8px; bottom: 3px; height: 3px;
+    background: repeating-linear-gradient(90deg, var(--gold) 0 3px, transparent 3px 6px);
+}
+.filter-chip .chip-attr { color: var(--ink-soft); font-weight: 400; }
+.filter-chip .chip-x { color: var(--ink-soft); font-size: 15px; line-height: 1; }
+.filter-chip:hover { background: var(--thumb-bg); }
+.filter-chip:hover .chip-x { color: var(--red); }
+.filter-reset { margin-left: 4px; font-size: 14px; color: var(--ink-soft); }
+.filter-reset:hover { color: var(--action); }
+@media (max-width: 900px) {
+    .list-layout { grid-template-columns: 1fr; gap: 0; }
+    .filters { margin-bottom: 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
