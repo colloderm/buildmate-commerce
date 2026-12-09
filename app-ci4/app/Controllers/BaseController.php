@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Services\CompareList;
 use CodeIgniter\Controller;
 use CodeIgniter\HTTP\CLIRequest;
 use CodeIgniter\HTTP\IncomingRequest;
@@ -94,5 +95,74 @@ abstract class BaseController extends Controller
     protected static function likeLiteral(string $value): string
     {
         return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
+    }
+
+    /**
+     * 담기·비교 담기 뒤 돌아갈 주소 (5단계 Task 4~7, 처음엔 Products::cartReturn).
+     * 상품 목록(/products, /products?…), 상세(/products/12), 비교(/compare)만 받는다. 그 밖(다른 사이트·관리자·../)이면 /products.
+     * 화면 폼이 보내는 값이 이 모양뿐이라 넓힐 필요가 없다 (오픈 리다이렉트 방지). 이전 안내 값(cart, max, compare)은 떼어 낸다.
+     */
+    protected function shopReturn(mixed $return): string
+    {
+        if (! is_string($return) || preg_match('#\A(/products(?:/[1-9][0-9]{0,18})?|/compare)(\?[^\x00-\x1F\x7F\\\\]*)?\z#', $return, $match) !== 1) {
+            return '/products';
+        }
+        parse_str((string) parse_url($return, PHP_URL_QUERY), $params);
+        unset($params['cart'], $params['max'], $params['compare']);
+
+        return $match[1] . ($params === [] ? '' : '?' . http_build_query($params));
+    }
+
+    /**
+     * 비교함 (5단계 Task 7): 쿠키를 정리해 읽는다 (CompareList::load = 판매 중·같은 카테고리만).
+     * 쿠키 글자가 정리한 값과 다르면(숨김 상품·조작 값) 지금 응답에 고친 값을 다시 쓴다.
+     *
+     * @return array{ids: list<int>, products: list<array<string, mixed>>, category: array{id: int, slug: string, name: string}|null}
+     */
+    protected function compareBox(): array
+    {
+        $raw = $this->request->getCookie(CompareList::COOKIE);
+        $box = service('compareList')->load(CompareList::parse($raw));
+        $this->keepCompare($this->response, $raw, $box['ids']);
+
+        return $box;
+    }
+
+    /**
+     * 비교함 쿠키 쓰기: 받은 글자와 새 값이 같으면 아무것도 안 하고, 비면 지운다.
+     * HttpOnly(스크립트가 읽을 일 없음)·SameSite=Lax(다른 사이트의 POST에는 안 붙음)·30일. HTTPS 문(시연)에서는 Secure.
+     *
+     * @param list<int> $ids
+     */
+    protected function keepCompare(ResponseInterface $response, mixed $raw, array $ids): void
+    {
+        $value = CompareList::serialize($ids);
+        if ($raw === $value || ($raw === null && $value === '')) {
+            return;
+        }
+        if ($value === '') {
+            $response->deleteCookie(CompareList::COOKIE);
+
+            return;
+        }
+        $response->setCookie(CompareList::COOKIE, $value, CompareList::LIFETIME, '', '/', '', getenv('COOKIE_SECURE') === '1', true, 'Lax');
+    }
+
+    /**
+     * 주소의 ?compare= 이유 코드 → 결과 안내 한 줄 (레이아웃 $shopNotice 모양). 모르는 코드는 null.
+     * 비교함 화면 밖에서는 "비교함 보기" 링크를 붙인다 (담은 뒤 바로 비교하러 갈 수 있게).
+     */
+    protected function compareNotice(array $box, bool $withLink): ?array
+    {
+        $reason  = $this->request->getGet('compare');
+        $message = is_string($reason) ? CompareList::message($reason, $box['category']['name'] ?? null) : null;
+        if ($message === null) {
+            return null;
+        }
+        $notice = ['type' => in_array($reason, ['added', 'removed', 'cleared'], true) ? 'success' : ($reason === 'already' ? 'info' : 'error'), 'message' => $message];
+
+        return $withLink && ! in_array($reason, ['removed', 'cleared', 'unavailable'], true)
+            ? $notice + ['link' => '/compare', 'linkText' => '비교함 보기']
+            : $notice;
     }
 }

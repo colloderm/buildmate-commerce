@@ -14,6 +14,7 @@ use CodeIgniter\HTTP\ResponseInterface;
  * 레거시와 같은 주소·같은 결과·같은 화면이 목표다 (scripts/compare-migration.sh로 이관 전후 비교).
  * 검색 규칙은 App\Services\ProductSearch, 담기 규칙은 레거시와 같은 BuildMate\Shared\Cart가 맡는다.
  * 비로그인도 보는 화면이라 member 필터를 붙이지 않는다. 담기 POST는 전역 CSRF 필터가 먼저 검사한다.
+ * Task 7: 목록·상세에 "비교 담기"와 비교함 막대 (비교함 규칙은 App\Services\CompareList, 담기 POST는 Controllers\Compare)
  */
 class Products extends BaseController
 {
@@ -62,12 +63,14 @@ class Products extends BaseController
         $spec     = array_map(static fn (array $f): array|int => $f['type'] === 'option' ? $f['options'] : $f['value'], $filters);
         $state    = ['category' => $category['slug'] ?? '', 'q' => $query, 'sort' => $sort, 'page' => $page, 'spec' => $spec];
         $heading  = $category['name'] ?? ($query !== '' ? '검색 결과' : '전체 상품');
+        $compare  = $this->compareBox();   // Task 7: 줄마다 "비교 담기/빼기", 아래 비교함 막대
 
         return view('products/index', $layout + [
             'pageTitle'       => $heading,
             'currentCategory' => $category['slug'] ?? null,
             'searchQuery'     => $query,
-            'shopNotice'      => $this->cartNotice(),
+            'shopNotice'      => $this->compareNotice($compare, true) ?? $this->cartNotice(),
+            'compareBox'      => $compare,
             'heading'         => $heading,
             'category'        => $category,
             'query'           => $query,
@@ -106,6 +109,8 @@ class Products extends BaseController
             return $this->shopNotFound('찾는 상품이 없습니다.', $layout);
         }
 
+        $compare = $this->compareBox();   // Task 7: "비교 담기/빼기"와 비교함 막대
+
         // 특가 중이면 특가 가격, 수량은 1개까지 (진짜 검사는 담기(Cart)와 주문서가 한다)
         $deal = service('specialDeals')->active([$productId])[$productId] ?? null;
 
@@ -131,7 +136,8 @@ class Products extends BaseController
         return view('products/show', $layout + [
             'pageTitle'       => $product['name'],
             'currentCategory' => $product['category_slug'],
-            'shopNotice'      => $this->cartNotice(),
+            'shopNotice'      => $this->compareNotice($compare, true) ?? $this->cartNotice(),
+            'compareBox'      => $compare,
             'product'         => $product,
             'deal'            => $deal,
             'maxQuantity'     => Cart::limit((int) $product['stock'], $deal !== null),
@@ -153,7 +159,7 @@ class Products extends BaseController
     public function addToCart(string $id): RedirectResponse
     {
         $productId = self::productId($id);   // 틀린 번호는 0 → Cart가 "판매하지 않는 상품"으로 거부 (레거시 post_int 기본값 0과 같음)
-        $return    = $this->cartReturn($this->request->getPost('return'));
+        $return    = $this->shopReturn($this->request->getPost('return'));
 
         // 비로그인: 로그인 화면으로 보내고, 로그인하면 보던 목록으로 돌아온다 (레거시 login.php가 reason=cart 안내를 보여 줌)
         helper('member');
@@ -186,21 +192,6 @@ class Products extends BaseController
 
         // 스펙 필터 목록은 spec[코드][0]=… 대신 폼이 보내는 것과 같은 spec[코드][]=… 로 (주소가 짧고 폼 제출 결과와 같다)
         return '/products' . ($state === [] ? '' : '?' . preg_replace('/%5B\d+%5D/', '%5B%5D', http_build_query($state)));
-    }
-
-    /**
-     * 담기 뒤 돌아갈 주소: 상품 목록(/products, /products?…)과 상세(/products/12)만 받는다. 그 밖(다른 사이트·관리자·../)이면 /products.
-     * 목록·상세 폼이 보내는 값이 이 모양뿐이라 넓힐 필요가 없다 (오픈 리다이렉트 방지). 이전 안내 값(cart, max)은 떼어 낸다.
-     */
-    private function cartReturn(mixed $return): string
-    {
-        if (! is_string($return) || preg_match('#\A(/products(?:/[1-9][0-9]{0,18})?)(\?[^\x00-\x1F\x7F\\\\]*)?\z#', $return, $match) !== 1) {
-            return '/products';
-        }
-        parse_str((string) parse_url($return, PHP_URL_QUERY), $params);
-        unset($params['cart'], $params['max']);
-
-        return $match[1] . ($params === [] ? '' : '?' . http_build_query($params));
     }
 
     /** 주소의 상품 번호: 레거시 get_int와 같이 1 이상 정수만 (0012·너무 큰 수는 0 = 없는 상품) */

@@ -9,6 +9,7 @@
  *   $total, $totalPages, $products, $deals [상품 번호 => 특가], $listUrl(array 바꿀 값): string 지금 조건의 목록 주소
  *   Task 6 스펙 필터: $filterDefinitions(필터 항목, 카테고리 없으면 빈 배열), $spec [코드 => 고른 선택지 번호 목록 | 구간 값],
  *   $facets [코드 => [선택지 번호 | 구간 값 => 개수]]
+ *   Task 7 비교: $compareBox (비교함: ids, products, category) → 줄마다 "비교 담기/빼기", 아래 비교함 막대
  *
  * 스펙 필터 칸은 카테고리를 골랐을 때만 붙는다. 그 밖의 마크업은 이관 때(레거시와 같은 HTML) 그대로다.
  *
@@ -161,6 +162,8 @@ $this->section('content');
                         <div><span class="stock<?= $stockClass !== '' ? ' ' . $stockClass : '' ?>"><?= esc($stockText) ?></span></div>
                     </div>
                     <?= ShopFormat::priceHtml((int) $product['price'], $deals[(int) $product['id']] ?? null, 'p') ?>
+                    <!-- 담기(또는 품절) 다음에 비교 담기 (Task 7). 담기 폼이 먼저여야 이관 비교 스크립트가 보는 값이 그대로다 -->
+                    <div class="row-actions">
                     <?php if ((int) $product['stock'] > 0): ?>
                         <!-- 1개 담기. 담은 뒤 지금 보는 목록(같은 조건·페이지)으로 돌아온다 -->
                         <form method="post" action="/products/<?= (int) $product['id'] ?>/cart">
@@ -172,6 +175,8 @@ $this->section('content');
                     <?php else: ?>
                         <button class="btn ghost small" type="button" disabled>품절</button>
                     <?php endif; ?>
+                    <?= view('compare/_toggle', ['compareProduct' => $product, 'compareIds' => $compareBox['ids'], 'compareReturn' => $listUrl([])]) ?>
+                    </div>
                 </div>
             <?php endforeach; ?>
         </div>
@@ -196,5 +201,7 @@ $this->section('content');
         </div>
     </div>
     <?php endif; ?>
+
+    <?= view('compare/_bar', ['compareBox' => $compareBox]) /* 비교함 막대 (Task 7, 비교함이 비면 없음) */ ?>
 </main>
 <?php $this->endSection(); ?>

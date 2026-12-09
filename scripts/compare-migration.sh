@@ -15,6 +15,7 @@
 #   - 담기 폼의 주소(action)와 CSRF 칸: 이관한 화면의 POST는 CI4가 받는다 (ADR 002)
 #   - 특가 남은 시간(초 단위로 줄어드는 숫자): 실행 시각마다 다르다. 끝나는 시각 글자는 본다
 #   - 상세의 스펙표: 이관하면서 새로 붙인 것 (Task 5). 내용은 phpunit이 확인한다
+#   - 목록 줄·상세의 "비교 담기" 폼과 비교함 막대: 새로 붙인 것 (Task 7). 돌아갈 주소는 담기 폼 안의 것만 본다
 #
 set -u
 
@@ -83,7 +84,8 @@ foreach ($x->query("//nav[{$cls('sort')}]/a") as $a) {
 }
 foreach ($x->query("//div[{$cls('row')}]") as $row) {
     $name   = $x->query(".//a[{$cls('name')}]", $row)->item(0);
-    $return = $x->query(".//input[@name='return']", $row)->item(0);
+    // 담기 폼 안의 돌아갈 주소만 (Task 7에서 줄마다 "비교 담기" 폼이 생겨, 품절 줄에서 그 폼 값을 읽지 않게 좁힘)
+    $return = $x->query(".//form[contains(@action, '/cart')]//input[@name='return']", $row)->item(0);
     $lines[] = 'row: ' . implode(' | ', [
         $name?->getAttribute('href'),
         $text($x->query(".//*[{$cls('brand')}]", $row)->item(0)),
@@ -113,7 +115,7 @@ if (($buy = $one("//div[{$cls('detail')}]")) !== null) {
         $lines[] = "{$c}: " . $text($x->query(".//*[{$cls($c)}]", $buy)->item(0));
     }
     $qty    = $x->query(".//input[@name='quantity']", $buy)->item(0);
-    $return = $x->query(".//input[@name='return']", $buy)->item(0);
+    $return = $x->query(".//*[{$cls('buy-box')}]//input[@name='return']", $buy)->item(0);   // 담기 칸 안만 (Task 7 비교 담기 폼 제외)
     $lines[] = 'buy: ' . $text($x->query(".//*[{$cls('buy-box')}]//button", $buy)->item(0))
         . ($x->query(".//*[{$cls('buy-box')}]//button[@disabled]", $buy)->length > 0 ? ' [비활성]' : '')
         . ($qty !== null ? " 수량 {$qty->getAttribute('value')}~{$qty->getAttribute('max')}" : '')

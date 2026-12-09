@@ -14,6 +14,11 @@ $routes->get('api/me', 'Api\Me::show');
 $routes->get('products', 'Products::index');
 $routes->get('products/(:num)', 'Products::show/$1');
 $routes->post('products/(:num)/cart', 'Products::addToCart/$1');
+// 상품 비교 (5단계 Task 7): 비교함은 쿠키 bm_compare, 로그인 없이. POST는 전역 CSRF 필터
+$routes->get('compare', 'Compare::index');
+$routes->post('compare/add', 'Compare::add');
+$routes->post('compare/remove', 'Compare::remove');
+$routes->post('compare/clear', 'Compare::clear');
 
 // 주문서 → 모의 결제창 → 결과 (3단계 Task 4·5). 전부 회원 전용. POST는 전역 CSRF 필터(Filters::$methods)가 먼저 검사한다
 $routes->group('checkout', ['filter' => 'member'], static function (RouteCollection $routes): void {

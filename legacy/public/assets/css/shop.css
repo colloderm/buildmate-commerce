@@ -143,7 +143,7 @@ a { color: inherit; }
 .sort a[aria-current="true"] { background: var(--action); color: #fff; }
 .rows { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); margin-bottom: 24px; }
 /* 이미지 | 브랜드·이름·재고 | 가격 | 담기 (네 번째 칸은 2단계 Task 6) */
-.row { display: grid; grid-template-columns: 88px 1fr 160px 88px; gap: 16px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--solder); }
+.row { display: grid; grid-template-columns: 88px 1fr 160px 96px; gap: 16px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--solder); }
 .row form { margin: 0; }
 .row .btn { width: 100%; }
 .row:first-child { border-top: 0; }
@@ -589,6 +589,60 @@ p.form-error { font-weight: 500; }
 @media (max-width: 900px) {
     .list-layout { grid-template-columns: 1fr; gap: 0; }
     .filters { margin-bottom: 12px; }
+}
+
+/* ===== 상품 비교 (5단계 Task 7, CI4 /compare · 목록·상세의 비교 담기와 비교함 막대) =====
+ * 새 색 없음. 강조는 한 곳: 값이 서로 다른 줄. 그 줄만 글자를 진하게, 항목 이름 왼쪽에 금색 접점(슬롯 단자와 같은 --gold)과
+ * "다름" 표시(특가 표시와 같은 모양)를 붙이고, 값이 같은 줄은 흐리게 둔다 → 눈이 차이로 간다. 색만으로 알리지 않도록 "다름"은 글자.
+ * 비교함 막대는 머리글과 같은 그래파이트. 자리 4개를 슬롯 핀으로 보여 주고, 담긴 만큼 금색 (메인 슬롯·별점과 같은 모양). */
+.row-actions { display: grid; gap: 6px; }
+.compare-toggle[aria-pressed="true"] { background: var(--thumb-bg); border-color: var(--action-dark); color: var(--action-dark); }
+.buy .compare-form { margin-top: 12px; }
+
+.compare-bar {
+    position: sticky; bottom: 0; z-index: 5;
+    display: flex; align-items: center; gap: 12px; margin: 24px 0 0; padding: 10px 16px;
+    background: var(--brand); color: var(--brand-ink); border-radius: var(--radius) var(--radius) 0 0;
+}
+.compare-slots { display: inline-flex; gap: 3px; }
+.compare-slots span { width: 6px; height: 16px; border: 1px solid #8A93A3; border-radius: 1px; }
+.compare-slots span.is-on { background: var(--gold); border-color: var(--gold); }
+.compare-bar-count { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.compare-bar-names { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #C5CCD8; }
+.compare-bar .btn { flex: none; }
+
+.compare-page .list-head form { margin: 0; }
+.compare-hint { margin: 0 0 12px; font-size: 14px; color: var(--ink-soft); }
+.compare-hint a { margin-left: 6px; color: var(--action); font-weight: 500; }
+.compare-scroll { overflow-x: auto; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.compare-scroll:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.compare-table { width: 100%; min-width: 640px; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.compare-table th, .compare-table td { padding: 12px 14px; border-top: 1px solid var(--solder); text-align: left; vertical-align: top; }
+.compare-table thead th, .compare-table thead td { border-top: 0; }
+.compare-table thead .compare-corner, .compare-table tbody th { width: 9.5em; }
+/* 항목 이름 열은 옆으로 밀어도 남는다 (바탕을 칠해야 밀려 오는 값이 비치지 않음) */
+.compare-table tbody th, .compare-corner { position: sticky; left: 0; z-index: 1; background: var(--silk); color: var(--ink-soft); font-weight: 500; }
+.compare-product { font-weight: 400; border-left: 1px solid var(--solder); }
+.compare-product .thumb { width: 56px; aspect-ratio: 1; margin-bottom: 8px; border: 1px solid var(--solder); border-radius: var(--radius); }
+.compare-product .name { display: block; margin: 2px 0 6px; font-weight: 500; text-decoration: none; }
+.compare-product .name:hover { text-decoration: underline; }
+.compare-product .price { margin: 0 0 4px; }
+.compare-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.compare-actions form { margin: 0; }
+.compare-table tbody td { color: var(--ink-soft); border-left: 1px solid var(--solder); }
+.compare-table tbody td.is-missing { font-size: 13px; color: #8A93A3; }
+.compare-table tr.is-diff td { color: var(--ink); font-weight: 500; }
+.compare-table tr.is-diff th { color: var(--ink); box-shadow: inset 4px 0 0 var(--gold); }
+.diff-mark { margin-left: 6px; padding: 0 5px; border: 1px solid var(--gold); border-radius: 2px; background: var(--gold-wash); color: var(--gold-ink); font-size: 11px; font-weight: 700; vertical-align: 1px; }
+
+@media (max-width: 640px) {
+    .row .row-actions { grid-column: 2; display: flex; flex-wrap: wrap; }
+    .compare-bar { gap: 8px; padding: 10px 12px; }
+    .compare-bar-names { display: none; }
+    .compare-bar .btn { margin-left: auto; }
+    .compare-table { min-width: 0; width: max-content; }
+    .compare-table thead .compare-corner, .compare-table tbody th { width: 6.5em; }
+    .compare-product, .compare-table tbody td { width: 168px; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
