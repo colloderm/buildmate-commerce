@@ -108,6 +108,9 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->get('rules/(:num)', 'Admin\Rules::show/$1', ['filter' => 'admin:rules.view']);
     $routes->post('rules/(:num)', 'Admin\Rules::update/$1', ['filter' => 'admin:rules.manage']);
     // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
+    // 통계 JSON API (6단계 Task 3): 대시보드 차트가 읽음. 합계뿐이라 모든 역할(dashboard.view)
+    $routes->get('api/stats/(:segment)', 'Admin\Api\Stats::show/$1', ['filter' => 'admin:dashboard.view']);
+
     $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
     $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);
 });

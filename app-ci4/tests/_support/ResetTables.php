@@ -16,6 +16,7 @@ final class ResetTables
 {
     /** 지우는 순서 = 자식 → 부모 */
     private const TABLES = [
+        'stats_daily',          // 외래 키 없음, 통계 일별 집계 (6단계 Task 3)
         'events',               // 외래 키 없음 (6단계 Task 1)
         'build_items',          // 견적·상품을 가리킴 (5단계 Task 10)
         'builds',               // 회원을 가리킴 (5단계 Task 10)

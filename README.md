@@ -59,6 +59,12 @@ nginx에 문이 둘 있습니다(`docker/nginx/templates/default.conf.template`)
    ```
 3. 보기: http://127.0.0.1:8082 (`localhost`가 아니라 `127.0.0.1`: 개발 화면의 로그인 쿠키와 섞이지 않게).
    관리자 화면을 보려면 측정 DB에 관리자를 만듭니다: `docker compose exec -e DB_NAME=buildmate_perf -u www-data -w /var/www/app-ci4 php php spark admin:create --email <이메일> --name <이름> --role owner`
+4. 운영 통계 일별 집계 (Task 3): 지난 날의 매출·퍼널 숫자를 `stats_daily`에 미리 계산해 둡니다. 처음엔 2년 치(측정 DB 약 47초), 그다음부터는 하루 한 번(약 4초).
+   안 돌려도 숫자는 같고 느리기만 합니다. 개발 DB는 `-e DB_NAME=…` 없이 같은 명령.
+   ```bash
+   docker compose exec -e DB_NAME=buildmate_perf -u www-data -w /var/www/app-ci4 php php spark stats:rollup
+   ```
+5. 응답 시간 재기: `scripts/measure-perf.sh <주소…>` (주소마다 5번 중앙값, 관리자 주소면 `PERF_ADMIN_EMAIL`·`PERF_ADMIN_PASSWORD` 환경 변수로 로그인). 결과는 `docs/results/2026-12-performance.md`
 
 기본 규모와 실제 결과 (시드 20261209, 2026-12-09 0시 직전까지, Ryzen 5 5600X·메모리 32GB·MySQL 버퍼 풀 기본 128MB)
 | 표 | 줄 수 | 크기 |
