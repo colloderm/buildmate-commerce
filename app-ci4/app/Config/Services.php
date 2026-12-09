@@ -10,6 +10,7 @@ use App\Services\Checkout;
 use App\Services\CompareList;
 use App\Services\Compatibility\CompatibilityChecker;
 use App\Services\Compatibility\RuleRepository;
+use App\Services\PcBuilder;
 use App\Services\DealCatalog;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
@@ -246,6 +247,16 @@ class Services extends BaseService
         }
 
         return new CompatibilityChecker(db_connect(), static::productSpecs(), static::ruleRepository());
+    }
+
+    /** PC 견적 (5단계 Task 9): 주소의 부품 → 검사 결과·대체 추천·합계. 사용: service('pcBuilder'). 견적 화면과 즉시 검사 API가 같이 쓴다 */
+    public static function pcBuilder(bool $getShared = true): PcBuilder
+    {
+        if ($getShared) {
+            return static::getSharedInstance('pcBuilder');
+        }
+
+        return new PcBuilder(db_connect(), static::compatibilityChecker(), static::specialDeals());
     }
 
     /** 관리자 특가 관리 (4단계 Task 8): 만들기·수정·지금 끝내기·취소 + 작업 로그. 사용: service('dealCatalog') */

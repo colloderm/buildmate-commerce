@@ -82,6 +82,8 @@ $js_version  = (string) filemtime(__DIR__ . '/../public/assets/js/deal-countdown
         foreach (categories() as $_nav_category): ?>
             <a href="/products?category=<?= e($_nav_category['slug']) ?>"<?= $_nav_category['slug'] === $current_category ? ' aria-current="page"' : '' ?>><?= e($_nav_category['name']) ?></a>
         <?php endforeach; ?>
+        <!-- PC 견적 (5단계 Task 9, CI4 /builder): 카테고리가 아니라 오른쪽 끝에 따로 둔다. CI4 레이아웃과 같은 마크업 -->
+        <a class="cat-builder" href="/builder">PC 견적</a>
     </div>
 </nav>
 
