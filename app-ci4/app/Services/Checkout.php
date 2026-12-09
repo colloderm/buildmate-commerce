@@ -304,10 +304,12 @@ final class Checkout
      * 적립금을 줄 금액 비율로 나눈다 (원 미만 버림, 남는 원은 마지막 줄).
      * 합계는 언제나 $points와 같고, 어느 줄도 그 줄 금액을 넘지 않는다 (실결제액이 음수가 되지 않게).
      *
+     * 공개인 이유: 성능 측정용 생성기(Perf\DataGenerator)도 주문을 같은 규칙으로 나눠야 해서 (6단계 Task 2)
+     *
      * @param list<int> $lineTotals
      * @return list<int>
      */
-    private static function splitPoints(int $points, array $lineTotals): array
+    public static function splitPoints(int $points, array $lineTotals): array
     {
         $total  = array_sum($lineTotals);
         $last   = count($lineTotals) - 1;

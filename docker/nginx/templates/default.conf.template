@@ -12,6 +12,7 @@ server {
     set $bm_app_url       "";                   # 비움 = .env의 APP_URL(localhost)
     set $bm_cookie_secure "";                   # 비움 = .env의 COOKIE_SECURE
     set $bm_https         "";                   # http 그대로
+    set $bm_db_name       "";                   # 비움 = .env의 DB_NAME(개발 DB)
     set $bm_php_value     "display_errors=On";
     include /etc/nginx/buildmate/routes.conf;
 }
@@ -24,6 +25,22 @@ server {
     set $bm_app_url       "${DEMO_URL}";        # CI4 이동 주소가 localhost가 아니라 시연 주소로
     set $bm_cookie_secure 1;                    # 시연은 HTTPS라 로그인 쿠키에 Secure
     set $bm_https         on;                   # 방문자는 HTTPS로 들어온다 (CI4가 Secure 쿠키를 쓸 수 있게)
+    set $bm_db_name       "";                   # 시연도 개발 DB
     set $bm_php_value     "display_errors=Off"; # 레거시 에러 메시지에 서버 안 파일 경로·SQL이 보이지 않게
+    include /etc/nginx/buildmate/routes.conf;
+}
+
+# 성능 측정 (6단계 Task 2): http://127.0.0.1:8082 (compose가 127.0.0.1에만 연결 = PC 밖에서 못 들어옴)
+# 같은 코드를 운영 모드로, 대량 시뮬레이션 데이터가 든 측정 DB에 연결한다. 개발·시연 DB는 건드리지 않는다.
+# localhost가 아니라 127.0.0.1로 여는 이유: 쿠키는 포트가 아니라 호스트 이름으로 나뉜다.
+# localhost:8080과 같은 이름으로 열면 개발 DB의 로그인 쿠키·관리자 세션이 측정 DB 화면에 그대로 쓰인다
+server {
+    listen 8082;
+    set $bm_ci_env        production;               # 측정은 운영 모드로 (개발 모드는 툴바·파일 확인 때문에 느림)
+    set $bm_app_url       "http://127.0.0.1:8082";  # CI4 이동 주소
+    set $bm_cookie_secure "";                       # http라 .env 값(0) 그대로
+    set $bm_https         "";
+    set $bm_db_name       buildmate_perf;           # 측정 DB (spark perf:generate로 만듦)
+    set $bm_php_value     "display_errors=Off";
     include /etc/nginx/buildmate/routes.conf;
 }

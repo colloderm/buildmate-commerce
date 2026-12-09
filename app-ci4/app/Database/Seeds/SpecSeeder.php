@@ -3,7 +3,7 @@
 namespace App\Database\Seeds;
 
 use CodeIgniter\Database\Seeder;
-use Config\Services;
+use App\Services\ProductSpecs;
 use RuntimeException;
 
 /**
@@ -115,7 +115,8 @@ class SpecSeeder extends Seeder
 
     public function run()
     {
-        $specs = Services::productSpecs(false);
+        // 시더가 받은 연결로 만든다: 공유 서비스는 기본 DB(개발)에 붙어, 측정 DB에 시드할 때 다른 DB를 건드린다 (6단계 Task 2에서 발견)
+        $specs = new ProductSpecs($this->db);
 
         // 정의와 값을 한 덩어리로: 중간에 멈추면 아무것도 들어가지 않는다
         $this->db->transBegin();
