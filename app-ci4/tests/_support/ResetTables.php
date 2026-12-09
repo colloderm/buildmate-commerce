@@ -33,6 +33,7 @@ final class ResetTables
         'admins',               // 관리자 계정 (4단계 Task 1)
         'auth_tokens',
         'members',
+        'compatibility_rules',  // 스펙 항목을 가리킴 (5단계 Task 8) → spec_attributes보다 먼저
         'product_spec_options', // 상품·항목·선택지를 가리킴 (5단계 Task 1)
         'product_spec_numbers', // 상품·항목을 가리킴 (5단계 Task 1)
         'spec_options',         // 항목을 가리킴 (5단계 Task 1)

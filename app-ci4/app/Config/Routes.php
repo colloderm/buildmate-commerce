@@ -92,6 +92,12 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->post('reviews/(:num)/hide', 'Admin\Reviews::hide/$1', ['filter' => 'admin:reviews.manage']);
     $routes->post('reviews/(:num)/show', 'Admin\Reviews::unhide/$1', ['filter' => 'admin:reviews.manage']);
     $routes->post('reviews/(:num)/reply', 'Admin\Reviews::reply/$1', ['filter' => 'admin:reviews.manage']);
+    // 호환성 규칙 (5단계 Task 8): 보기는 모든 역할(viewer는 읽기 전용), 추가·수정은 rules.manage. new는 (:num)보다 먼저
+    $routes->get('rules', 'Admin\Rules::index', ['filter' => 'admin:rules.view']);
+    $routes->get('rules/new', 'Admin\Rules::new', ['filter' => 'admin:rules.manage']);
+    $routes->post('rules', 'Admin\Rules::create', ['filter' => 'admin:rules.manage']);
+    $routes->get('rules/(:num)', 'Admin\Rules::show/$1', ['filter' => 'admin:rules.view']);
+    $routes->post('rules/(:num)', 'Admin\Rules::update/$1', ['filter' => 'admin:rules.manage']);
     // 내 비밀번호 (Task 2). 모든 관리자가 자기 것만 바꾸므로 첫 화면과 같은 권한
     $routes->get('password', 'Admin\Password::form', ['filter' => 'admin:dashboard.view']);
     $routes->post('password', 'Admin\Password::change', ['filter' => 'admin:dashboard.view']);

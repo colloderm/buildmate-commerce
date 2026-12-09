@@ -511,3 +511,64 @@ body.admin { font-size: 14px; }
 }
 .reply-form textarea[aria-invalid="true"] { border-color: var(--red); }
 .review-side .stock-form .btn.ghost { width: 100%; }
+
+/* ===== 호환성 규칙 (5단계 Task 8) =====
+ * 화면의 중심은 "비교 식" 한 줄: [앞 항목] 기호 [뒤 항목]. 기호 칸은 두 부품을 잇는 소켓처럼 그린다:
+ * 테두리 상자 + 위쪽 금색 접점 줄(관리자 메뉴·특가 기간 막대와 같은 금도금 단자 무늬) + 코발트 기호.
+ * 켜짐/꺼짐 표시는 특가 상태 표시를 그대로 쓴다(켜짐 = 금색 "지금 검사에 꽂혀 있음", 꺼짐 = 점선). 새 색 없음 */
+.rule-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 12px; }
+.rule-head .admin-note { margin: 0; }
+.rule-table .rule-cell { min-width: 18em; max-width: 40em; }
+.rule-table .rule-cell a { font-weight: 500; }
+.rule-table .rule-message { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 12px; line-height: 1.5; }
+.rule-table .rule-values { font-variant-numeric: tabular-nums; }
+.rule-table tr.is-off .rule-cell a, .rule-table tr.is-off .rule-values { color: var(--ink-soft); }
+
+.rule-op {
+    position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 44px; height: 44px; border: 1px solid var(--solder); border-radius: var(--radius); background: var(--silk);
+    color: var(--action); font-size: 22px; font-weight: 700; line-height: 1;
+}
+.rule-op::before {   /* 금색 접점 줄 */
+    content: ""; position: absolute; left: 6px; right: 6px; top: -1px; height: 4px;
+    background: repeating-linear-gradient(90deg, var(--gold) 0 3px, transparent 3px 6px);
+}
+
+/* 종류 고르기: 세 줄짜리 목록, 줄 전체가 링크 */
+.rule-kinds-title { margin: 0 0 12px; font-size: 18px; }
+.rule-kinds { list-style: none; margin: 0; padding: 0; max-width: 720px; display: grid; gap: 8px; }
+.rule-kinds a {
+    display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; align-items: center; padding: 14px 16px;
+    background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); color: var(--ink); text-decoration: none;
+}
+.rule-kinds a:hover { border-color: var(--action); box-shadow: inset 3px 0 0 var(--action); }
+.rule-kinds .rule-op { grid-row: span 2; }
+.rule-kinds strong { font-size: 16px; }
+.rule-kinds .rule-kind-help { color: var(--ink-soft); font-size: 13px; }
+
+/* 규칙 폼: 비교 식 줄 → 종류별 칸 → 안내 문구 → 사용 */
+.rule-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
+.rule-equation {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: start;
+    margin: 0 0 20px; padding: 16px; background: var(--silk); border: 1px solid var(--solder); border-radius: var(--radius);
+}
+.rule-equation .rule-op { margin-top: 22px; background: var(--surface); }   /* 칸 이름 한 줄만큼 내려 선택 상자와 같은 높이에 */
+.rule-term-label { display: block; margin-bottom: 6px; font-weight: 500; }
+.rule-equation select { width: 100%; }
+.rule-formula { margin: 22px 0 0; padding: 10px 12px; border: 1px dashed var(--solder); border-radius: var(--radius); background: var(--surface); color: var(--ink-soft); }
+.rule-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.rule-numbers .money input { max-width: 8em; }
+.rule-numbers .field-hint { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 13px; font-weight: 400; }
+.rule-form textarea {
+    display: block; width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--solder); border-radius: var(--radius);
+    font: inherit; font-weight: 400; line-height: 1.6; resize: vertical;
+}
+.admin-form .rule-fields [aria-invalid="true"] { border-color: var(--red); }
+.rule-fields[disabled] select, .rule-fields[disabled] input, .rule-fields[disabled] textarea { background: var(--silk); color: var(--ink); }
+.rule-fields[disabled] .spec-pick { cursor: default; background: var(--silk); }
+.rule-side-op { margin: 4px 0 8px; color: var(--action); font-size: 40px; font-weight: 700; line-height: 1; }
+@media (max-width: 700px) {
+    .rule-equation { grid-template-columns: 1fr; }
+    .rule-equation .rule-op, .rule-formula { margin-top: 0; }
+    .rule-numbers { grid-template-columns: 1fr; }
+}

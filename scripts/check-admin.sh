@@ -90,6 +90,8 @@ cleanup() {
     sql_one "DELETE FROM products WHERE brand = ? AND name LIKE CONCAT(?, '%')" "$PRODUCT_BRAND" "$IMPORT_NAME" >/dev/null 2>&1 || true
     [ -n "${XDIR:-}" ] && rm -rf "$XDIR"
     sql_one "DELETE FROM members WHERE email = ?" "$CUSTOMER_EMAIL" >/dev/null 2>&1 || true   # 로그인 토큰은 CASCADE
+    # 5단계 Task 8: 36단계가 바꾼 파워 규칙 여유율을 처음 값으로 (로그는 위에서 임시 owner 로그와 함께 지워졌다)
+    [ -n "${RULE_ID:-}" ] && [ -n "${RULE_MARGIN:-}" ] && sql_one "UPDATE compatibility_rules SET params = JSON_SET(params, '$.margin_percent', CAST(? AS UNSIGNED)) WHERE id = ?"         "$RULE_MARGIN" "$RULE_ID" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -646,5 +648,40 @@ req GET "/admin/products/${PRODUCT_ID}"
 post_specs 8코어
 [ "$STATUS" = 422 ] && grep -qF '정수로 적어 주세요' "$BODY" && [ "$(sql_one "SELECT n.value FROM product_spec_numbers n JOIN spec_attributes a ON a.id = n.attribute_id WHERE n.product_id = ? AND a.code = 'cpu.cores'" "$PRODUCT_ID")" = 8 ] && [ "$(spec_logs)" = 1 ]     || fail "틀린 숫자는 422 + 이유, 값·로그 그대로여야 함 (${STATUS})"
 pass "viewer 잠금·403 / owner 스펙 저장 303·값 3줄·로그 '코어 수: (없음) → 8개' / '8코어' → 422, 그대로"
+
+# ===== 5단계 Task 8: 호환성 규칙 (RuleSeeder가 넣은 파워 규칙. 바꾼 여유율은 끝날 때 cleanup이 되돌린다) =====
+rule_margin() { sql_one "SELECT JSON_EXTRACT(params, '$.margin_percent') FROM compatibility_rules WHERE id = ?" "$RULE_ID"; }
+rule_logs() { sql_one "SELECT COUNT(*) FROM admin_action_logs WHERE action = 'rule.update' AND target_id = ?" "$RULE_ID"; }
+post_rule() {   # $1 여유율 → 규칙 폼 POST (나머지 칸은 DB의 지금 값 그대로)
+    local args=() id
+    for id in $(sql_one "SELECT GROUP_CONCAT(j.c SEPARATOR ' ') FROM compatibility_rules r, JSON_TABLE(r.params, '$.consumers[*]' COLUMNS (c INT PATH '$')) j WHERE r.id = ?" "$RULE_ID"); do
+        args+=(--data-urlencode "consumers[]=${id}")
+    done
+    req POST "/admin/rules/${RULE_ID}" --data-urlencode "csrf_test_name=$(csrf)" "${args[@]}"         --data-urlencode "left=$(sql_one "SELECT left_attribute_id FROM compatibility_rules WHERE id = ?" "$RULE_ID")"         --data-urlencode "base_watt=$(sql_one "SELECT JSON_EXTRACT(params, '$.base_watt') FROM compatibility_rules WHERE id = ?" "$RULE_ID")"         --data-urlencode "margin=$1" --data-urlencode "enabled=1"         --data-urlencode "message=$(sql_one "SELECT message FROM compatibility_rules WHERE id = ?" "$RULE_ID")"
+}
+
+# 36. viewer: 규칙 목록·화면은 보이되 추가 링크 없음·칸 잠김, 저장 POST 403 / owner 여유율 저장 → 303·값·로그 1줄,
+#     작업 로그 화면 "호환성 규칙 수정"·"여유율: … → 1.5" / 범위 밖 여유율(9) → 422 + 이유, 값·로그 그대로
+next; RULE_ID=$(sql_one "SELECT id FROM compatibility_rules WHERE kind = 'power_capacity' ORDER BY id LIMIT 1")
+[ -n "$RULE_ID" ] || fail "파워 규칙이 없음: php spark db:seed RuleSeeder를 먼저 실행하세요"
+RULE_MARGIN=$(rule_margin)
+if [ "$RULE_MARGIN" = 150 ]; then NEW_MARGIN=1.6; NEW_PERCENT=160; else NEW_MARGIN=1.5; NEW_PERCENT=150; fi
+: > "$JAR"; login_as "$VIEWER_EMAIL"
+req GET /admin/rules
+[ "$STATUS" = 200 ] && grep -qF '소비전력 합계' "$BODY" && ! grep -qF 'href="/admin/rules/new' "$BODY" || fail "viewer 규칙 목록이 보이지 않거나 추가 링크가 있음 (${STATUS})"
+req GET "/admin/rules/${RULE_ID}"
+[ "$STATUS" = 200 ] && grep -qF '<fieldset disabled class="rule-fields">' "$BODY" && ! grep -qF '>저장</button>' "$BODY" || fail "viewer 규칙 화면이 잠겨 있지 않음 (${STATUS})"
+post_rule "$NEW_MARGIN"
+[ "$STATUS" = 403 ] && [ "$(rule_margin)" = "$RULE_MARGIN" ] || fail "viewer 규칙 POST는 403이고 값이 그대로여야 함 (${STATUS})"
+: > "$JAR"; login_as "$OWNER_EMAIL"
+req GET "/admin/rules/${RULE_ID}"
+post_rule "$NEW_MARGIN"
+[ "$STATUS" = 303 ] && [ "$(location)" = "/admin/rules/${RULE_ID}" ] && [ "$(rule_margin)" = "$NEW_PERCENT" ] && [ "$(rule_logs)" = 1 ] || fail "여유율 저장은 303 + 값 ${NEW_PERCENT} + 로그 1줄이어야 함 (${STATUS})"
+req GET /admin/logs
+grep -qF '호환성 규칙 수정' "$BODY" && grep -qF "→ ${NEW_MARGIN}" "$BODY" || fail "작업 로그 화면에 '호환성 규칙 수정'과 '여유율: … → ${NEW_MARGIN}'이 없음"
+req GET "/admin/rules/${RULE_ID}"
+post_rule 9
+[ "$STATUS" = 422 ] && grep -qF '여유율은 1.0 ~ 3.0' "$BODY" && [ "$(rule_margin)" = "$NEW_PERCENT" ] && [ "$(rule_logs)" = 1 ] || fail "여유율 9는 422 + 이유, 값·로그 그대로여야 함 (${STATUS})"
+pass "viewer 규칙 보기만·POST 403 / owner 여유율 ${NEW_MARGIN} 저장 303·로그 / 여유율 9 → 422, 그대로"
 
 echo "ALL CHECKS PASSED"

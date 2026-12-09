@@ -41,6 +41,8 @@ class Logs extends BaseController
         'review.show'        => '리뷰 다시 보이기',
         'review.reply'       => '리뷰 답변',
         'product.specs'      => '스펙 수정',   // 5단계 Task 2 (카테고리를 바꿔 지운 스펙도 이 종류)
+        'rule.create'        => '호환성 규칙 추가',   // 5단계 Task 8
+        'rule.update'        => '호환성 규칙 수정',
     ];
 
     /**
@@ -49,8 +51,11 @@ class Logs extends BaseController
      * category·brand·price·description: 상품(Task 5. name·status는 위 칸을 같이 쓴다. status는 판매중/숨김), stock: 재고 증감(Task 6, 사유는 reason)
      * file·product_ids: 상품 엑셀 등록(Task 7. 줄 수는 rows를 같이 쓴다)
      * product·deal_price·starts_at·ends_at: 특가(Task 8. product는 그때의 "브랜드 이름": 취소한 특가는 줄이 지워져 여기서만 읽힌다)
+     * kind~message: 호환성 규칙(5단계 Task 8. 값은 RuleRepository가 이미 사람 말로 담았다: "CPU 소켓", "100W", "1.3", "켜짐")
      */
     private const FIELDS = [
+        'kind' => '종류', 'left' => '앞 항목', 'right' => '뒤 항목', 'consumers' => '소비전력 항목', 'base_watt' => '기본 전력',
+        'margin' => '여유율', 'suggest' => '대체 추천', 'enabled' => '사용', 'message' => '안내 문구',
         'product' => '상품', 'deal_price' => '특가 가격', 'starts_at' => '시작', 'ends_at' => '끝',
         'email' => '이메일', 'category' => '카테고리', 'brand' => '브랜드', 'name' => '이름', 'role' => '역할', 'is_active' => '상태',
         'file' => '파일', 'conditions' => '조건', 'rows' => '줄 수', 'product_ids' => '등록한 상품',
@@ -167,6 +172,11 @@ class Logs extends BaseController
 
             return "{$target['name']} ({$target['email']})";
         }
+        if ($row['target_type'] === 'rule') {   // 호환성 규칙(5단계 Task 8): 규칙은 지우지 않으므로 지금 이름으로
+            $rule = service('ruleRepository')->find((int) $row['target_id']);
+
+            return '규칙 #' . $row['target_id'] . ($rule === null ? '' : ' · ' . $rule['name']);
+        }
         if ($row['target_type'] === 'deal') {
             return '특가 #' . $row['target_id'] . ' (취소해 지움)';   // 위 이름 찾기에 없으면 지워진 특가뿐이다
         }
@@ -227,7 +237,7 @@ class Logs extends BaseController
             'starts_at', 'ends_at'          => substr((string) $value, 0, 16),   // 특가 기간: 분까지 (초는 "지금 끝내기"만 가짐)
             'stock'           => number_format((int) $value) . '개',   // Task 6 재고 증감: "재고: 4개 → 9개"
             // 설명은 길 수 있어 앞부분만 (전체 값은 로그 DB에 그대로 있다)
-            'description' => $value === null ? '(없음)' : mb_strimwidth((string) $value, 0, 60, '…'),
+            'description', 'message' => $value === null ? '(없음)' : mb_strimwidth((string) $value, 0, 60, '…'),   // message: 규칙 안내 문구
             'restock'   => $value ? '예' : '아니오',
             'hidden'    => $value ? '숨김' : '보임',   // 리뷰 쇼핑몰 노출 (Task 10)
             // 리뷰 답변은 길 수 있어 앞부분만 (설명과 같다). 처음 쓴 답변의 before는 null
