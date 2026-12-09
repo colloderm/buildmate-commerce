@@ -5,13 +5,14 @@ PHP 쇼핑몰 포트폴리오
 1. `.env.example`을 복사해 `.env`를 만들고 비밀번호 두 개(`MYSQL_ROOT_PASSWORD`, `DB_PASSWORD`)를 채웁니다.
 2. `docker compose up -d --build`
 3. 브라우저에서 http://localhost:8080 접속
-4. (처음 한 번) CI4 패키지 설치, DB 테이블, 샘플 상품·스펙(시뮬레이션)과 체험용 데모 회원 만들기.
+4. (처음 한 번) CI4 패키지 설치, DB 테이블, 샘플 상품·스펙·호환성 규칙(시뮬레이션)과 체험용 데모 회원 만들기.
    패키지(`vendor`)는 속도 때문에 저장소 폴더가 아니라 Docker 볼륨에 설치됩니다([결정 기록 004](docs/decisions/004-dev-volumes.md))
    ```bash
    docker compose exec -e COMPOSER_ALLOW_SUPERUSER=1 -w /var/www/app-ci4 php composer install
    docker compose exec -u www-data -w /var/www/app-ci4 php php spark migrate
    docker compose exec -u www-data -w /var/www/app-ci4 php php spark db:seed CatalogSeeder
    docker compose exec -u www-data -w /var/www/app-ci4 php php spark db:seed SpecSeeder
+   docker compose exec -u www-data -w /var/www/app-ci4 php php spark db:seed RuleSeeder
    docker compose exec -u www-data -w /var/www/app-ci4 php php spark db:seed DemoMemberSeeder
    ```
    체험용 계정: `demo@buildmate.local` / `demo1234!`
@@ -55,3 +56,21 @@ nginx에 문이 둘 있습니다(`docker/nginx/templates/default.conf.template`)
 docker compose exec php bash /var/www/scripts/check-shared-login.sh
 ```
 마지막 줄에 `ALL CHECKS PASSED`가 나오면 통과입니다.
+
+## 5단계: 상품 탐색과 PC 견적
+부품을 찾고, 비교하고, 서로 맞는 조합으로 묶어 주문하는 흐름입니다. 상품 데이터와 스펙은 모두 시뮬레이션입니다.
+- **스펙 필터** (`/products?category=gpu`): 칩셋·메모리·길이 같은 스펙으로 거르고, 조건마다 남는 상품 수(패싯 카운트)를 보여 줍니다
+  스펙 저장 방식은 [결정 기록 005](docs/decisions/005-product-specs.md).
+- **상품 비교** (`/compare`): 같은 카테고리 상품 4개까지 스펙을 나란히 놓고, 값이 다른 줄을 표시합니다.
+- **PC 견적** (`/builder`): 부품 7칸을 고르면 호환성 규칙 5개(CPU 소켓, 메모리 규격, 파워 용량, 폼팩터, 그래픽카드 길이)로 바로 검사하고,
+  맞지 않으면 그 칸에 넣을 수 있는 판매 중인 부품을 추천합니다. 규칙의 값은 관리자 화면(`/admin/rules`)에서 고칩니다.
+- **견적 저장·공유·바로 주문**: 이름을 붙여 저장하면 추측할 수 없는 공유 주소(`/builder/s/…`)가 생기고, 로그인 없이 열 수 있습니다.
+  견적 전체를 장바구니에 담거나 바로 주문서로 갈 수 있습니다.
+- **레거시 이관**: 상품 목록·상세를 주소는 그대로 두고 레거시 PHP에서 CI4로 옮겼습니다. 옮기기 전후 화면 값을 비교해 차이 0줄을 확인했습니다
+  ([이관 기록](docs/migration.md), [결정 기록 006](docs/decisions/006-product-migration.md)).
+
+확인 명령(통과하면 마지막 줄 `ALL CHECKS PASSED` / `차이 없음`):
+```bash
+docker compose exec php bash /var/www/scripts/check-builder.sh
+docker compose exec php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-products.txt list
+```
