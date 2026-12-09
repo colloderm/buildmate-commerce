@@ -8,6 +8,8 @@ use App\Services\AdminActivity;
 use App\Services\AdminAuth;
 use App\Services\Checkout;
 use App\Services\CompareList;
+use App\Services\Compatibility\CompatibilityChecker;
+use App\Services\Compatibility\RuleRepository;
 use App\Services\DealCatalog;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
@@ -224,6 +226,26 @@ class Services extends BaseService
         }
 
         return new CompareList(db_connect(), static::productSpecs());
+    }
+
+    /** 호환성 규칙 읽기·추가·수정 + 작업 로그 (5단계 Task 8). 사용: service('ruleRepository') */
+    public static function ruleRepository(bool $getShared = true): RuleRepository
+    {
+        if ($getShared) {
+            return static::getSharedInstance('ruleRepository');
+        }
+
+        return new RuleRepository(db_connect(), static::adminActivity());
+    }
+
+    /** 견적 부품의 호환성 검사 (5단계 Task 8, 견적 화면은 Task 9). 사용: service('compatibilityChecker') */
+    public static function compatibilityChecker(bool $getShared = true): CompatibilityChecker
+    {
+        if ($getShared) {
+            return static::getSharedInstance('compatibilityChecker');
+        }
+
+        return new CompatibilityChecker(db_connect(), static::productSpecs(), static::ruleRepository());
     }
 
     /** 관리자 특가 관리 (4단계 Task 8): 만들기·수정·지금 끝내기·취소 + 작업 로그. 사용: service('dealCatalog') */

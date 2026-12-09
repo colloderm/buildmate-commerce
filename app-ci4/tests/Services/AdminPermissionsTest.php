@@ -21,6 +21,8 @@ final class AdminPermissionsTest extends CIUnitTestCase
         'products.view'   => [true, true, true],
         'members.view'    => [true, true, true],
         'reviews.view'    => [true, true, true],
+        'rules.view'      => [true, true, true],    // 호환성 규칙 보기 (5단계 Task 8)
+        'rules.manage'    => [true, true, false],   // 호환성 규칙 추가·수정 (5단계 Task 8)
         'orders.manage'   => [true, true, false],   // 상태 변경·취소·환불
         'orders.export'   => [true, true, false],   // 개인정보가 든 엑셀
         'products.manage' => [true, true, false],   // 등록·수정·재고·엑셀 등록·특가
