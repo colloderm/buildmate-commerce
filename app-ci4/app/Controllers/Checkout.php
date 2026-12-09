@@ -45,7 +45,13 @@ class Checkout extends BaseController
 
     public function index(): string|RedirectResponse
     {
-        return $this->form();
+        $page = $this->form();
+        if (is_string($page)) {
+            // 6단계 Task 1: 주문서가 실제로 그려졌을 때만 (빈 장바구니로 돌려보낼 때·제출 실패로 다시 그릴 때는 기록 안 함)
+            $this->track('checkout_enter', $this->response, current_member());
+        }
+
+        return $page;
     }
 
     /**

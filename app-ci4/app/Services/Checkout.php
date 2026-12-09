@@ -30,6 +30,7 @@ final class Checkout
 {
     private readonly StockReservation $reservations;
     private readonly PointLedger $points;
+    private readonly EventLog $events;   // 결제 승인 이벤트 (6단계 Task 1): 같은 연결로 커밋 뒤에 기록
 
     public function __construct(
         private readonly BaseConnection $db,
@@ -38,6 +39,7 @@ final class Checkout
     ) {
         $this->reservations = new StockReservation($db);
         $this->points       = new PointLedger($db);
+        $this->events       = new EventLog($db);
     }
 
     /**
@@ -193,7 +195,7 @@ final class Checkout
      *
      * @throws PageNotFoundException 없는 주문이거나 남의 주문
      */
-    public function approve(int $memberId, string $orderNo): string
+    public function approve(int $memberId, string $orderNo, ?string $visitorId = null): string
     {
         $order   = $this->findOrder($memberId, $orderNo);
         $payment = $this->paymentOf((int) $order['id']);
@@ -248,6 +250,11 @@ final class Checkout
                 ->update(['status' => 'approved', 'approved_at' => $now, 'updated_at' => $now]);
 
             $this->db->transCommit();
+
+            // 6단계 Task 1: 커밋된 승인만 이벤트로 (롤백·망취소·이미 승인된 결제를 다시 누른 요청은 여기까지 오지 않는다)
+            if ($visitorId !== null) {
+                $this->events->record('payment_approved', $visitorId, $memberId, ['order_id' => (int) $order['id']]);
+            }
 
             return 'approved';
         } catch (\Throwable $e) {

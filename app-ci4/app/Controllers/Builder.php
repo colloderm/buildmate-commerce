@@ -58,6 +58,17 @@ class Builder extends BaseController
 
         $saveError = Builds::message((string) $this->request->getGet('save'));
 
+        // 6단계 Task 1: 화면에 보이는 호환성 문제마다 한 줄 (규칙 + 걸린 부품들, 같은 내용은 하루 1번)
+        foreach ($review['problems'] as $problem) {
+            $products = [];
+            foreach ($problem['slots'] as $slot) {
+                if (isset($review['parts'][$slot])) {
+                    $products[] = (int) $review['parts'][$slot]['id'];
+                }
+            }
+            $this->track('build_problem', $this->response, $member, ['data' => ['rule' => (int) $problem['rule'], 'products' => $products]]);
+        }
+
         return view('builder/index', $this->shopLayoutData($member) + [
             'pageTitle'       => 'PC 견적',
             'currentCategory' => 'builder',   // 머리글 "PC 견적" 링크를 지금 화면으로 표시
@@ -114,7 +125,11 @@ class Builder extends BaseController
             return redirect()->to($back . (str_contains($back, '?') ? '&' : '?') . 'save=' . $e->reason, 303);
         }
 
-        return redirect()->to("/builder/s/{$saved['token']}?saved=1", 303);
+        $response = redirect()->to("/builder/s/{$saved['token']}?saved=1", 303);
+        // 6단계 Task 1: 견적→주문 전환율을 셀 때 견적이 지워져도 부품을 알 수 있게 부품 번호를 함께 남긴다
+        $this->track('build_save', $response, $member, ['data' => ['build_id' => (int) $saved['id'], 'products' => array_values($query)]]);
+
+        return $response;
     }
 
     /** GET /builder/s/{토큰} — 공유 화면. 로그인 없이 읽기. 부품은 지금 기준으로 다시 검사 (숨김이 된 부품은 빈칸 + 안내) */
@@ -176,23 +191,29 @@ class Builder extends BaseController
     private function addAll(int $memberId, array $query, bool $checkout = false): RedirectResponse
     {
         $cart  = service('cart');
-        $added = 0;
+        $added = [];   // 담긴 상품 번호
         $skip  = [];
         foreach ($query as $slot => $productId) {
             $result = $cart->add($memberId, $productId, 1);
             if ($result->added) {
-                $added++;
+                $added[] = $productId;
             } else {
                 $skip[$slot] = $result->reason;
             }
         }
         if ($checkout && $skip === []) {
-            return redirect()->to('/checkout', 303);
+            $response = redirect()->to('/checkout', 303);
+        } else {
+            $params   = $query + ['cart' => 'done', 'added' => count($added)] + ($skip === [] ? [] : ['skip' => $skip]) + ($checkout ? ['then' => 'checkout'] : []);
+            $response = redirect()->to('/builder?' . http_build_query($params), 303);
         }
 
-        $params = $query + ['cart' => 'done', 'added' => $added] + ($skip === [] ? [] : ['skip' => $skip]) + ($checkout ? ['then' => 'checkout'] : []);
+        // 6단계 Task 1: 담긴 부품마다 한 줄 (상품 상세에서 담은 것과 같은 종류로 세어 퍼널에 들어간다)
+        foreach ($added as $productId) {
+            $this->track('cart_add', $response, ['id' => $memberId], ['product_id' => $productId, 'data' => ['quantity' => 1]]);
+        }
 
-        return redirect()->to('/builder?' . http_build_query($params), 303);
+        return $response;
     }
 
     /** 주소의 담기 결과 → 안내 한 줄. 주소는 누구나 고칠 수 있으므로 칸·이유·개수는 아는 값만 믿는다 */

@@ -13,6 +13,7 @@ use App\Services\Compatibility\RuleRepository;
 use App\Services\Builds;
 use App\Services\PcBuilder;
 use App\Services\DealCatalog;
+use App\Services\EventLog;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
 use App\Services\PointAdjustment;
@@ -268,6 +269,16 @@ class Services extends BaseService
         }
 
         return new Builds(db_connect(), static::pcBuilder());
+    }
+
+    /** 고객 행동 이벤트 기록 (6단계 Task 1, ADR 007). 사용: service('eventLog'). 방문자 쿠키는 BaseController::track이 다룬다 */
+    public static function eventLog(bool $getShared = true): EventLog
+    {
+        if ($getShared) {
+            return static::getSharedInstance('eventLog');
+        }
+
+        return new EventLog(db_connect());
     }
 
     /** 관리자 특가 관리 (4단계 Task 8): 만들기·수정·지금 끝내기·취소 + 작업 로그. 사용: service('dealCatalog') */
