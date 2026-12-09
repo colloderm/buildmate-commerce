@@ -2,6 +2,7 @@
 #
 # 견적·비교·필터 HTTP 검증 (5단계, Task 6부터 단계를 늘려 간다: Task 7 비교, Task 9~10 견적)
 #         견적(Task 9): /builder 화면, 즉시 검사 API, 추천 적용으로 문제가 사라지는 흐름, 이상한 주소 값
+#         견적 저장(Task 10): 저장 → 비로그인 공유 화면 → 바로 주문 → 내 견적·삭제, 49개에서 10개 세션 동시 저장 → 1개만
 #
 # 무엇을: 실제 HTTP 요청으로 상품 목록 스펙 필터(Task 6)와 상품 비교(Task 7)가 규칙대로 동작하는지 확인한다.
 #         필터: 항목 안 OR·항목끼리 AND, 숫자 구간, 숨김 상품 제외, 이상한 값은 오류 없이 무시
@@ -10,7 +11,8 @@
 # 전제:   CatalogSeeder·SpecSeeder 샘플 데이터 (spark db:seed CatalogSeeder, SpecSeeder)
 # 실행:   docker compose exec php bash /var/www/scripts/check-builder.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 하나라도 실패하면 이유를 출력하고 종료 코드 1
-#         DB는 읽기만 한다. 예외: 견적 담기 검증(21~23단계)의 임시 회원과 그 장바구니는 끝날 때 지운다.
+#         DB는 읽기만 한다. 예외: 견적 담기·저장 검증(21~27단계)의 임시 회원과 그 장바구니·저장 견적은 끝날 때 지운다
+#         (견적은 회원을 지우면 CASCADE로 함께 지워진다).
 #         비교함은 이 스크립트의 쿠키 파일에만 남고 끝나면 지운다
 #
 set -u
@@ -371,5 +373,67 @@ else
     [ "$STATUS" = 303 ] && [ "$(member_cart)" = '3:6' ] || fail "로그인 상태 담기가 수량을 늘리지 않음 ($(member_cart))"
     pass "품절 케이스가 없어 일반 담기만 확인: 수량 2개씩"
 fi
+
+# ==== 견적 저장·공유·바로 주문 (Task 10). 22단계에서 로그인한 임시 회원 그대로 ====
+MEMBER_ID=$(sql_one "SELECT id FROM members WHERE email = ?" "$TEST_EMAIL")
+member_builds() { sql_one "SELECT COUNT(*) FROM builds WHERE member_id = ?" "$MEMBER_ID"; }
+save_post() { jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" "$@" "${BASE}/builder/save"; }
+
+# ---- 24. 저장 → 공유 화면, 공유 화면은 로그인 없이 열리고 이름은 이스케이프, 번호 주소·없는 토큰은 404, CSRF 없으면 403 ----
+next; jreq "${BASE}/builder?${BUILD}"
+grep -q 'action="/builder/save"' "$BODY" || fail "로그인 회원 견적 화면에 저장 폼이 없음"
+jreq -X POST "${BUILD_FIELDS[@]}" --data-urlencode "name=x" "${BASE}/builder/save"
+[ "$STATUS" = 403 ] && [ "$(member_builds)" = 0 ] || fail "CSRF 없는 저장이 403이 아님 (${STATUS})"
+save_post "${BUILD_FIELDS[@]}" --data-urlencode "name=검증 <견적>"
+TOKEN=$(sql_one "SELECT share_token FROM builds WHERE member_id = ? ORDER BY id DESC LIMIT 1" "$MEMBER_ID")
+BUILD_ID=$(sql_one "SELECT id FROM builds WHERE member_id = ? ORDER BY id DESC LIMIT 1" "$MEMBER_ID")
+[ "$STATUS" = 303 ] && [[ "$(location)" == *"/builder/s/${TOKEN}?saved=1" ]] && [ "${#TOKEN}" = 22 ] || fail "저장이 공유 화면으로 가지 않음 (${STATUS} $(location))"
+[ "$(sql_one "SELECT COUNT(*) FROM build_items WHERE build_id = ?" "$BUILD_ID")" = 3 ] || fail "저장한 부품이 3개가 아님"
+get "/builder/s/${TOKEN}"   # 쿠키 없이 = 비로그인
+[ "$STATUS" = 200 ] && grep -q '검증 &lt;견적&gt;' "$BODY" && ! grep -q '검증 <견적>' "$BODY" || fail "비로그인 공유 화면이 안 열리거나 이름이 이스케이프되지 않음 (${STATUS})"
+grep -q 'name="then" value="checkout"' "$BODY" && grep -qF "href=\"/builder?${BUILD//&/&amp;}\"" "$BODY" || fail "공유 화면에 바로 주문·이 견적으로 시작이 없음"
+for path in "/builder/s/${BUILD_ID}" "/builder/s/${TOKEN}x" "/builder/s/AAAAAAAAAAAAAAAAAAAAAA"; do
+    get "$path"
+    [ "$STATUS" = 404 ] || fail "${path}가 404가 아님 (${STATUS})"
+done
+pass "저장 → /builder/s/{22자 토큰}, 비로그인 열람·이름 이스케이프, 번호·틀린 토큰 404, CSRF 없으면 403"
+
+# ---- 25. 바로 주문: 장바구니를 비우고 같은 견적으로 → 3개 담기고 /checkout으로 ----
+next; sql_one "DELETE FROM cart_items WHERE member_id = ?" "$MEMBER_ID" >/dev/null
+build_post "${BUILD_FIELDS[@]}" --data-urlencode "then=checkout"
+[ "$STATUS" = 303 ] && [[ "$(location)" == */checkout ]] && [ "$(member_cart)" = '3:3' ] || fail "바로 주문이 주문서로 가지 않음 (${STATUS} $(location) $(member_cart))"
+pass "바로 주문 → 3개 담김 → 303 /checkout (주문서는 열지 않음: 재고 선점을 남기지 않으려고)"
+
+# ---- 26. 내 견적: 목록 1/50, 없는 번호 삭제 404, 내 견적 삭제 → 공유 주소 404 ----
+next; jreq "${BASE}/builder/saved"
+[ "$STATUS" = 200 ] && grep -q '1/50' "$BODY" && grep -q "/builder/s/${TOKEN}" "$BODY" || fail "내 견적 목록에 저장한 견적이 없음 (${STATUS})"
+jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" "${BASE}/builder/saved/999999999/delete"
+[ "$STATUS" = 404 ] || fail "없는 견적 삭제가 404가 아님 (${STATUS})"
+jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" "${BASE}/builder/saved/${BUILD_ID}/delete"
+[ "$STATUS" = 303 ] && [[ "$(location)" == */builder/saved?deleted=1 ]] && [ "$(member_builds)" = 0 ] || fail "내 견적 삭제 실패 (${STATUS} $(location))"
+get "/builder/s/${TOKEN}"
+[ "$STATUS" = 404 ] || fail "지운 견적의 공유 주소가 아직 열림 (${STATUS})"
+pass "내 견적 1/50 → 없는 번호 404 → 삭제 303 → 공유 주소 404"
+
+# ---- 27. 한도: 49개 저장된 상태에서 10개 세션이 동시에 저장 → 1개만 성공(50개), 나머지는 save=limit ----
+next; NOW_AT="$(date '+%Y-%m-%d %H:%M:%S')"
+sql_one "INSERT INTO builds (member_id, name, share_token, created_at, updated_at)
+    SELECT ?, CONCAT('채우기 ', n * 10 + m), LEFT(REPLACE(UUID(), '-', ''), 22), ?, ?
+      FROM (SELECT 1 n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7) a
+      CROSS JOIN (SELECT 1 m UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7) b" "$MEMBER_ID" "$NOW_AT" "$NOW_AT" >/dev/null
+[ "$(member_builds)" = 49 ] || fail "49개 채우기 실패 ($(member_builds))"
+jreq "${BASE}/builder?${BUILD}"   # CSRF 쿠키 새로 받기
+CSRF=$(jar_cookie csrf_cookie_name)
+BURST="$(mktemp -d)"
+for i in $(seq 1 10); do
+    curl -s -o /dev/null -D "${BURST}/h${i}" -b "$JAR" -X POST --data-urlencode "csrf_test_name=${CSRF}" \
+        "${BUILD_FIELDS[@]}" --data-urlencode "name=동시 ${i}" "${BASE}/builder/save" &
+done
+wait
+SAVED_OK=$(grep -li '^location: .*/builder/s/' "$BURST"/h* | wc -l)
+SAVED_LIMIT=$(grep -li '^location: .*save=limit' "$BURST"/h* | wc -l)
+rm -rf "$BURST"
+[ "$SAVED_OK" = 1 ] && [ "$SAVED_LIMIT" = 9 ] && [ "$(member_builds)" = 50 ] || fail "동시 저장 결과가 1·9·50이 아님 (${SAVED_OK}·${SAVED_LIMIT}·$(member_builds))"
+pass "49개 + 동시 저장 10번 → 성공 1·한도 거부 9, 저장 견적 50개 (회원 줄 FOR UPDATE)"
 
 echo "ALL CHECKS PASSED"

@@ -5,6 +5,7 @@
  * - 회원 정보: 이름, 이메일, 가입일 (본인에게만 보이는 화면이라 이메일을 보여 준다)
  * - 장바구니 요약: 담긴 상품 종류 수
  * - 최근 주문 3건과 적립금 잔액 (3단계 Task 7). 주문 내역 전체·취소·구매 확정은 CI4 화면(/orders)으로 보낸다
+ * - 저장한 견적 최근 3개 (5단계 Task 10). 읽기만 한다: 저장·삭제는 CI4 화면(/builder, /builder/saved)에서
  */
 require_once __DIR__ . '/../inc/bootstrap.php';
 
@@ -34,6 +35,22 @@ $recent_orders = $stmt->fetchAll();
 $stmt = db()->prepare("SELECT COALESCE(SUM(remaining), 0) FROM point_entries WHERE member_id = ? AND type = 'earn' AND expires_at > ?");
 $stmt->execute([$member['id'], date('Y-m-d H:i:s')]);
 $point_balance = (int) $stmt->fetchColumn();
+
+// 저장한 견적 최근 3개와 전체 수 (5단계 Task 10). 표는 CI4 마이그레이션 builds·build_items. 견적 이름은 회원이 쓴 글이라 출력 때 e()
+// 가격·호환성은 견적을 열 때 CI4가 다시 계산하므로 여기서는 이름·날짜·부품 수만 보여 준다
+$stmt = db()->prepare(
+    'SELECT b.name, b.share_token, b.created_at,
+            (SELECT COUNT(*) FROM build_items WHERE build_id = b.id) AS part_count
+       FROM builds b
+      WHERE b.member_id = ?
+      ORDER BY b.id DESC
+      LIMIT 3'
+);
+$stmt->execute([$member['id']]);
+$recent_builds = $stmt->fetchAll();
+$stmt = db()->prepare('SELECT COUNT(*) FROM builds WHERE member_id = ?');
+$stmt->execute([$member['id']]);
+$build_count = (int) $stmt->fetchColumn();
 
 $page_title = '마이페이지';
 require __DIR__ . '/../inc/layout_header.php';
@@ -85,6 +102,26 @@ require __DIR__ . '/../inc/layout_header.php';
             <p class="panel-figure">쓸 수 있는 적립금 <strong><?= number_format($point_balance) ?></strong>원</p>
             <p>구매를 확정하면 결제 금액의 1%가 쌓이고 1년 동안 쓸 수 있습니다. 주문서에서 사용합니다.</p>
             <a class="btn ghost panel-link" href="/points.php">적립금 내역 보기</a>
+        </section>
+
+        <section class="panel">
+            <h2>저장한 견적</h2>
+            <?php if ($recent_builds === []): ?>
+                <p class="panel-figure">저장한 견적이 없습니다.</p>
+                <p>PC 견적에서 부품을 고르고 저장하면 공유 주소가 생깁니다.</p>
+                <a class="btn ghost panel-link" href="/builder">PC 견적 만들기</a>
+            <?php else: ?>
+                <ul class="mini-orders">
+                    <?php foreach ($recent_builds as $build): ?>
+                        <li>
+                            <a href="/builder/s/<?= e($build['share_token']) ?>"><?= e($build['name']) ?></a>
+                            <span>부품 <?= (int) $build['part_count'] ?>개</span>
+                            <span class="amount"><?= e(date('Y.m.d', strtotime($build['created_at']))) ?></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <a class="btn ghost" href="/builder/saved">전체 보기 (<?= $build_count ?>개)</a>
+            <?php endif; ?>
         </section>
     </div>
 </main>

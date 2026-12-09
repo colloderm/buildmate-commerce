@@ -42,12 +42,13 @@ final class PcBuilder
      * 주소 값 → 견적 결과 (화면·API 공용).
      *
      * @param array<string, mixed> $query GET 값 그대로
+     * @param bool $alternatives 대체 추천까지 찾을지. 내 견적 목록처럼 견적 여러 개의 합계·문제 수만 필요하면 false (후보 검사를 건너뜀)
      * @return array{query: array<string, int>, parts: array<string, ?array>, slots: array<string, array{name: string, required: bool, state: string}>,
      *               notices: list<string>, problems: list<array>, unknown: list<array>, pending: list<array>, passed: list<array>,
      *               alternatives: array<string, list<array>>, total: int, missing: list<string>}
      *         부품 모양 = part(): {id, brand, name, price(정가), unit_price(특가면 특가), deal, sold_out}
      */
-    public function review(array $query): array
+    public function review(array $query, bool $alternatives = true): array
     {
         $asked = [];   // 칸 => 주소의 상품 번호
         foreach (self::SLOTS as $slot => $_) {
@@ -84,7 +85,7 @@ final class PcBuilder
             }];
         }
 
-        $ids          = $this->checker->alternatives($chosen, $result);
+        $ids          = $alternatives ? $this->checker->alternatives($chosen, $result) : [];
         $products     = $this->products(array_merge([], ...array_values($ids)));
         $alternatives = array_map(static fn (array $list): array => array_map(static fn (int $id): array => self::part($products[$id]), $list), $ids);
 

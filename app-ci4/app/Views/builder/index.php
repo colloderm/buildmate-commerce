@@ -3,7 +3,7 @@
  * PC 견적 화면 (5단계 Task 9, 설계 5.1, 와이어프레임 ①). 처음부터 CI4 화면, 공통 쇼핑몰 레이아웃을 쓴다.
  *
  * 견적 = 주소. 칸 7개 선택 상자가 GET 폼 하나라 부품을 바꾸면 주소가 바뀌고 서버가 다시 검사해 그린다
- * (builder.js가 고르는 즉시 보냄, JS가 없으면 "검사하기" 버튼). 저장·공유·장바구니 담기는 Task 10.
+ * (builder.js가 고르는 즉시 보냄, JS가 없으면 "검사하기" 버튼). 요약 칸 아래에 장바구니 담기(Task 9)와 견적 저장(Task 10).
  *
  * 디자인 (새 색 없음): 칸 하나 = 메인보드 슬롯 하나. 왼쪽 가장자리의 금색 접점 띠가 상태를 말한다
  *   맞음 = 금색, 바꿔야 함 = 빨강, 확인 불가 = 호박색, 비었음 = 빈 테두리.
@@ -123,6 +123,25 @@ $this->section('content');
                         <p class="summary-line">누르면 로그인 화면으로 갑니다. 로그인하면 바로 담깁니다.</p>
                     <?php endif; ?>
                 </form>
+                <!-- 견적 저장 (Task 10): 이름을 붙여 내 견적에 남기고 공유 주소를 받는다. 비로그인은 로그인하고 이 견적으로 돌아와 다시 누른다 -->
+                <?php if ($member !== null): ?>
+                    <form class="builder-save" method="post" action="/builder/save">
+                        <?= csrf_field() ?>
+                        <?php foreach ($review['query'] as $slot => $id): ?>
+                            <input type="hidden" name="<?= $slot ?>" value="<?= $id ?>">
+                        <?php endforeach; ?>
+                        <label for="build-name">견적 이름 <small>비우면 오늘 날짜</small></label>
+                        <span class="builder-save-row">
+                            <input id="build-name" name="name" maxlength="50" autocomplete="off" placeholder="예: 게임용 견적">
+                            <button class="btn small" type="submit">저장</button>
+                        </span>
+                        <a class="summary-link" href="/builder/saved">내 견적 보기</a>
+                    </form>
+                <?php else: ?>
+                    <p class="builder-save">
+                        <a class="summary-link" href="/login.php?return=<?= rawurlencode('/builder?' . http_build_query($review['query'])) ?>&amp;reason=build">로그인하고 견적 저장하기</a>
+                    </p>
+                <?php endif; ?>
             <?php endif; ?>
         </aside>
     </div>
