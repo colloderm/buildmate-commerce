@@ -111,6 +111,9 @@ class Products extends BaseController
 
         $compare = $this->compareBox();   // Task 7: "비교 담기/빼기"와 비교함 막대
 
+        // 6단계 Task 1: 상품 조회 이벤트 (404는 위에서 이미 돌아갔으므로 판매 중인 상품만, 같은 상품 30분에 1번)
+        $this->track('product_view', $this->response, current_member(), ['product_id' => $productId]);
+
         // 특가 중이면 특가 가격, 수량은 1개까지 (진짜 검사는 담기(Cart)와 주문서가 한다)
         $deal = service('specialDeals')->active([$productId])[$productId] ?? null;
 
@@ -177,7 +180,13 @@ class Products extends BaseController
             $params['max'] = $result->limit;
         }
 
-        return redirect()->to($return . (str_contains($return, '?') ? '&' : '?') . http_build_query($params), 303);   // 303: POST 뒤 GET (PRG)
+        $response = redirect()->to($return . (str_contains($return, '?') ? '&' : '?') . http_build_query($params), 303);   // 303: POST 뒤 GET (PRG)
+        if ($result->added) {
+            // 6단계 Task 1: 담기 성공만 기록. 방문자 쿠키는 리디렉트 응답에 붙여야 브라우저에 간다
+            $this->track('cart_add', $response, $member, ['product_id' => $productId, 'data' => ['quantity' => $quantity]]);
+        }
+
+        return $response;
     }
 
     /**

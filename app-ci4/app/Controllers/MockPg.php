@@ -37,13 +37,16 @@ class MockPg extends BaseController
         $memberId = (int) current_member()['id'];
         $outcome  = $this->request->getPost('outcome');
 
+        $response = redirect()->to($outcome === 'approve' || $outcome === 'fail' ? "/checkout/complete/{$orderNo}" : "/checkout/pay/{$orderNo}");
+
         match ($outcome) {
-            'approve' => service('checkout')->approve($memberId, $orderNo),
+            // 방문자 번호를 넘기면 승인이 커밋됐을 때만 payment_approved 이벤트를 남긴다 (6단계 Task 1)
+            'approve' => service('checkout')->approve($memberId, $orderNo, $this->visitorId($response)),
             'fail'    => service('checkout')->fail($memberId, $orderNo, self::FAIL_REASON),
             // 알 수 없는 값: 아무것도 하지 않고 결제창으로 (내 주문인지는 결제창이 다시 확인한다)
             default   => null,
         };
 
-        return redirect()->to($outcome === 'approve' || $outcome === 'fail' ? "/checkout/complete/{$orderNo}" : "/checkout/pay/{$orderNo}");
+        return $response;
     }
 }

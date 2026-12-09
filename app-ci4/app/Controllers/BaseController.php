@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Services\CompareList;
+use App\Services\EventLog;
 use CodeIgniter\Controller;
 use CodeIgniter\HTTP\CLIRequest;
 use CodeIgniter\HTTP\IncomingRequest;
@@ -29,6 +30,9 @@ abstract class BaseController extends Controller
      */
 
     // protected $session;
+
+    /** 이번 요청의 방문자 번호 (6단계 Task 1). 한 요청에서 이벤트를 여러 번 기록해도 같은 번호를 쓰도록 한 번만 정한다 */
+    private ?string $visitorId = null;
 
     /**
      * @param CLIRequest|IncomingRequest $request
@@ -126,6 +130,39 @@ abstract class BaseController extends Controller
         $this->keepCompare($this->response, $raw, $box['ids']);
 
         return $box;
+    }
+
+    /**
+     * 고객 행동 이벤트 한 줄 (6단계 Task 1, ADR 007). 실패해도 화면은 그대로 (EventLog::record가 예외를 삼킨다).
+     *
+     * @param ResponseInterface $response 실제로 돌려줄 응답. 방문자 쿠키를 처음 만들면 여기에 붙인다
+     *                                    (리디렉트는 별도 응답 객체라 $this->response에 붙이면 브라우저에 가지 않는다)
+     * @param array<string, mixed>|null $member current_member() 값 (비로그인 null)
+     * @param array<string, mixed> $fields product_id · order_id · data
+     */
+    protected function track(string $type, ResponseInterface $response, ?array $member, array $fields = []): void
+    {
+        service('eventLog')->record($type, $this->visitorId($response), $member === null ? null : (int) $member['id'], $fields);
+    }
+
+    /**
+     * 방문자 번호: 쿠키 bm_vid가 올바른 형식이면 그대로, 없거나 틀리면 새로 만들어 응답에 쿠키로 붙인다.
+     * HttpOnly(스크립트가 읽을 일 없음)·SameSite=Lax·1년, HTTPS 문(시연)에서는 Secure. 로그인과 상관없이 같은 값.
+     */
+    protected function visitorId(ResponseInterface $response): string
+    {
+        if ($this->visitorId !== null) {
+            return $this->visitorId;
+        }
+        $cookie = $this->request->getCookie(EventLog::COOKIE);
+        if (EventLog::isVisitorId($cookie)) {
+            return $this->visitorId = $cookie;
+        }
+
+        $this->visitorId = EventLog::newVisitorId();
+        $response->setCookie(EventLog::COOKIE, $this->visitorId, EventLog::LIFETIME, '', '/', '', getenv('COOKIE_SECURE') === '1', true, 'Lax');
+
+        return $this->visitorId;
     }
 
     /**
