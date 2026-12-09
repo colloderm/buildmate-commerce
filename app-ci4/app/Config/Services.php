@@ -7,6 +7,7 @@ use App\Services\AdminAccounts;
 use App\Services\AdminActivity;
 use App\Services\AdminAuth;
 use App\Services\Checkout;
+use App\Services\CompareList;
 use App\Services\DealCatalog;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
@@ -213,6 +214,16 @@ class Services extends BaseService
         }
 
         return new ProductSpecs(db_connect());
+    }
+
+    /** 상품 비교함 규칙: 쿠키 정리·담기·비교표 줄 (5단계 Task 7). 사용: service('compareList') */
+    public static function compareList(bool $getShared = true): CompareList
+    {
+        if ($getShared) {
+            return static::getSharedInstance('compareList');
+        }
+
+        return new CompareList(db_connect(), static::productSpecs());
     }
 
     /** 관리자 특가 관리 (4단계 Task 8): 만들기·수정·지금 끝내기·취소 + 작업 로그. 사용: service('dealCatalog') */

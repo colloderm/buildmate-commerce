@@ -8,6 +8,7 @@
  *
  * 받는 값 (Controllers\Products::show): 레이아웃 값 + $product, $deal(특가|null), $maxQuantity,
  *   $reviewTotal, $reviewAverage, $reviews(최근 20건), $reviewPhotos [리뷰 번호 => 사진 번호 목록], $specs [[항목 이름, 값 글자], …]
+ *   Task 7: $compareBox (비교함) → "비교 담기/빼기"와 아래 비교함 막대
  * 변수 이름은 레이아웃($member, $categories, $category …)과 겹치지 않게 짓는다 (Task 4의 $notice 충돌 참고)
  *
  * @var \CodeIgniter\View\View $this
@@ -61,6 +62,8 @@ $this->section('content');
                     <button class="btn" type="button" disabled>품절</button>
                 </div>
             <?php endif; ?>
+            <!-- 비교 담기 (Task 7). 품절이어도 스펙 비교에는 담을 수 있다 -->
+            <?= view('compare/_toggle', ['compareProduct' => $product, 'compareIds' => $compareBox['ids'], 'compareReturn' => '/products/' . (int) $product['id']]) ?>
         </div>
     </div>
 
@@ -135,5 +138,6 @@ $this->section('content');
         <?php endif; ?>
         <p class="reviews-note">구매를 확정한 고객만 리뷰를 쓸 수 있습니다.</p>
     </section>
+    <?= view('compare/_bar', ['compareBox' => $compareBox]) /* 비교함 막대 (Task 7, 비교함이 비면 없음) */ ?>
 </main>
 <?php $this->endSection(); ?>

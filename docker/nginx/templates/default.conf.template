@@ -11,6 +11,7 @@ server {
     set $bm_ci_env        development;          # 에러 상세·디버그 툴바
     set $bm_app_url       "";                   # 비움 = .env의 APP_URL(localhost)
     set $bm_cookie_secure "";                   # 비움 = .env의 COOKIE_SECURE
+    set $bm_https         "";                   # http 그대로
     set $bm_php_value     "display_errors=On";
     include /etc/nginx/buildmate/routes.conf;
 }
@@ -22,6 +23,7 @@ server {
     set $bm_ci_env        production;           # 디버그 툴바·에러 상세를 외부 방문자에게 보이지 않게
     set $bm_app_url       "${DEMO_URL}";        # CI4 이동 주소가 localhost가 아니라 시연 주소로
     set $bm_cookie_secure 1;                    # 시연은 HTTPS라 로그인 쿠키에 Secure
+    set $bm_https         on;                   # 방문자는 HTTPS로 들어온다 (CI4가 Secure 쿠키를 쓸 수 있게)
     set $bm_php_value     "display_errors=Off"; # 레거시 에러 메시지에 서버 안 파일 경로·SQL이 보이지 않게
     include /etc/nginx/buildmate/routes.conf;
 }
