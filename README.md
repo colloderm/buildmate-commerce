@@ -29,6 +29,7 @@ nginx에 문이 둘 있습니다(`docker/nginx/templates/default.conf.template`)
 |---|---|---|---|---|
 | 80 (`localhost:8080`) | 나(개발) | development (디버그 툴바) | `APP_URL` | 표시 |
 | 8081 (PC 밖으로 안 열림) | Tailscale Funnel → 외부 방문자 | production | `DEMO_URL` | 숨김 |
+| 8082 (`127.0.0.1:8082`, 이 PC 안에서만) | 나(성능 측정) | production, **측정 DB** `buildmate_perf` | `http://127.0.0.1:8082` | 숨김 |
 
 1. (처음 한 번) [Tailscale](https://tailscale.com) 가입 → 관리 화면에서
    - DNS: MagicDNS와 HTTPS Certificates 켜기, tailnet 이름(`xxxx.ts.net`) 확인
@@ -43,6 +44,35 @@ nginx에 문이 둘 있습니다(`docker/nginx/templates/default.conf.template`)
 - 누구나 가입·모의 주문·리뷰(사진 포함)를 할 수 있고 데이터는 이 PC의 개발 DB에 쌓입니다. 데이터는 모두 시뮬레이션입니다.
 - Tailscale 기기 키는 기본 180일마다 만료됩니다. 관리 화면 Machines에서 `buildmate`의 "Disable key expiry"를 켜 두면 다시 로그인하지 않아도 됩니다.
 - 체험 계정은 비밀번호를 5번 틀리면 10분 잠깁니다(로그인 보호 규칙).
+
+## 성능 측정 데이터 (6단계, 시뮬레이션)
+데이터가 많을 때의 속도를 재려고 **측정 전용 DB `buildmate_perf`**에 대량 시뮬레이션 데이터를 만듭니다.
+코드는 같고 연결하는 DB만 다릅니다(nginx 측정 문 8082가 `DB_NAME`만 바꿔 보냄). 개발 DB·테스트 DB·외부 시연은 그대로입니다.
+
+1. (처음 한 번, 이미 만든 MySQL 볼륨이면) 측정 DB와 권한 만들기. 새 볼륨이면 `docker/mysql/init/02-perf-db.sql`이 자동으로 합니다.
+   ```bash
+   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < docker/mysql/init/02-perf-db.sql
+   ```
+2. 만들기 (측정 DB를 **지우고** 처음부터, 같은 옵션이면 같은 데이터). 옵션은 `--orders 10000`처럼 띄어 씁니다.
+   ```bash
+   docker compose exec -u www-data -w /var/www/app-ci4 php php spark perf:generate --seed 20261209 --until 2026-12-09
+   ```
+3. 보기: http://127.0.0.1:8082 (`localhost`가 아니라 `127.0.0.1`: 개발 화면의 로그인 쿠키와 섞이지 않게).
+   관리자 화면을 보려면 측정 DB에 관리자를 만듭니다: `docker compose exec -e DB_NAME=buildmate_perf -u www-data -w /var/www/app-ci4 php php spark admin:create --email <이메일> --name <이름> --role owner`
+
+기본 규모와 실제 결과 (시드 20261209, 2026-12-09 0시 직전까지, Ryzen 5 5600X·메모리 32GB·MySQL 버퍼 풀 기본 128MB)
+| 표 | 줄 수 | 크기 |
+|---|---|---|
+| 주문 / 주문 상품 / 결제 | 1,000,000 / 1,648,168 / 1,000,000 (2년) | 411 / 321 / 152 MB |
+| 이벤트 | 9,121,173 (최근 90일: 조회 809만, 담기 65만, 주문서 22만, 결제 15만, 견적 저장·문제 1.2만) | 1,629 MB |
+| 적립금 원장 / 사용 내역 | 2,098,333 / 255,497 | 491 / 30 MB |
+| 회원 / 상품 / 저장 견적 | 100,000 / 50,039 / 50,000 | 21 / 22 / 11 MB |
+| **전체** | | **약 3.3 GB**, 만드는 데 약 2시간 |
+
+- 모든 값은 시뮬레이션입니다: 회원 이메일 `perf-…@perf.buildmate.test`(로그인 불가), 주소 "시뮬레이션 주소", 주문번호 `BM날짜-P…`.
+- 모양: 2년 동안 0.7→1.3배 성장, 평일·밤 9~10시에 많음, 인기 상품 10%가 절반, 결제 실패 1.5%, 고객 부분 취소 3%, 구매확정 95%.
+  퍼널 비율 조회→담기 8%, 담기→주문서 40%, 주문서→결제 70%. 적립금은 실제 규칙(구매확정 1%, 먼저 적립된 것부터 사용, 1년 뒤 소멸).
+- 만들지 않는 것: 리뷰, 장바구니, 재고 선점, 특가, 관리자.
 
 ## 1단계: 레거시와 CI4의 로그인 공유
 레거시 PHP 화면(로그인, 메인)과 CodeIgniter 4(`/api`, `/admin` 등)가 같은 주소에서 함께 동작합니다.
