@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 레거시 → CI4 이관 전후 비교 (5단계 Task 4~5)
+# 레거시 → CI4 이관 전후 비교 (5단계 Task 4~5, 기준 고정은 Task 11)
 #
 # 무엇을: 정해 둔 주소 목록을 열고, 화면에서 의미 있는 값만 뽑아 한 파일로 남긴다.
 #         상태 코드, 제목, 선택한 카테고리·검색어, 개수, 상품 번호·이름·재고 문구·가격 글자, 정렬·페이지 링크,
@@ -16,6 +16,9 @@
 #   - 특가 남은 시간(초 단위로 줄어드는 숫자): 실행 시각마다 다르다. 끝나는 시각 글자는 본다
 #   - 상세의 스펙표: 이관하면서 새로 붙인 것 (Task 5). 내용은 phpunit이 확인한다
 #   - 목록 줄·상세의 "비교 담기" 폼과 비교함 막대: 새로 붙인 것 (Task 7). 돌아갈 주소는 담기 폼 안의 것만 본다
+# 기준 고정 (Task 11): 기준 파일에는 DealSeeder 특가(RTX 4060 Ti, "12월 10일 12:44까지")가 들어 있다. 레거시 화면을 지워 기준을
+#   다시 기록할 수 없으므로, 실행하는 동안만 그 특가를 "다음에 오는 12월 10일 12:44:30"까지로 맞추고 끝나면 원래 값으로 되돌린다
+#   (화면 글자는 연도 없이 "n월 j일 H:i"라 같은 글자가 나온다). 특가가 이미 끝났어도 언제든 "차이 0줄"을 다시 확인할 수 있다
 #
 set -u
 
@@ -49,9 +52,30 @@ DEAL_ID=$(php -r 'require "/var/www/shared/src/Db.php";
         ->execute([$argv[1], date("Y-m-d H:i:s", time() - 60), "2099-12-31 23:59:00", $now, $now]);
     echo $pdo->lastInsertId();' -- "$DEAL_PRODUCT")
 
+# 기준 고정: DealSeeder 특가를 기록 당시 끝 시각 글자로 맞춘다 (위 "기준 고정"). 원래 시작·끝 시각은 끝날 때 되돌린다
+SEED_DEAL_UNTIL='12-10 12:44:30'   # 기준 파일을 기록할 때의 끝 시각 (연도 없이 월-일 시각)
+SEED_DEAL=$(sql_one "SELECT CONCAT(d.id, '|', d.starts_at, '|', d.ends_at) FROM special_deals d JOIN products p ON p.id = d.product_id
+    WHERE p.name LIKE ? AND d.deal_price = 469000 ORDER BY d.id LIMIT 1" "%RTX 4060 Ti WINDFORCE%")
+if [ -n "$SEED_DEAL" ]; then
+    IFS='|' read -r SEED_DEAL_ID SEED_DEAL_STARTS SEED_DEAL_ENDS <<< "$SEED_DEAL"
+    php -r 'require "/var/www/shared/src/Db.php";
+        $now  = time();
+        $ends = strtotime(date("Y", $now) . "-" . $argv[2]);
+        if ($ends <= $now + 3600) {   // 올해 날짜가 지났거나 곧이면 내년의 같은 날짜·시각 (실행 중에 끝나지 않게 1시간 여유)
+            $ends = strtotime((date("Y", $now) + 1) . "-" . $argv[2]);
+        }
+        BuildMate\Shared\Db::connect(getenv("DB_NAME"))->prepare("UPDATE special_deals SET starts_at = LEAST(starts_at, ?), ends_at = ? WHERE id = ?")
+            ->execute([date("Y-m-d H:i:s", $now - 60), date("Y-m-d H:i:s", $ends), $argv[1]]);' -- "$SEED_DEAL_ID" "$SEED_DEAL_UNTIL"
+else
+    echo "참고: DealSeeder 특가가 없어 기준 고정을 건너뜀 (기준 파일의 RTX 4060 Ti 특가 줄이 차이로 나온다)" >&2
+fi
+
 cleanup() {
     rm -f "$BODY" "$OUT" "$EXTRACT"
     sql_one "DELETE FROM special_deals WHERE id = ?" "$DEAL_ID" >/dev/null 2>&1 || true
+    if [ -n "$SEED_DEAL" ]; then
+        sql_one "UPDATE special_deals SET starts_at = ?, ends_at = ? WHERE id = ?" "$SEED_DEAL_STARTS" "$SEED_DEAL_ENDS" "$SEED_DEAL_ID" >/dev/null 2>&1 || true
+    fi
 }
 trap cleanup EXIT
 
