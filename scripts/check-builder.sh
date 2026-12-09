@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
 # 견적·비교·필터 HTTP 검증 (5단계, Task 6부터 단계를 늘려 간다: Task 7 비교, Task 9~10 견적)
+#         견적(Task 9): /builder 화면, 즉시 검사 API, 추천 적용으로 문제가 사라지는 흐름, 이상한 주소 값
 #
 # 무엇을: 실제 HTTP 요청으로 상품 목록 스펙 필터(Task 6)와 상품 비교(Task 7)가 규칙대로 동작하는지 확인한다.
 #         필터: 항목 안 OR·항목끼리 AND, 숫자 구간, 숨김 상품 제외, 이상한 값은 오류 없이 무시
@@ -9,7 +10,8 @@
 # 전제:   CatalogSeeder·SpecSeeder 샘플 데이터 (spark db:seed CatalogSeeder, SpecSeeder)
 # 실행:   docker compose exec php bash /var/www/scripts/check-builder.sh
 # 결과:   전부 통과하면 마지막 줄 "ALL CHECKS PASSED", 하나라도 실패하면 이유를 출력하고 종료 코드 1
-#         DB는 읽기만 한다 (정리할 것 없음). 비교함은 이 스크립트의 쿠키 파일에만 남고 끝나면 지운다
+#         DB는 읽기만 한다. 예외: 견적 담기 검증(21~23단계)의 임시 회원과 그 장바구니는 끝날 때 지운다.
+#         비교함은 이 스크립트의 쿠키 파일에만 남고 끝나면 지운다
 #
 set -u
 
@@ -18,7 +20,15 @@ BASE="${BASE_URL:-http://nginx}"
 HDR="$(mktemp)"
 BODY="$(mktemp)"
 JAR="$(mktemp)"   # 쿠키 저장 파일 (비교함 bm_compare와 CI4 CSRF 쿠키: 브라우저 역할)
-trap 'rm -f "$HDR" "$BODY" "$JAR"' EXIT
+# 21~23단계(견적 담기)용 임시 회원: 가입 화면으로 만들고, 끝나면 장바구니·회원을 지운다 (로그인 토큰은 CASCADE)
+TEST_EMAIL="builder-$(date +%s)-$$@buildmate.local"
+TEST_PW='builder-pass-1234'
+cleanup() {
+    sql_one "DELETE c FROM cart_items c JOIN members m ON m.id = c.member_id WHERE m.email = ?" "$TEST_EMAIL" >/dev/null 2>&1 || true
+    sql_one "DELETE FROM members WHERE email = ?" "$TEST_EMAIL" >/dev/null 2>&1 || true
+    rm -f "$HDR" "$BODY" "$JAR"
+}
+trap cleanup EXIT
 
 STEP=0
 STATUS=''
@@ -253,5 +263,113 @@ jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" "$
 jreq "${BASE}/compare"
 grep -q '비교할 상품이 없습니다' "$BODY" || fail "비운 뒤 비교 화면이 비어 있지 않음"
 pass "빼기 → ${G2}.${G3}.${G4}, 비우기 → 쿠키 삭제·빈 비교함"
+
+# ==== PC 견적 (Task 9): 화면·즉시 검사 API·추천 적용. 견적은 주소에만 있어 쿠키·DB 변경 없음 ====
+product_like() { sql_one "SELECT id FROM products WHERE name LIKE ? ORDER BY id LIMIT 1" "$1"; }
+B_CPU=$(product_like '코어 i5-14400F%')
+B_BOARD=$(product_like 'TUF GAMING B650-PLUS%')
+B_MEMORY=$(product_like '%DDR4-3200%')
+B_HIDDEN=$(sql_one "SELECT p.id FROM products p JOIN categories c ON c.id = p.category_id WHERE c.slug = 'psu' AND p.status <> 'on_sale' ORDER BY p.id LIMIT 1")
+BUILD="cpu=${B_CPU}&mainboard=${B_BOARD}&memory=${B_MEMORY}"
+# 견적 화면의 "이걸로 바꾸기" 주소들 (머리글·"처음부터 다시"는 물음표 없는 /builder라 걸리지 않는다). &amp; → &
+swap_links() { grep -o 'href="/builder?[^"]*"' "$BODY" | sed 's/^href="//; s/"$//; s/&amp;/\&/g'; }
+# API 응답(JSON)에서 값 하나 꺼내기. 사용: json_get 'PHP 식($j가 디코드한 배열)'
+json_get() { php -r '$j = json_decode(file_get_contents($argv[1]), true); echo eval("return " . $argv[2] . ";");' -- "$BODY" "$1"; }
+
+# ---- 17. 빈 견적 화면 ----
+next; get '/builder'
+[ "$STATUS" = 200 ] || fail "/builder가 200이 아님"
+for slot in cpu mainboard memory gpu storage psu case; do
+    grep -q "name=\"${slot}\"" "$BODY" || fail "칸 ${slot} 선택 상자가 없음"
+done
+grep -q 'href="/builder" aria-current="page"' "$BODY" || fail "머리글 PC 견적이 지금 화면으로 표시되지 않음"
+if [ -n "$B_HIDDEN" ]; then
+    ! grep -q "<option value=\"${B_HIDDEN}\"" "$BODY" || fail "판매 중지 파워 #${B_HIDDEN}이 선택지에 나옴"
+fi
+pass "로그인 없이 /builder 200, 칸 7개, 머리글 aria-current, 판매 중지 상품은 선택지에 없음"
+
+# ---- 18. 문제 2건 견적 → 추천 두 번 적용 → 문제 없음 ----
+next; get "/builder?${BUILD}"
+grep -q '문제 2건' "$BODY" && grep -q 'CPU 소켓 LGA1700 · 메인보드 소켓 AM5' "$BODY" || fail "인텔 CPU + AM5 보드 + DDR4가 문제 2건이 아님"
+FIRST=$(swap_links | head -1)
+[[ "$FIRST" == "/builder?cpu=${B_CPU}&mainboard="*"&memory=${B_MEMORY}" ]] || fail "첫 추천 주소가 메인보드 칸만 바꾼 주소가 아님 (${FIRST})"
+get "$FIRST"
+grep -q '문제 1건' "$BODY" || fail "메인보드 추천을 적용해도 문제 1건이 아님"
+SECOND=$(swap_links | head -1)
+get "$SECOND"
+grep -q '문제 없음' "$BODY" || fail "메모리 추천까지 적용해도 문제가 남음 (${SECOND})"
+pass "문제 2건 → 메인보드 추천(${FIRST#/builder?}) → 1건 → 메모리 추천 → 문제 없음"
+
+# ---- 19. 즉시 검사 API ----
+next; get "/api/builder/check?${BUILD}"
+[ "$STATUS" = 200 ] && grep -qi '^content-type: application/json' "$HDR" || fail "API가 200 JSON이 아님"
+[ "$(json_get 'count($j["problems"])')" = 2 ] || fail "API 문제 수가 2가 아님"
+[ "$(json_get '$j["slots"]["mainboard"]["state"]')" = problem ] || fail "API 메인보드 칸 상태가 problem이 아님"
+ALTS=$(json_get 'count($j["alternatives"]["mainboard"])')
+[ "$ALTS" -ge 1 ] && [ "$ALTS" -le 3 ] || fail "API 메인보드 추천이 1~3개가 아님 (${ALTS})"
+[ "$(json_get 'implode(",", $j["missing"])')" = '파워,케이스' ] || fail "API 빠진 필수 부품이 파워,케이스가 아님"
+[ "$(json_get 'array_key_exists("candidates", $j) ? "y" : "n"')" = n ] || fail "API에 선택 상자 목록이 실림"
+pass "API: 200 JSON, 문제 2·메인보드 problem·추천 ${ALTS}개·빠진 부품 파워,케이스, 선택 목록 없음"
+
+# ---- 20. 이상한 주소 값: 오류 없이 무시, 판매 중지 부품은 빼고 안내 (이름은 안 보임) ----
+next; get "/builder?cpu=abc&gpu[]=1&storage=99999999999999999999&psu=${B_HIDDEN:-999999999}&foo=1"
+[ "$STATUS" = 200 ] || fail "이상한 값에 200이 아님"
+grep -q '고른 파워는 지금 판매하지 않는 상품이라 뺐습니다' "$BODY" || fail "판매 중지 파워 안내가 없음"
+get "/api/builder/check?cpu=abc&gpu[]=1&psu=${B_HIDDEN:-999999999}"
+[ "$STATUS" = 200 ] && [ "$(json_get 'count($j["query"])')" = 0 ] || fail "API가 이상한 값을 무시하지 않음"
+pass "글자·배열·아주 큰 번호·모르는 칸은 무시, 판매 중지 파워는 빼고 안내 (화면·API 200)"
+
+# ==== 견적 전체 장바구니 담기 (Task 9, 사용자 요청): 비로그인 → 로그인 → 돌아오며 담김 ====
+extract_csrf() { sed -n 's/.*name="_csrf" value="\([0-9a-f]*\)".*/\1/p' "$BODY" | head -n 1; }   # 레거시 폼 토큰
+member_cart() { sql_one "SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(c.quantity), 0)) FROM cart_items c JOIN members m ON m.id = c.member_id WHERE m.email = ?" "$TEST_EMAIL"; }
+build_post() { jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" "$@" "${BASE}/builder/cart"; }
+BUILD_FIELDS=(--data-urlencode "cpu=${B_CPU}" --data-urlencode "mainboard=${B_BOARD}" --data-urlencode "memory=${B_MEMORY}")
+
+# ---- 21. 비로그인 담기 → 로그인 화면(돌아올 곳 = 같은 견적 + resume), 담을 견적은 쿠키에. CSRF 없으면 403 ----
+next; : > "$JAR"
+jreq "${BASE}/register.php"
+jreq -X POST "${BASE}/register.php" --data-urlencode "_csrf=$(extract_csrf)" --data-urlencode "email=${TEST_EMAIL}" \
+    --data-urlencode "password=${TEST_PW}" --data-urlencode "password_confirm=${TEST_PW}" --data-urlencode "name=견적검증"
+[ "$(member_cart)" = '0:0' ] && [ -n "$(sql_one "SELECT id FROM members WHERE email = ?" "$TEST_EMAIL")" ] || fail "임시 회원 가입 실패"
+: > "$JAR"   # 가입하면 로그인되므로 쿠키를 비워 비로그인으로
+jreq "${BASE}/builder?${BUILD}"
+grep -q '견적 부품 3개 장바구니에 담기' "$BODY" || fail "담기 버튼이 없음"
+jreq -X POST "${BUILD_FIELDS[@]}" "${BASE}/builder/cart"
+[ "$STATUS" = 403 ] || fail "CSRF 없는 견적 담기가 403이 아님 (${STATUS})"
+build_post "${BUILD_FIELDS[@]}"
+RESUME="/builder?${BUILD}&cart=resume"
+[ "$STATUS" = 303 ] && [[ "$(location)" == *"/login.php?return=$(php -r 'echo rawurlencode($argv[1]);' -- "$RESUME")&reason=cart" ]] || fail "비로그인 담기가 로그인 화면으로 가지 않음 ($(location))"
+grep -qi '^set-cookie: bm_build_cart=.*path=/builder.*HttpOnly' "$HDR" || fail "담을 견적 쿠키(HttpOnly, 경로 /builder)가 없음"
+pass "비로그인 담기 → /login.php?return=…cart=resume&reason=cart + 쿠키 bm_build_cart, CSRF 없으면 403"
+
+# ---- 22. 로그인 → 견적으로 돌아오며 3개 담김 → 결과 안내, 쿠키 지움, 새로고침해도 두 번 안 담김 ----
+next; jreq "${BASE}/login.php?return=$(php -r 'echo rawurlencode($argv[1]);' -- "$RESUME")&reason=cart"
+jreq -X POST "${BASE}/login.php" --data-urlencode "_csrf=$(extract_csrf)" --data-urlencode "email=${TEST_EMAIL}" \
+    --data-urlencode "password=${TEST_PW}" --data-urlencode "return=${RESUME}"
+[ "$(location)" = "$RESUME" ] || fail "로그인 뒤 견적(resume)으로 돌아오지 않음 ($(location))"
+jreq "${BASE}${RESUME}"
+[ "$STATUS" = 303 ] && [[ "$(location)" == *"/builder?${BUILD}&cart=done&added=3" ]] || fail "돌아온 견적이 담기 결과로 가지 않음 (${STATUS} $(location))"
+[ "$(member_cart)" = '3:3' ] || fail "장바구니가 3줄·3개가 아님 ($(member_cart))"
+[ -z "$(jar_cookie bm_build_cart)" ] || fail "담은 뒤에도 bm_build_cart 쿠키가 남음"
+jreq "${BASE}/builder?${BUILD}&cart=done&added=3"
+grep -q '견적 부품 3개를 장바구니에 담았습니다.' "$BODY" && grep -q 'href="/cart.php"' "$BODY" || fail "담기 결과 안내가 없음"
+jreq "${BASE}${RESUME}"
+[ "$STATUS" = 200 ] && [ "$(member_cart)" = '3:3' ] || fail "resume을 다시 열었더니 또 담김 ($(member_cart))"
+pass "로그인 → 견적으로 복귀 → 3개 담김·안내·쿠키 삭제, 다시 열어도 그대로 3개"
+
+# ---- 23. 로그인 상태 담기: 품절 케이스는 거부, 나머지는 수량 +1 ----
+next; SOLD_OUT_CASE=$(sql_one "SELECT p.id FROM products p JOIN categories c ON c.id = p.category_id WHERE c.slug = 'case' AND p.status = 'on_sale' AND p.stock = 0 ORDER BY p.id LIMIT 1")
+if [ -n "$SOLD_OUT_CASE" ]; then
+    build_post "${BUILD_FIELDS[@]}" --data-urlencode "case=${SOLD_OUT_CASE}"
+    [ "$STATUS" = 303 ] && [[ "$(location)" == *"cart=done&added=3&skip%5Bcase%5D=sold_out" ]] || fail "품절 케이스 거부가 결과에 없음 ($(location))"
+    [ "$(member_cart)" = '3:6' ] || fail "나머지 3개가 하나씩 더 담기지 않음 ($(member_cart))"
+    jreq "${BASE}$(location | sed 's#^https\?://[^/]*##')"   # 결과 주소의 경로만 (Location은 APP_URL 절대 주소)
+    grep -q '담지 못한 부품: 케이스(품절)' "$BODY" || fail "담지 못한 부품 안내가 없음"
+    pass "품절 케이스 #${SOLD_OUT_CASE} → 거부·안내, 나머지 3개는 수량 2개씩"
+else
+    build_post "${BUILD_FIELDS[@]}"
+    [ "$STATUS" = 303 ] && [ "$(member_cart)" = '3:6' ] || fail "로그인 상태 담기가 수량을 늘리지 않음 ($(member_cart))"
+    pass "품절 케이스가 없어 일반 담기만 확인: 수량 2개씩"
+fi
 
 echo "ALL CHECKS PASSED"

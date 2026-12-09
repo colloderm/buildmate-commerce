@@ -665,6 +665,8 @@ post_rule() {   # $1 여유율 → 규칙 폼 POST (나머지 칸은 DB의 지�
 next; RULE_ID=$(sql_one "SELECT id FROM compatibility_rules WHERE kind = 'power_capacity' ORDER BY id LIMIT 1")
 [ -n "$RULE_ID" ] || fail "파워 규칙이 없음: php spark db:seed RuleSeeder를 먼저 실행하세요"
 RULE_MARGIN=$(rule_margin)
+# 로그는 늘어난 수로 본다: 개발 DB에는 사람이 화면에서 바꾼 규칙 로그가 이미 있을 수 있다 (Task 9에서 고침)
+RULE_LOGS_BEFORE=$(rule_logs)
 if [ "$RULE_MARGIN" = 150 ]; then NEW_MARGIN=1.6; NEW_PERCENT=160; else NEW_MARGIN=1.5; NEW_PERCENT=150; fi
 : > "$JAR"; login_as "$VIEWER_EMAIL"
 req GET /admin/rules
@@ -676,12 +678,12 @@ post_rule "$NEW_MARGIN"
 : > "$JAR"; login_as "$OWNER_EMAIL"
 req GET "/admin/rules/${RULE_ID}"
 post_rule "$NEW_MARGIN"
-[ "$STATUS" = 303 ] && [ "$(location)" = "/admin/rules/${RULE_ID}" ] && [ "$(rule_margin)" = "$NEW_PERCENT" ] && [ "$(rule_logs)" = 1 ] || fail "여유율 저장은 303 + 값 ${NEW_PERCENT} + 로그 1줄이어야 함 (${STATUS})"
+[ "$STATUS" = 303 ] && [ "$(location)" = "/admin/rules/${RULE_ID}" ] && [ "$(rule_margin)" = "$NEW_PERCENT" ] && [ "$(rule_logs)" = "$((RULE_LOGS_BEFORE + 1))" ] || fail "여유율 저장은 303 + 값 ${NEW_PERCENT} + 로그 1줄이어야 함 (${STATUS})"
 req GET /admin/logs
 grep -qF '호환성 규칙 수정' "$BODY" && grep -qF "→ ${NEW_MARGIN}" "$BODY" || fail "작업 로그 화면에 '호환성 규칙 수정'과 '여유율: … → ${NEW_MARGIN}'이 없음"
 req GET "/admin/rules/${RULE_ID}"
 post_rule 9
-[ "$STATUS" = 422 ] && grep -qF '여유율은 1.0 ~ 3.0' "$BODY" && [ "$(rule_margin)" = "$NEW_PERCENT" ] && [ "$(rule_logs)" = 1 ] || fail "여유율 9는 422 + 이유, 값·로그 그대로여야 함 (${STATUS})"
+[ "$STATUS" = 422 ] && grep -qF '여유율은 1.0 ~ 3.0' "$BODY" && [ "$(rule_margin)" = "$NEW_PERCENT" ] && [ "$(rule_logs)" = "$((RULE_LOGS_BEFORE + 1))" ] || fail "여유율 9는 422 + 이유, 값·로그 그대로여야 함 (${STATUS})"
 pass "viewer 규칙 보기만·POST 403 / owner 여유율 ${NEW_MARGIN} 저장 303·로그 / 여유율 9 → 422, 그대로"
 
 echo "ALL CHECKS PASSED"

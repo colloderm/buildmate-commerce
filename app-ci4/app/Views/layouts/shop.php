@@ -71,6 +71,8 @@ $shopNotice      ??= null;   // shop 접두사: 화면 변수와 이름이 겹�
         <?php foreach ($categories as $category): ?>
             <a href="/products?category=<?= esc($category['slug'], 'url') ?>"<?= $category['slug'] === $currentCategory ? ' aria-current="page"' : '' ?>><?= esc($category['name']) ?></a>
         <?php endforeach; ?>
+        <!-- PC 견적 (5단계 Task 9): 레거시 머리글과 같은 마크업. 견적 화면에서는 지금 화면으로 표시 -->
+        <a class="cat-builder" href="/builder"<?= $currentCategory === 'builder' ? ' aria-current="page"' : '' ?>>PC 견적</a>
     </div>
 </nav>
 

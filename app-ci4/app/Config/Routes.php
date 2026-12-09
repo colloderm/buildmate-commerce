@@ -19,6 +19,10 @@ $routes->get('compare', 'Compare::index');
 $routes->post('compare/add', 'Compare::add');
 $routes->post('compare/remove', 'Compare::remove');
 $routes->post('compare/clear', 'Compare::clear');
+// PC 견적 (5단계 Task 9): 견적은 주소에만 있다(?cpu=1&mainboard=5…), 로그인 없이. 즉시 검사 API는 같은 결과를 JSON으로
+$routes->get('builder', 'Builder::index');
+$routes->post('builder/cart', 'Builder::cart');   // 견적 전체 장바구니 담기 (비로그인은 로그인 뒤 담김). CSRF는 전역 필터
+$routes->get('api/builder/check', 'Api\Builder::check');
 
 // 주문서 → 모의 결제창 → 결과 (3단계 Task 4·5). 전부 회원 전용. POST는 전역 CSRF 필터(Filters::$methods)가 먼저 검사한다
 $routes->group('checkout', ['filter' => 'member'], static function (RouteCollection $routes): void {
