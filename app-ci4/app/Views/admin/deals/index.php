@@ -77,13 +77,7 @@ $pageUrl = static fn (int $n): string => '/admin/deals?' . http_build_query($que
             <?php endforeach ?>
         </tbody>
     </table>
-    <?php if ($pages > 1): ?>
-        <nav class="pager" aria-label="특가 목록 페이지">
-            <?php for ($i = 1; $i <= $pages; $i++): ?>
-                <a href="<?= esc($pageUrl($i)) ?>"<?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a>
-            <?php endfor ?>
-        </nav>
-    <?php endif ?>
+    <?= view('_pager', ['page' => $page, 'pages' => $pages, 'url' => $pageUrl, 'label' => '특가 목록 페이지']) /* 10개 묶음 (6단계) */ ?>
 <?php endif ?>
 <p class="admin-note">특가는 시작 시각부터 끝 시각 전까지 쇼핑몰 가격에 바로 쓰입니다. 1인 1개, 수량은 상품 재고를 그대로 씁니다. 팔린 수는 결제까지 끝난 주문만 셉니다.</p>
 <?php $this->endSection() ?>

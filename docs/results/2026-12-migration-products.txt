@@ -30,7 +30,6 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
-page: 다음 /products?page=2
 == /products|category=cpu
 status: 200
 title: CPU - BuildMate
@@ -247,7 +246,6 @@ row: /products/36 | 인텔 | 코어 울트라5 245K 정품 | 재고 있음 | 389
 row: /products/37 | MSI | PRO B760M-A WIFI DDR5 | 재고 있음 | 199,000원 | 담기 → /products?page=2
 row: /products/38 | PowerColor | 라데온 RX 7600 Fighter 8GB | 재고 있음 | 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음 | 담기 → /products?page=2
 row: /products/39 | 씨게이트 | 바라쿠다 HDD 2TB (ST2000DM008) | 재고 있음 | 85,000원 | 담기 → /products?page=2
-page: 이전 /products
 page: 1 /products
 page: 2 /products?page=2 [현재]
 == /products|page=0
@@ -282,7 +280,6 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
-page: 다음 /products?page=2
 == /products|page=abc
 status: 200
 title: 전체 상품 - BuildMate
@@ -315,7 +312,6 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
-page: 다음 /products?page=2
 == /products|page=999
 status: 200
 title: 전체 상품 - BuildMate
@@ -328,7 +324,8 @@ sort: 높은 가격순 /products?sort=price_desc
 sort: 이름순 /products?sort=name
 empty: 이 페이지에는 상품이 없습니다. 첫 페이지로
 empty-link: /products
-page: 이전 /products?page=998
+page: 1 /products
+page: 2 /products?page=2
 == /products|page[]=1
 status: 200
 title: 전체 상품 - BuildMate
@@ -361,7 +358,6 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
-page: 다음 /products?page=2
 == /products|q=삼성 990
 status: 200
 title: 검색 결과 - BuildMate
@@ -569,7 +565,6 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
-page: 다음 /products?page=2
 == /products|q[]=RTX
 status: 200
 title: 전체 상품 - BuildMate
@@ -602,7 +597,6 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
-page: 다음 /products?page=2
 == /products|category=psu|q=없는상품이름
 status: 200
 title: 파워 - BuildMate

@@ -77,13 +77,7 @@ $pageUrl = static fn (int $n): string => '/admin/products?' . http_build_query($
             <?php endforeach ?>
         </tbody>
     </table>
-    <?php if ($pages > 1): ?>
-        <nav class="pager" aria-label="상품 목록 페이지">
-            <?php for ($i = 1; $i <= $pages; $i++): ?>
-                <a href="<?= esc($pageUrl($i)) ?>"<?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a>
-            <?php endfor ?>
-        </nav>
-    <?php endif ?>
+    <?= view('_pager', ['page' => $page, 'pages' => $pages, 'url' => $pageUrl, 'label' => '상품 목록 페이지']) /* 10개 묶음 (6단계) */ ?>
 <?php endif ?>
 <p class="admin-note">숨긴 상품은 쇼핑몰 목록·검색·상세·장바구니에 보이지 않습니다. 재고는 판매로 줄고 취소·반품으로 늘어납니다.</p>
 <?php $this->endSection() ?>
