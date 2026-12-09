@@ -14,6 +14,7 @@ use App\Services\Builds;
 use App\Services\PcBuilder;
 use App\Services\DealCatalog;
 use App\Services\EventLog;
+use App\Services\Stats;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
 use App\Services\PointAdjustment;
@@ -269,6 +270,16 @@ class Services extends BaseService
         }
 
         return new Builds(db_connect(), static::pcBuilder());
+    }
+
+    /** 운영 통계 (6단계 Task 3): 대시보드·통계 API가 같이 씀. 사용: service('stats') */
+    public static function stats(bool $getShared = true): Stats
+    {
+        if ($getShared) {
+            return static::getSharedInstance('stats');
+        }
+
+        return new Stats(db_connect());
     }
 
     /** 고객 행동 이벤트 기록 (6단계 Task 1, ADR 007). 사용: service('eventLog'). 방문자 쿠키는 BaseController::track이 다룬다 */
