@@ -44,13 +44,7 @@ $pageUrl = static fn (int $n): string => '/admin/members?' . http_build_query(($
             <?php endforeach ?>
         </tbody>
     </table>
-    <?php if ($pages > 1): ?>
-        <nav class="pager" aria-label="회원 목록 페이지">
-            <?php for ($i = 1; $i <= $pages; $i++): ?>
-                <a href="<?= esc($pageUrl($i)) ?>"<?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a>
-            <?php endfor ?>
-        </nav>
-    <?php endif ?>
+    <?= view('_pager', ['page' => $page, 'pages' => $pages, 'url' => $pageUrl, 'label' => '회원 목록 페이지']) /* 10개 묶음 (6단계) */ ?>
 <?php endif ?>
 <p class="admin-note">
     적립금 잔액은 지금 쓸 수 있는 금액(소멸일이 지나지 않은 적립금)입니다. 결제한 주문은 결제가 승인된 주문만 셉니다.

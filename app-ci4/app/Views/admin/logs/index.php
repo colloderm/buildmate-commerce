@@ -65,13 +65,7 @@ $pageUrl = static fn (int $n): string => '/admin/logs?' . http_build_query(array
         </tbody>
     </table>
 
-    <?php if ($pages > 1): ?>
-        <nav class="pager" aria-label="작업 로그 페이지">
-            <?php for ($i = 1; $i <= $pages; $i++): ?>
-                <a href="<?= esc($pageUrl($i)) ?>"<?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a>
-            <?php endfor ?>
-        </nav>
-    <?php endif ?>
+    <?= view('_pager', ['page' => $page, 'pages' => $pages, 'url' => $pageUrl, 'label' => '작업 로그 페이지']) /* 10개 묶음 (6단계) */ ?>
 <?php endif ?>
 <p class="admin-note">작업 로그는 지우거나 고칠 수 없습니다. 비밀번호 값은 어디에도 남기지 않습니다.</p>
 <?php $this->endSection() ?>

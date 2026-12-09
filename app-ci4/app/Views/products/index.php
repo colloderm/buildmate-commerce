@@ -182,20 +182,7 @@ $this->section('content');
         </div>
     <?php endif; ?>
 
-    <?php if ($totalPages > 1): ?>
-        <!-- 현재 페이지 앞뒤 2쪽까지만 번호를 보여 준다 -->
-        <nav class="pager" aria-label="페이지">
-            <?php if ($page > 1): ?>
-                <a href="<?= esc($listUrl(['page' => $page - 1])) ?>">이전</a>
-            <?php endif; ?>
-            <?php for ($n = max(1, $page - 2); $n <= min($totalPages, $page + 2); $n++): ?>
-                <a href="<?= esc($listUrl(['page' => $n])) ?>"<?= $n === $page ? ' aria-current="page"' : '' ?>><?= $n ?></a>
-            <?php endfor; ?>
-            <?php if ($page < $totalPages): ?>
-                <a href="<?= esc($listUrl(['page' => $page + 1])) ?>">다음</a>
-            <?php endif; ?>
-        </nav>
-    <?php endif; ?>
+    <?= view('_pager', ['page' => $page, 'pages' => $totalPages, 'url' => static fn (int $n): string => $listUrl(['page' => $n]), 'label' => '페이지']) /* 10개 묶음 (6단계) */ ?>
 
     <?php if ($hasFilters): ?>
         </div>

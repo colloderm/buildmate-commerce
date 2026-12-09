@@ -99,13 +99,7 @@ $field = static function (string $action, string $name) use ($form): array {
                         <?php endforeach ?>
                     </tbody>
                 </table>
-                <?php if ($pages > 1): ?>
-                    <nav class="pager" aria-label="적립금 원장 페이지">
-                        <?php for ($i = 1; $i <= $pages; $i++): ?>
-                            <a href="<?= esc($pageUrl($i)) ?>"<?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a>
-                        <?php endfor ?>
-                    </nav>
-                <?php endif ?>
+                <?= view('_pager', ['page' => $page, 'pages' => $pages, 'url' => $pageUrl, 'label' => '적립금 원장 페이지']) /* 10개 묶음 (6단계) */ ?>
             <?php endif ?>
         </section>
     </div>

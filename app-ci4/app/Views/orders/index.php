@@ -44,13 +44,7 @@ use App\Services\OrderStatus;
             <?php endforeach; ?>
         </ul>
 
-        <?php if ($pages > 1): ?>
-            <nav class="pager" aria-label="주문 내역 페이지">
-                <?php for ($i = 1; $i <= $pages; $i++): ?>
-                    <a href="/orders?page=<?= $i ?>"<?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a>
-                <?php endfor; ?>
-            </nav>
-        <?php endif; ?>
+        <?= view('_pager', ['page' => $page, 'pages' => $pages, 'url' => static fn (int $n): string => '/orders?page=' . $n, 'label' => '주문 내역 페이지']) /* 10개 묶음 (6단계) */ ?>
     <?php endif; ?>
 </main>
 <?= $this->endSection() ?>

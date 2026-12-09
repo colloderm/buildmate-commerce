@@ -92,13 +92,7 @@ $bulkFrom = $filters['status'] === 'awaiting' ? OrderStatus::PAID : $filters['st
         </form>
     <?php endif ?>
 
-    <?php if ($pages > 1): ?>
-        <nav class="pager" aria-label="주문 목록 페이지">
-            <?php for ($i = 1; $i <= $pages; $i++): ?>
-                <a href="<?= esc($pageUrl($i)) ?>"<?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a>
-            <?php endfor ?>
-        </nav>
-    <?php endif ?>
+    <?= view('_pager', ['page' => $page, 'pages' => $pages, 'url' => $pageUrl, 'label' => '주문 목록 페이지']) /* 10개 묶음 (6단계) */ ?>
 <?php endif ?>
 <p class="admin-note">
     상태는 주문 상품들의 상태로 정합니다(고객 주문 내역과 같은 기준). 상태로 찾으면 그 상태인 상품이 하나라도 있는 주문이 나옵니다.

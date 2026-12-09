@@ -81,13 +81,7 @@ $pageUrl = static fn (int $n): string => '/admin/reviews?' . http_build_query($q
             <?php endforeach ?>
         </tbody>
     </table>
-    <?php if ($pages > 1): ?>
-        <nav class="pager" aria-label="리뷰 목록 페이지">
-            <?php for ($i = 1; $i <= $pages; $i++): ?>
-                <a href="<?= esc($pageUrl($i)) ?>"<?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a>
-            <?php endfor ?>
-        </nav>
-    <?php endif ?>
+    <?= view('_pager', ['page' => $page, 'pages' => $pages, 'url' => $pageUrl, 'label' => '리뷰 목록 페이지']) /* 10개 묶음 (6단계) */ ?>
 <?php endif ?>
 <p class="admin-note">숨긴 리뷰는 쇼핑몰 상품 상세의 목록·평균 별점·사진에서 빠집니다. 리뷰를 누르면 숨기거나 답변할 수 있습니다.</p>
 <?php $this->endSection() ?>
