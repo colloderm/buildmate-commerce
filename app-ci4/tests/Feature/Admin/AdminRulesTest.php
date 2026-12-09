@@ -104,6 +104,27 @@ final class AdminRulesTest extends CIUnitTestCase
         $this->assertStringNotContainsString('href="/admin/rules/new', $body, 'viewer에게는 추가 링크가 없다');
     }
 
+    public function test_list_shows_how_often_saved_builds_hit_each_rule(): void
+    {
+        // 저장 견적 둘: 인텔 CPU + AM5 보드(소켓 문제), 인텔 CPU + Z790 보드(문제 없음) (5단계 Task 10)
+        $now = date('Y-m-d H:i:s');
+        db_connect()->table('members')->insert(['email' => 'saver@test.local', 'password_hash' => 'x', 'name' => '회원', 'created_at' => $now, 'updated_at' => $now]);
+        $member  = (int) db_connect()->insertID();
+        $product = static fn (string $name): string => (string) db_connect()->table('products')->select('id')->like('name', $name, 'after')->get()->getRow()->id;
+        service('builds')->save($member, '소켓 안 맞음', ['cpu' => $product('코어 i5-14400F'), 'mainboard' => $product('TUF GAMING B650')]);
+        service('builds')->save($member, '맞음', ['cpu' => $product('코어 i5-14400F'), 'mainboard' => $product('PRIME Z790-P D5')]);
+        $this->loginAs('viewer');
+
+        $body = $this->body($this->get('/admin/rules'));
+
+        $this->assertStringContainsString('저장된 견적 2개', $body);
+        $socket = array_values(array_filter(Services::ruleRepository(false)->all(), static fn (array $rule): bool => $rule['kind'] === 'option_match' && str_starts_with($rule['name'], 'CPU 소켓')))[0];
+        $this->assertSame(1, preg_match('#<tr data-rule="' . $socket['id'] . '"[^>]*>(.*?)</tr>#s', $body, $row));
+        $this->assertStringContainsString('<td class="num rule-hits">1건</td>', $row[1]);
+        $this->assertSame(1, preg_match('#<tr data-rule="' . $this->powerRule()['id'] . '"[^>]*>(.*?)</tr>#s', $body, $row));
+        $this->assertStringContainsString('<td class="num rule-hits">0건</td>', $row[1]);
+    }
+
     // ----- 수정 -----
 
     public function test_operator_changes_the_margin_and_sees_the_result(): void

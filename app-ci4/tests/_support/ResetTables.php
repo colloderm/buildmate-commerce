@@ -16,6 +16,8 @@ final class ResetTables
 {
     /** 지우는 순서 = 자식 → 부모 */
     private const TABLES = [
+        'build_items',          // 견적·상품을 가리킴 (5단계 Task 10)
+        'builds',               // 회원을 가리킴 (5단계 Task 10)
         'review_photos',        // 리뷰를 가리킴 (3단계 Task 8)
         'reviews',              // 주문 상품·회원·상품을 가리킴 (3단계 Task 8)
         'payment_cancels',      // 결제를 가리킴 (3단계 Task 5)

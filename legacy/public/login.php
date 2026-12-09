@@ -50,6 +50,10 @@ $page_title = '로그인';
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && get_string('reason') === 'cart') {
     flash('info', '로그인하면 장바구니를 쓸 수 있습니다.');
 }
+// CI4 PC 견적에서 비로그인으로 "견적 저장"을 누르면 ?reason=build (5단계 Task 10). 로그인하면 보던 견적 화면으로 돌아가 다시 누른다
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && get_string('reason') === 'build') {
+    flash('info', '로그인하면 견적을 저장할 수 있습니다. 로그인하면 보던 견적으로 돌아갑니다.');
+}
 require __DIR__ . '/../inc/layout_header.php';
 ?>
 <main class="wrap">
