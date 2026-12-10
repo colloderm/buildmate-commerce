@@ -217,13 +217,52 @@ final class AdminDashboardTest extends CIUnitTestCase
 
         $body = $this->body($this->get('/admin'));
         $this->assertMatchesRegularExpression('/aria-current="true"[^>]*>\s*30일\s*</', $body);   // 기본
-        $this->assertStringContainsString('from=' . date('Y-m-d', strtotime('-364 days')) . '&amp;to=' . $today . '&amp;unit=week', $body);
-        $twoYears = 'from=' . date('Y-m-d', strtotime('-730 days')) . '&to=' . $today . '&unit=month';
+        // 1년·2년은 월별. 첫 달이 잘리지 않게 1일부터: 이번 달까지 12개월·24개월 (사용자 요청 2026-12-10)
+        $oneYear  = 'from=' . date('Y-m-d', strtotime('first day of -11 months')) . '&to=' . $today . '&unit=month';
+        $twoYears = 'from=' . date('Y-m-d', strtotime('first day of -23 months')) . '&to=' . $today . '&unit=month';
+        $this->assertStringContainsString(str_replace('&', '&amp;', $oneYear), $body);
         $this->assertStringContainsString(str_replace('&', '&amp;', $twoYears), $body);
 
         $body = $this->body($this->get('/admin?' . $twoYears));
         $this->assertStringNotContainsString('admin-error', $body);   // 가장 긴 바로 가기도 한도(731일) 안
         $this->assertMatchesRegularExpression('/aria-current="true"[^>]*>\s*2년\s*</', $body);
+        $this->assertSame(24, preg_match_all('/data-stat="sales-\d{4}-\d{2}-01"/', $body));
+        $this->assertSame(12, preg_match_all('/data-stat="sales-\d{4}-\d{2}-01"/', $this->body($this->get('/admin?' . $oneYear))));
+    }
+
+    /** 월별은 그 달을 말일까지 합친 값이라 말일 날짜로 적는다. 덜 끝난 마지막 달은 기간의 끝 날짜 */
+    public function test_months_are_labelled_with_their_last_day(): void
+    {
+        $this->loginAs('viewer');
+
+        $body = $this->body($this->get('/admin?from=2026-01-01&to=2026-04-10&unit=month'));
+
+        preg_match_all('#<td><a [^>]*>(\d{4}-\d{2}-\d{2})</a></td><td[^>]*data-stat="sales-#', $body, $m);
+        $this->assertSame(['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-10'], $m[1]);
+        $this->assertStringContainsString('말일까지 합친 값', $body);
+        $this->assertStringNotContainsString('말일까지 합친 값', $this->body($this->get('/admin')));
+    }
+
+    /** 월별에서 한 달을 고르면 그 달을 하루씩 본다 (사용자 요청 2026-12-10). 차트 막대도 같은 주소로 간다(admin-charts.js) */
+    public function test_each_month_links_to_its_daily_view(): void
+    {
+        $this->loginAs('viewer');
+
+        $body = $this->body($this->get('/admin?from=2026-01-15&to=2026-03-10&unit=month'));
+
+        preg_match_all('#<td><a href="([^"]+)">#', $body, $m);
+        $links = array_map(html_entity_decode(...), $m[1]);   // 테스트 응답은 &를 한 번 더 감싸서 준다
+        $this->assertSame([
+            '/admin?from=2026-01-15&to=2026-01-31&unit=day',   // 잘린 첫 달과 덜 끝난 달은 그 막대가 합친 날만
+            '/admin?from=2026-02-01&to=2026-02-28&unit=day',
+            '/admin?from=2026-03-01&to=2026-03-10&unit=day',
+        ], $links);
+
+        $february = $this->body($this->get($links[1]));
+        $this->assertSame(28, preg_match_all('/data-stat="sales-2026-02-\d{2}"/', $february));
+        $this->assertStringContainsString('name="from" value="2026-02-01"', $february);
+        $this->assertStringContainsString('name="to" value="2026-02-28"', $february);
+        $this->assertDoesNotMatchRegularExpression('#<td><a href="/admin\?from=#', $february);   // 하루는 더 나눌 것이 없다
     }
 
     public function test_bad_period_shows_the_reason_and_falls_back_to_30_days(): void

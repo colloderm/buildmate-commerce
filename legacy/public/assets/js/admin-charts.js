@@ -2,7 +2,8 @@
  * 관리자 대시보드 차트 (6단계 Task 4). Views/admin/home.php만 읽는다.
  *
  * 서버가 그린 표 위에 SVG 차트를 더한다: [data-chart] 칸마다 /admin/api/stats/{이름}?{data-query}를 불러 그린다.
- * - sales: 매출 세로 막대. 금색 접점 줄(쇼핑몰 슬롯과 같은 모양)에 꽂힌 막대. 마우스·터치·← → 키로 값을 본다
+ * - sales: 매출 세로 막대. 금색 접점 줄(쇼핑몰 슬롯과 같은 모양)에 꽂힌 막대. 마우스·터치·← → 키로 값을 본다.
+ *   월별이면 막대를 눌러(또는 Enter) 그 달을 하루씩 보는 화면으로 간다 (표의 날짜 링크와 같은 주소)
  * - funnel: 단계별 방문자 가로 막대. 값이 막대 옆에 다 적혀 있어 따로 올려 볼 것이 없다
  * 라이브러리를 쓰지 않는다(계획서 결정). 이 파일이 없거나 API가 실패하면 표가 펼쳐진 채 남으므로 숫자를 잃지 않는다.
  */
@@ -48,9 +49,10 @@
         // 막대 사이 2px 틈, 최대 24px. 2년을 일 단위로 보면(731개) 틈 없이 붙인다
         const bar = band >= 4 ? Math.min(24, band - 2) : band;
 
+        const monthly = period.unit === 'month';
         const svg = el('svg', {
             width, height, viewBox: `0 0 ${width} ${height}`, tabindex: 0, role: 'group',
-            'aria-label': `기간 매출 막대 차트, ${series.length}개. 왼쪽·오른쪽 화살표로 하나씩 읽습니다. 같은 숫자가 아래 표에 있습니다.`,
+            'aria-label': `기간 매출 막대 차트, ${series.length}개. 왼쪽·오른쪽 화살표로 하나씩 읽습니다.${monthly ? ' Enter를 누르면 그 달을 하루씩 봅니다.' : ''} 같은 숫자가 아래 표에 있습니다.`,
         });
         for (let i = 0; i <= ticks; i++) {
             svg.append(el('line', { class: 'gridline', x1: pad.left, x2: width - pad.right, y1: y(step * i), y2: y(step * i) }));
@@ -76,9 +78,15 @@
 
         svg.append(el('line', { class: 'contacts', x1: pad.left, x2: width - pad.right, y1: base + 4, y2: base + 4 }));
 
-        // 1년이 넘으면 같은 월/일이 두 번 나오므로 연도까지 (25/12/10)
-        const long = new Date(period.to) - new Date(period.from) > 366 * 864e5;
-        const label = (date) => (period.unit === 'month' ? date.slice(0, 7) : date.slice(long ? 2 : 5).replaceAll('-', '/'));
+        // 월별은 말일까지 합친 값이라 말일로 적는다(표와 같음). 덜 끝난 마지막 달은 기간의 끝 날짜
+        const monthEnd = (date) => {
+            const end = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).toISOString().slice(0, 10);
+            return end < period.to ? end : period.to;
+        };
+        const monthStart = (date) => (date > period.from ? date : period.from);   // 잘린 첫 달은 기간의 시작일부터
+        // 월별이거나 1년이 넘으면 연도까지 (25/12/31): 같은 월/일이 두 번 나올 수 있다
+        const long = monthly || new Date(period.to) - new Date(period.from) > 366 * 864e5;
+        const label = (date) => (monthly ? monthEnd(date) : date).slice(long ? 2 : 5).replaceAll('-', '/');
         const every = Math.ceil(series.length / Math.max(1, Math.floor(plot.w / 64)));
         series.forEach((row, i) => {
             if (i % every === 0) svg.append(el('text', { class: 'tick', x: pad.left + band * (i + 0.5), y: base + 26, 'text-anchor': 'middle' }, label(row.date)));
@@ -93,7 +101,7 @@
             if (i === active) return;
             active = i;
             const row = series[i];
-            const when = { day: row.date, week: `${row.date} 시작 주`, month: row.date.slice(0, 7) }[period.unit];
+            const when = { day: row.date, week: `${row.date} 시작 주`, month: `${monthStart(row.date)} ~ ${monthEnd(row.date)}` }[period.unit];
             const strong = document.createElement('strong');
             strong.textContent = `${row.revenue.toLocaleString('ko-KR')}원`;
             tip.replaceChildren(strong, ` ${row.orders.toLocaleString('ko-KR')}건`, document.createElement('br'),
@@ -110,11 +118,24 @@
             cursor.setAttribute('visibility', 'hidden');
         };
         const clamp = (i) => Math.min(series.length - 1, Math.max(0, i));
-        const point = (event) => show(clamp(Math.floor((event.clientX - svg.getBoundingClientRect().left - pad.left) / band)));
+        const indexAt = (event) => Math.floor((event.clientX - svg.getBoundingClientRect().left - pad.left) / band);
+        const point = (event) => show(clamp(indexAt(event)));
         svg.addEventListener('pointermove', point);
         svg.addEventListener('pointerdown', point);
         svg.addEventListener('pointerleave', hide);
         svg.addEventListener('blur', hide);
+        if (monthly) {
+            const open = (i) => {
+                if (!series[i]) return;   // 막대 밖(축 숫자 자리)을 누름
+                const { date } = series[i];
+                location.assign(`/admin?${new URLSearchParams({ from: monthStart(date), to: monthEnd(date), unit: 'day' })}`);
+            };
+            svg.classList.add('is-clickable');
+            svg.addEventListener('click', (event) => open(indexAt(event)));   // 막대가 낮거나 0이어도 그 달의 세로 칸 전체가 눌린다
+            svg.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter') open(active);
+            });
+        }
         svg.addEventListener('keydown', (event) => {
             const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
             if (move === undefined) return;
@@ -123,10 +144,14 @@
         });
 
         box.replaceChildren(svg, tip);
-        if (unfinished) {
+        const notes = [
+            monthly && '막대를 누르면 그 달을 하루씩 볼 수 있습니다.',
+            unfinished && '옅은 막대는 오늘이 들어 있어 아직 끝나지 않은 기간입니다.',
+        ].filter(Boolean);
+        if (notes.length > 0) {
             const note = document.createElement('p');
             note.className = 'panel-note';
-            note.textContent = '옅은 막대는 오늘이 들어 있어 아직 끝나지 않은 기간입니다.';
+            note.textContent = notes.join(' ');
             box.append(note);
         }
     }

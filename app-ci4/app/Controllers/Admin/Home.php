@@ -24,8 +24,14 @@ class Home extends BaseController
     /** 재고가 이만큼 이하면 "곧 품절"로 보고 첫 화면에 센다 */
     public const LOW_STOCK = 5;   // 상품 목록의 "재고 적음"(Task 5)도 이 값을 쓴다
 
-    /** 기간 바로 가기 [오늘 포함 며칠, 이름, 단위]: 긴 기간은 막대가 너무 많아지지 않게 주·월로 묶는다 */
-    private const PRESETS = [[7, '7일', 'day'], [30, '30일', 'day'], [90, '90일', 'day'], [365, '1년', 'week'], [Stats::MAX_DAYS, '2년', 'month']];
+    /**
+     * 기간 바로 가기 [이름, 시작일(오늘 기준), 단위].
+     * 1년·2년은 월별로 합친다(사용자 요청 2026-12-10). 첫 달이 잘리지 않게 1일에서 시작해 이번 달까지 12개월·24개월
+     */
+    private const PRESETS = [
+        ['7일', '-6 days', 'day'], ['30일', '-29 days', 'day'], ['90일', '-89 days', 'day'],
+        ['1년', 'first day of -11 months', 'month'], ['2년', 'first day of -23 months', 'month'],
+    ];
 
     public function index(): string
     {
@@ -45,8 +51,8 @@ class Home extends BaseController
 
         $today   = $now->format('Y-m-d');
         $presets = [];
-        foreach (self::PRESETS as [$days, $label, $presetUnit]) {
-            $start     = $now->modify('-' . ($days - 1) . ' days')->format('Y-m-d');
+        foreach (self::PRESETS as [$label, $startsAt, $presetUnit]) {
+            $start     = $now->modify($startsAt)->format('Y-m-d');
             $presets[] = [
                 'label'   => $label,
                 'href'    => '/admin?' . http_build_query(['from' => $start, 'to' => $today, 'unit' => $presetUnit]),

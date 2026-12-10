@@ -35,8 +35,10 @@ $unitNames = ['day' => '일', 'week' => '주', 'month' => '월'];
 $dateLabel = static fn (string $date): string => match ($period['unit']) {
     'day'   => $date,
     'week'  => $date . ' 시작 주',
-    'month' => substr($date, 0, 7),
+    'month' => min(date('Y-m-t', strtotime($date)), $period['to']),   // 그 달의 말일. 덜 끝난 마지막 달은 기간의 끝 날짜
 };
+// 월별 표의 날짜 → 그 달을 하루씩 보는 주소 (차트 막대를 눌러도 같은 곳: admin-charts.js). 잘린 첫 달은 기간의 시작일부터
+$monthUrl    = static fn (string $date): string => '/admin?' . http_build_query(['from' => max($date, $period['from']), 'to' => $dateLabel($date), 'unit' => 'day']);
 $stepNames   = ['product_view' => '상품 조회', 'cart_add' => '장바구니 담기', 'checkout_enter' => '주문서 열기', 'payment_approved' => '결제 완료'];
 $statuses    = [...Stats::WORK_STATUSES, OrderStatus::CONFIRMED, OrderStatus::CANCELLED, OrderStatus::REFUNDED];
 $periodItems = array_sum($orders['period']);
@@ -116,13 +118,13 @@ $jsVersion   = (string) filemtime(ROOTPATH . '../legacy/public/assets/js/admin-c
                 <thead><tr><th><?= $unitNames[$period['unit']] ?></th><th class="num">매출</th><th class="num">주문</th></tr></thead>
                 <tbody>
                     <?php foreach ($sales['series'] as $row): ?>
-                        <tr><td><?= $dateLabel($row['date']) ?></td><td class="num" data-stat="sales-<?= $row['date'] ?>"><?= $won($row['revenue']) ?></td><td class="num"><?= number_format($row['orders']) ?>건</td></tr>
+                        <tr><td><?php if ($period['unit'] === 'month'): ?><a href="<?= esc($monthUrl($row['date'])) ?>"><?= $dateLabel($row['date']) ?></a><?php else: ?><?= $dateLabel($row['date']) ?><?php endif ?></td><td class="num" data-stat="sales-<?= $row['date'] ?>"><?= $won($row['revenue']) ?></td><td class="num"><?= number_format($row['orders']) ?>건</td></tr>
                     <?php endforeach ?>
                 </tbody>
             </table>
         </div>
     </details>
-    <p class="panel-note">매출은 결제가 승인된 상품 금액에서 취소·환불한 상품을 뺀 값입니다.</p>
+    <p class="panel-note">매출은 결제가 승인된 상품 금액에서 취소·환불한 상품을 뺀 값입니다.<?= $period['unit'] === 'month' ? ' 월별은 말일까지 합친 값이고, 날짜는 그 달의 말일입니다.' : '' ?></p>
 </section>
 
 <div class="dash-pair">

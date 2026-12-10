@@ -164,6 +164,8 @@ final class CheckoutServiceTest extends CIUnitTestCase
         $this->assertSame(['테스트 그래픽카드', '테스트 SSD'], array_column($items, 'product_name'));
         $this->assertSame([100000, 100000], array_map('intval', array_column($items, 'line_total')));
         $this->assertSame(['pending_payment', 'pending_payment'], array_column($items, 'status'));
+        // 관리자 주문 검색이 기간을 주문 상품의 시각으로 거른다 (Admin\Orders::search): 주문과 같은 시각이어야 한다
+        $this->assertSame([$order['created_at'], $order['created_at']], array_column($items, 'created_at'));
 
         $payment = $this->payment($orderNo);
         $this->assertSame(['ready', 197000], [$payment['status'], (int) $payment['amount']]);

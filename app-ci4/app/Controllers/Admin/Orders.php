@@ -29,8 +29,10 @@ use DateTimeImmutable;
  * 규칙(어떤 상태에서 무엇을 할 수 있나)은 OrderStatus·OrderCancellation에만 있다. 여기서는 고르고 부르기만 한다.
  *
  * 개인정보: 엑셀 권한이 없는 역할(조회 전용)에게는 이메일·이름·전화·주소를 가려 보인다(Masking).
- * 기간은 최대 1년: 엑셀 한 번에 개인정보를 너무 많이 가져가지 않게, 그리고 날짜 칸 색인 없는 지금 표에서 전체를 훑지 않게.
- * (orders.created_at 색인은 6단계 성능 측정에서 실제 쿼리를 보고 정한다)
+ * 기간은 최대 1년: 엑셀 한 번에 개인정보를 너무 많이 가져가지 않게, 그리고 한 번에 세는 주문이 너무 많아지지 않게.
+ *
+ * 속도 (6단계 Task 5, docs/results/2026-12-performance.md): 조건에 맞는 주문 번호(id)만 인덱스에서 먼저 찾고(search),
+ * 보여 줄 주문만 자세히 읽는다(details). 뒤쪽 페이지도 건너뛰는 주문의 본문을 읽지 않는다.
  */
 class Orders extends BaseController
 {
@@ -287,26 +289,19 @@ class Orders extends BaseController
         $writer->addRow(['주문 번호', '주문 일시', '회원 이메일', '회원 이름', '상품', '상품 줄 수', '주문 상태',
             '상품 합계', '적립금 사용', '결제 금액', '받는 사람', '연락처', '주소']);
 
-        // id 기준으로 끊어 읽기(키셋): OFFSET과 달리 뒤로 갈수록 느려지지 않는다
-        $rows   = 0;
-        $lastId = PHP_INT_MAX;
-        do {
-            $orders = $this->search($filters['values'])
-                ->select('o.*, m.email, m.name AS member_name')
-                ->where('o.id <', $lastId)
-                ->orderBy('o.id', 'DESC')
-                ->limit(self::EXPORT_CHUNK)
-                ->get()->getResultArray();
-            foreach ($this->withItems($orders) as $order) {
+        // 번호는 한 번에 찾고(최대 10만 개의 정수라 가볍다) 내용만 나눠 읽는다: 검색을 조각마다 되풀이하지 않는다.
+        // 한도는 여기서도 건다: 위에서 센 뒤에 새 주문이 들어올 수 있다
+        $rows = 0;
+        foreach (array_chunk($this->ids($filters['values'], self::EXPORT_LIMIT), self::EXPORT_CHUNK) as $ids) {
+            foreach ($this->withItems($this->details($ids)) as $order) {
                 $writer->addRow([
                     $order['order_no'], $order['created_at'], $order['email'], $order['member_name'], $order['title'],
                     $order['item_count'], $order['status_text'], (int) $order['items_total'], (int) $order['points_used'],
                     (int) $order['paid_total'], $order['receiver_name'], $order['receiver_phone'], $order['address'],
                 ]);
                 $rows++;
-                $lastId = (int) $order['id'];
             }
-        } while (count($orders) === self::EXPORT_CHUNK);
+        }
         $writer->close();
         register_shutdown_function(static fn () => @unlink($path));   // 응답을 다 보낸 뒤 임시 파일 삭제
 
@@ -331,12 +326,13 @@ class Orders extends BaseController
         $filters = $this->filters();
         $page    = max(1, (int) $this->request->getGet('page'));
 
-        $builder = $this->search($filters['values']);
-        $total   = $builder->countAllResults(false);   // false: 조건을 지우지 않고 아래 목록 조회에 그대로 쓴다
-        $orders  = $builder->select('o.*, m.email')
-            ->orderBy('o.id', 'DESC')
-            ->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)
-            ->get()->getResultArray();
+        $offset = ($page - 1) * self::PER_PAGE;
+        $ids    = $this->ids($filters['values'], self::PER_PAGE, $offset);
+        // 한 쪽이 덜 찼으면 여기가 마지막 쪽이라 전체 건수를 이미 안다. 아닐 때만 따로 센다(세는 쪽이 목록보다 오래 걸린다)
+        $total = count($ids) < self::PER_PAGE && ($ids !== [] || $page === 1)
+            ? $offset + count($ids)
+            : $this->search($filters['values'])->countAllResults();
+        $orders = $this->details($ids);
 
         $admin  = service('adminAuth')->current();
         $orders = array_map(fn (array $o): array => $this->protect($o, $admin['role']), $this->withItems($orders));
@@ -401,33 +397,84 @@ class Orders extends BaseController
         return ['values' => $values, 'clamped' => $clamped, 'text' => implode(', ', $text)];
     }
 
-    /** 검색 조건을 건 주문 쿼리 (목록·건수·엑셀 공용). 값은 전부 쿼리 빌더가 바인딩한다 */
+    /**
+     * 검색 조건에 맞는 주문의 (created_at, id)만 고르는 쿼리 (목록·건수·엑셀 공용). 값은 전부 쿼리 빌더가 바인딩한다.
+     *
+     * 어느 표에서 시작하느냐가 속도를 정한다 (주문 100만 건에서 1년 + 구매확정 4초 → 1초 안):
+     * - 상태·상품명만 있으면 주문 상품 표에서. 기간과 조건이 한 인덱스에 다 있어(status_created_order, created_order_name) 본문을 안 읽는다.
+     *   주문 상품의 created_at은 주문과 늘 같은 값이다 (Checkout::placeOrder가 같은 시각으로 넣음, CheckoutServiceTest가 지킴)
+     * - 주문 번호·이메일이 있으면 주문 표에서. 그 조건이 주문을 몇 건으로 줄여 준다. 회원 표는 이메일로 찾을 때만 읽는다
+     */
     private function search(array $f): BaseBuilder
     {
-        $builder = db_connect()->table('orders o')
-            ->join('members m', 'm.id = o.member_id')
-            ->where('o.created_at >=', $f['from'] . ' 00:00:00')
-            ->where('o.created_at <', (new DateTimeImmutable($f['to']))->modify('+1 day')->format('Y-m-d 00:00:00'));   // 끝 날짜 하루 전체 포함
-
-        if ($f['status'] !== '') {
-            $statuses = $f['status'] === self::AWAITING ? [OrderStatus::PAID, OrderStatus::PREPARING] : [$f['status']];
-            // 주문 상품 중 하나라도 그 상태면 그 주문을 보인다 (상태는 주문 상품 단위)
-            $builder->whereIn('o.id', static fn (BaseBuilder $sub): BaseBuilder => $sub->select('order_id')->from('order_items')->whereIn('status', $statuses));
-        }
+        $from     = $f['from'] . ' 00:00:00';
+        $until    = (new DateTimeImmutable($f['to']))->modify('+1 day')->format('Y-m-d 00:00:00');   // 끝 날짜 하루 전체 포함
+        $statuses = match ($f['status']) {
+            ''             => [],
+            self::AWAITING => [OrderStatus::PAID, OrderStatus::PREPARING],
+            default        => [$f['status']],
+        };
         // 검색어의 %·_는 글자 그대로 (likeLiteral: CI4 like()는 이스케이프하지 않는다)
-        if ($f['order_no'] !== '') {
-            $builder->like('o.order_no', self::likeLiteral($f['order_no']), 'after');   // 앞부분 일치: UNIQUE 색인을 탄다
-        }
-        if ($f['email'] !== '') {
-            $builder->like('m.email', self::likeLiteral($f['email']), 'after');         // 앞부분 일치: UNIQUE 색인을 탄다
-        }
-        if ($f['product'] !== '') {
-            // shortcut: 상품명 중간 일치(LIKE '%…%')는 색인을 못 타 주문 상품을 전부 훑는다. 6단계 측정에서 느리면 전문 검색으로
-            $product = self::likeLiteral($f['product']);
-            $builder->whereIn('o.id', static fn (BaseBuilder $sub): BaseBuilder => $sub->select('order_id')->from('order_items')->like('product_name', $product));
+        $product = self::likeLiteral($f['product']);
+        // 주문 상품 중 하나라도 맞으면 그 주문을 보인다. 상태와 상품명은 서로 다른 줄이 맞아도 된다
+        $withStatus  = static fn (BaseBuilder $sub): BaseBuilder => $sub->select('order_id')->from('order_items')->whereIn('status', $statuses);
+        $withProduct = static fn (BaseBuilder $sub): BaseBuilder => $sub->select('order_id')->from('order_items')->like('product_name', $product);
+
+        if ($f['order_no'] === '' && $f['email'] === '' && ($statuses !== [] || $product !== '')) {
+            $builder = db_connect()->table('order_items t')->select('t.created_at, t.order_id AS id')
+                ->groupBy('t.created_at, t.order_id');   // 맞는 상품이 여러 줄이어도 주문은 한 번
+            if ($product !== '') {
+                // shortcut: 중간 글자 일치라 기간 안의 상품명을 모두 견준다(1년 95만 줄 0.4초). 더 커지면 전문 검색으로
+                $builder->like('t.product_name', $product);
+                if ($statuses !== []) {
+                    // 상태 쪽에도 기간을 걸면 읽을 줄이 절반이 된다. 구매확정만 예외: 주문 상품의 약 90%라 거의 안 줄고 더 느려진다(측정)
+                    $builder->whereIn('t.order_id', $f['status'] === OrderStatus::CONFIRMED ? $withStatus
+                        : static fn (BaseBuilder $sub): BaseBuilder => $withStatus($sub)->where('created_at >=', $from)->where('created_at <', $until));
+                }
+            } else {
+                $builder->whereIn('t.status', $statuses);
+            }
+        } else {
+            $builder = db_connect()->table('orders t')->select('t.created_at, t.id');
+            if ($f['order_no'] !== '') {
+                $builder->like('t.order_no', self::likeLiteral($f['order_no']), 'after');   // 앞부분 일치: UNIQUE 색인을 탄다
+            }
+            if ($f['email'] !== '') {
+                $builder->join('members m', 'm.id = t.member_id')
+                    ->like('m.email', self::likeLiteral($f['email']), 'after');             // 앞부분 일치: UNIQUE 색인 → 회원마다 member_created
+            }
+            if ($statuses !== []) {
+                $builder->whereIn('t.id', $withStatus);
+            }
+            if ($product !== '') {
+                $builder->whereIn('t.id', $withProduct);
+            }
         }
 
-        return $builder;
+        return $builder->where('t.created_at >=', $from)->where('t.created_at <', $until);
+    }
+
+    /** @return list<int> 조건에 맞는 주문 번호(id), 새 주문부터 (같은 초에 들어온 주문은 id가 큰 것부터) */
+    private function ids(array $f, int $limit, int $offset = 0): array
+    {
+        $result = $this->search($f)->orderBy('created_at', 'DESC')->orderBy('id', 'DESC')->limit($limit, $offset)->get();
+        $ids    = [];
+        while ($row = $result->getUnbufferedRow('array')) {   // 한 줄씩: 엑셀은 10만 줄이라 배열로 한꺼번에 만들지 않는다
+            $ids[] = (int) $row['id'];
+        }
+
+        return $ids;
+    }
+
+    /** 고른 주문들의 내용과 회원 이메일·이름. 순서는 ids()와 같다 */
+    private function details(array $ids): array
+    {
+        return $ids === [] ? [] : db_connect()->table('orders o')
+            ->select('o.*, m.email, m.name AS member_name')
+            ->join('members m', 'm.id = o.member_id')
+            ->whereIn('o.id', $ids)
+            ->orderBy('o.created_at', 'DESC')->orderBy('o.id', 'DESC')
+            ->get()->getResultArray();
     }
 
     /**

@@ -230,6 +230,75 @@ final class AdminOrdersTest extends CIUnitTestCase
         $this->assertCount(5, $this->listed($this->get('/admin/orders?page=2')));
     }
 
+    /** 순서는 번호(id)가 아니라 주문 시각. 상태·상품명 검색은 주문 상품 표에서 찾지만 순서는 같아야 한다 (6단계 Task 5) */
+    public function test_order_is_by_time_then_id_in_every_kind_of_search(): void
+    {
+        $this->loginAs('viewer');
+        $buyer = $this->member('buyer@test.local');
+        $same  = $this->daysAgo(2);
+        $new   = $this->order($buyer, $this->daysAgo(1), [['SSD 1TB', 'paid']]);
+        $x     = $this->order($buyer, $same, [['SSD 1TB', 'paid'], ['SSD 2TB', 'paid']]);   // 상품 두 줄이 맞아도 한 번만
+        $y     = $this->order($buyer, $same, [['SSD 1TB', 'paid']]);                         // 같은 초: 나중 번호가 위
+        $old   = $this->order($buyer, $this->daysAgo(3), [['SSD 1TB', 'paid']]);
+
+        $expected = [$new['no'], $y['no'], $x['no'], $old['no']];
+        foreach (['', 'status=paid', 'status=awaiting', 'product=SSD', 'status=paid&product=SSD', 'email=buyer', 'order_no=BM-T', 'email=buyer&status=paid&product=SSD'] as $query) {
+            $result = $this->get('/admin/orders?' . $query);
+            $this->assertSame($expected, $this->listed($result), $query);
+            $this->assertStringContainsString('filter-count">4건<', $this->body($result), $query);
+        }
+    }
+
+    /** 상태와 상품명을 함께 찾으면 "그 상태인 상품이 있고, 그 이름의 상품이 있는 주문": 서로 다른 줄이어도 된다 */
+    public function test_combined_search_may_match_different_items_of_one_order(): void
+    {
+        $this->loginAs('viewer');
+        $buyer = $this->member('buyer@test.local');
+        $hit   = $this->order($buyer, $this->daysAgo(2), [['RTX 4060 Ti', 'cancelled'], ['SSD 1TB', 'paid']]);
+        $this->order($buyer, $this->daysAgo(2), [['케이스', 'cancelled']]);
+        $this->order($buyer, $this->daysAgo(2), [['SSD 1TB', 'paid']]);
+
+        $this->assertSame([$hit['no']], $this->listed($this->get('/admin/orders?status=cancelled&product=SSD')));
+        $this->assertSame([$hit['no']], $this->listed($this->get('/admin/orders?status=cancelled&product=SSD&email=buyer')));
+    }
+
+    /** 기간의 첫 순간과 마지막 순간은 들어가고, 앞뒤 1초는 빠진다. 어느 표에서 찾든 같다 */
+    public function test_period_edges_are_the_same_in_every_kind_of_search(): void
+    {
+        $this->loginAs('viewer');
+        $buyer = $this->member('buyer@test.local');
+        $this->order($buyer, '2026-10-31 23:59:59', [['SSD 1TB', 'paid']]);
+        $first = $this->order($buyer, '2026-11-01 00:00:00', [['SSD 1TB', 'paid']]);
+        $last  = $this->order($buyer, '2026-11-02 23:59:59', [['SSD 1TB', 'paid']]);
+        $this->order($buyer, '2026-11-03 00:00:00', [['SSD 1TB', 'paid']]);
+
+        foreach (['', '&status=paid', '&product=SSD', '&status=paid&product=SSD', '&email=buyer&status=paid'] as $query) {
+            $this->assertSame([$last['no'], $first['no']], $this->listed($this->get('/admin/orders?from=2026-11-01&to=2026-11-02' . $query)), $query);
+        }
+    }
+
+    /** 같은 초에 들어온 주문이 쪽 경계에 걸려도 빠지거나 겹치지 않고, 건수는 어느 쪽에서 봐도 같다 */
+    public function test_pages_never_skip_or_repeat_orders_and_show_the_same_total(): void
+    {
+        $this->loginAs('viewer');
+        $buyer = $this->member('buyer@test.local');
+        $same  = $this->daysAgo(1);
+        $all   = [];
+        for ($i = 0; $i < 100; $i++) {
+            array_unshift($all, $this->order($buyer, $same, [['SSD 1TB', 'paid']])['no']);
+        }
+
+        foreach (['', '&status=paid', '&product=SSD'] as $query) {
+            $seen = [];
+            foreach ([1, 2, 3, 999] as $page) {   // 3쪽·999쪽은 비어 있지만 전체 건수는 100건
+                $result = $this->get("/admin/orders?page={$page}{$query}");
+                $seen   = [...$seen, ...$this->listed($result)];
+                $this->assertStringContainsString('filter-count">100건<', $this->body($result), "{$page}쪽 {$query}");
+            }
+            $this->assertSame($all, $seen, $query);
+        }
+    }
+
     public function test_home_count_links_to_the_awaiting_shipment_list(): void
     {
         $this->loginAs('viewer');
@@ -346,5 +415,30 @@ final class AdminOrdersTest extends CIUnitTestCase
         $logPage = $this->body($this->get('/admin/logs'));
         $this->assertStringContainsString('주문 엑셀 다운로드', $logPage);
         $this->assertStringContainsString('줄 수: 3', $logPage);
+    }
+
+    /** 엑셀은 1,000건씩 나눠 읽는다: 나누는 자리에서 빠지거나 겹치지 않고 목록과 같은 순서 */
+    public function test_export_keeps_the_list_order_across_chunks(): void
+    {
+        $this->loginAs('operator');
+        $buyer = $this->member('buyer@test.local');
+        $rows  = [];
+        for ($i = 1; $i <= 1001; $i++) {
+            // 번호가 클수록 먼저 들어온 주문: 번호 순서와 시각 순서가 반대, 두 건씩 같은 초
+            $at     = date('Y-m-d H:i:s', strtotime('-1 day') - intdiv($i, 2));
+            $rows[] = [
+                'order_no' => sprintf('BM-X%05d', $i), 'member_id' => $buyer, 'order_key' => hash('sha256', "x{$i}"),
+                'items_total' => 1000, 'paid_total' => 1000, 'receiver_name' => '받는이', 'receiver_phone' => '010-0000-0000',
+                'address' => '서울', 'created_at' => $at, 'updated_at' => $at,
+            ];
+        }
+        $this->database->table('orders')->insertBatch($rows);
+        $this->database->query("INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, line_total, paid_amount, status, created_at, updated_at)
+            SELECT id, ?, 'SSD 1TB', 1000, 1, 1000, 1000, 'paid', created_at, created_at FROM orders", [$this->productId]);
+        usort($rows, static fn (array $a, array $b): int => [$b['created_at'], $b['order_no']] <=> [$a['created_at'], $a['order_no']]);
+
+        preg_match_all('/BM-X\d{5}/', $this->downloadedSheet($this->get('/admin/orders/export')), $m);
+
+        $this->assertSame(array_column($rows, 'order_no'), $m[0]);
     }
 }
