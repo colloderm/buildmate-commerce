@@ -36,6 +36,14 @@ final class Stats
     /** 아무 일도 없던 날의 지표 (revenue·orders 줄이 있으면 "집계된 날") */
     private const EMPTY_DAY = ['revenue' => 0, 'orders' => 0];
 
+    /**
+     * 이 객체가 이미 읽은 날 (날짜 => [지표 => 값]). 대시보드 한 화면이 매출·상태·퍼널·견적·오늘을 모두 부르는데,
+     * 그때마다 같은 날(특히 원본에서 계산하는 오늘)을 다시 읽지 않게 한다. 그래서 컨트롤러는 요청마다 새 객체(single_service)를 쓰고, rollup()은 비우고 시작한다.
+     *
+     * @var array<string, array<string, int>>
+     */
+    private array $loaded = [];
+
     public function __construct(private readonly BaseConnection $db)
     {
     }
@@ -158,17 +166,18 @@ final class Stats
      * 일별 집계 (spark stats:rollup). 원본에서 날마다의 숫자를 계산해 stats_daily에 넣는다(그날 줄은 통째로 바꿈).
      *
      * 범위를 주면 그 날들만. 안 주면 (어제까지 2년 안에서)
-     * ① 집계가 없는 날(처음엔 전부) ② 최근 8일(견적 전환 7일 창이 아직 열린 날) ③ 지난 집계 뒤 상태가 바뀐 주문의 결제일.
-     * 오늘은 집계하지 않는다(화면이 원본에서 바로 계산).
+     * ① 집계가 없는 날(처음엔 전부) ② 최근 8일(견적 전환 7일 창이 아직 열린 날) ③ 그날을 집계한 뒤 상태가 바뀐 주문의 결제일.
+     * 오늘은 범위에 있어도 집계하지 않는다: 집계된 날은 원본을 다시 보지 않아, 남은 오늘의 주문이 화면에서 빠진다.
      *
      * @return int 다시 계산한 날 수
      */
     public function rollup(DateTimeImmutable $now, ?string $from = null, ?string $to = null): int
     {
+        $this->loaded = [];
+        $yesterday    = $now->modify('-1 day')->format('Y-m-d');
         if ($from !== null && $to !== null) {
-            $days = self::days($from, $to);
+            $days = self::days($from, min($to, $yesterday));
         } else {
-            $yesterday = $now->modify('-1 day')->format('Y-m-d');
             $start     = (new DateTimeImmutable($yesterday))->modify('-' . (self::MAX_DAYS - 1) . ' days')->format('Y-m-d');
             $present   = array_flip(array_column($this->db->table('stats_daily')->select('day')
                 ->where('metric', 'orders')->where('day >=', $start)->where('day <=', $yesterday)->get()->getResultArray(), 'day'));
@@ -284,6 +293,18 @@ final class Stats
         }, $rows);
     }
 
+    /**
+     * points()를 10분 저장해 둔 값 (대시보드 화면과 API가 같이 씀): 기간과 무관하게 유효한 적립 줄 전부(측정 DB 87만 줄, 0.3초)를 더하므로.
+     * 캐시는 개발(80)·시연(8081)·측정(8082) 문이 같이 쓰므로 키에 DB 이름을 넣는다.
+     * shortcut: 10분 안 지급·사용은 늦게 보임, 실시간이 필요하면 잔액 합계를 따로 관리
+     *
+     * @return array{unused: int, expiring_30d: int}
+     */
+    public function cachedPoints(DateTimeImmutable $now): array
+    {
+        return cache()->remember('stats_points_' . $this->db->getDatabase(), 600, fn (): array => $this->points($now));
+    }
+
     /** @return array{unused: int, expiring_30d: int} 아직 쓸 수 있는 적립금 총액과 30일 안에 소멸될 몫 (PointLedger와 같은 "유효" 기준: expires_at > 지금) */
     public function points(DateTimeImmutable $now): array
     {
@@ -312,6 +333,18 @@ final class Stats
      * @return array<string, array<string, int>> 날짜 => [지표 => 값]
      */
     private function daily(string $from, string $to): array
+    {
+        $days = array_flip(self::days($from, $to));
+        $need = array_keys(array_diff_key($days, $this->loaded));
+        if ($need !== []) {
+            $this->loaded = $this->load($need[0], $need[count($need) - 1]) + $this->loaded;
+        }
+
+        return array_replace($days, array_intersect_key($this->loaded, $days));   // 날짜 순서는 $days 그대로
+    }
+
+    /** @return array<string, array<string, int>> daily()가 아직 안 읽은 날을 DB에서 */
+    private function load(string $from, string $to): array
     {
         $daily = array_fill_keys(self::days($from, $to), self::EMPTY_DAY);
         $rows  = $this->db->table('stats_daily')->select('day, metric, value')
@@ -399,23 +432,27 @@ final class Stats
     }
 
     /**
-     * 지난 집계 뒤 상태가 바뀐 주문 상품(updated_at, OrderStatus가 바꿀 때마다 갱신)의 결제일.
-     * shortcut: order_items.updated_at 인덱스가 없어 표를 다 읽는다(측정 DB 165만 줄 약 1초, 하루 한 번 집계라 괜찮음). 집계를 자주 돌리게 되면 인덱스 추가
+     * 그날을 집계한 뒤 상태가 바뀐 주문 상품(updated_at, OrderStatus가 바꿀 때마다 갱신)의 결제일.
+     * 날마다 자기 집계 시각과 비교한다: "마지막 집계 시각" 하나로 보면 일부 날만 다시 집계했을 때(--from --to) 그 전에 다른 날에 생긴 취소를 놓친다.
+     * shortcut: order_items.updated_at 인덱스가 없어 표를 다 읽는다(측정 DB 165만 줄, 하루 한 번 집계라 괜찮음). 집계를 자주 돌리게 되면 인덱스 추가
      *
      * @return list<string>
      */
     private function changedDays(): array
     {
-        $since = $this->rolledAt();
-        if ($since === null) {
+        // 가장 오래된 집계보다 앞서 바뀐 줄은 어느 날과 비교해도 해당이 없으므로 먼저 거른다
+        $oldest = $this->db->table('stats_daily')->selectMin('computed_at')->get()->getRow()->computed_at;
+        if ($oldest === null) {
             return [];
         }
 
         return array_column($this->db->query(
-            "SELECT DISTINCT DATE(p.approved_at) AS day
-               FROM order_items i JOIN payments p ON p.order_id = i.order_id AND p.status = 'approved'
-              WHERE i.updated_at >= ?",
-            [$since],
+            "SELECT DISTINCT s.day
+               FROM order_items i
+               JOIN payments p ON p.order_id = i.order_id AND p.status = 'approved'
+               JOIN stats_daily s ON s.day = DATE(p.approved_at) AND s.metric = 'orders'
+              WHERE i.updated_at >= ? AND i.updated_at >= s.computed_at",
+            [$oldest],
         )->getResultArray(), 'day');
     }
 

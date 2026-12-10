@@ -14,6 +14,6 @@ $this->section('content');
 <div class="forbidden">
     <h2>이 화면을 열 권한이 없습니다</h2>
     <p>지금 계정의 역할은 <strong><?= esc(AdminPermissions::ROLES[$admin['role']] ?? $admin['role']) ?></strong>입니다. 필요하면 대표 계정에 역할 변경을 요청하세요.</p>
-    <a class="btn ghost small" href="/admin">오늘 할 일로 가기</a>
+    <a class="btn ghost small" href="/admin">대시보드로 가기</a>
 </div>
 <?php $this->endSection() ?>

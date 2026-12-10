@@ -4,27 +4,60 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Services\OrderStatus;
+use App\Services\Stats;
+use DateTimeImmutable;
+use InvalidArgumentException;
 
 /**
- * 관리자 첫 화면 (4단계 Task 1). 경로 필터: admin:dashboard.view (모든 역할)
+ * 관리자 첫 화면 = 운영 대시보드 (4단계 Task 1 "오늘 할 일" + 6단계 Task 4, 설계 5.4). 경로 필터: admin:dashboard.view (모든 역할)
  *
- * "오늘 할 일" 숫자만 보여 준다(계획서 확정 값). 매출 차트·퍼널은 6단계 대시보드에서.
+ * GET /admin?from=&to=&unit= : 기간을 주소에 두어 같은 화면을 그대로 공유할 수 있다. 비우면 최근 30일.
+ * 숫자는 전부 Services\Stats(= JSON API와 같은 값)에서 받아 서버가 표까지 그린다. 차트만 JS가 API로 그린다(admin-charts.js).
+ *
+ * 오늘 할 일 (누르면 그 조건의 목록으로)
  * - 배송 대기: 결제완료·상품준비중인 주문 상품 (배송을 시작해야 하는 줄)
  * - 재고 5개 이하: 판매 중인 상품 (판매 중지 상품은 다시 들여올 대상이 아님)
- * "답변 없는 리뷰"는 답변 칸이 생기는 Task 10에서. 숫자를 누르면 그 조건의 목록으로 간다 (주문 Task 3, 상품 Task 5).
+ * - 답변 없는 리뷰. 설계의 "미답변 문의"는 문의 기능이 없어 없음
  */
 class Home extends BaseController
 {
     /** 재고가 이만큼 이하면 "곧 품절"로 보고 첫 화면에 센다 */
     public const LOW_STOCK = 5;   // 상품 목록의 "재고 적음"(Task 5)도 이 값을 쓴다
 
+    /** 기간 바로 가기 [오늘 포함 며칠, 이름, 단위]: 긴 기간은 막대가 너무 많아지지 않게 주·월로 묶는다 */
+    private const PRESETS = [[7, '7일', 'day'], [30, '30일', 'day'], [90, '90일', 'day'], [365, '1년', 'week'], [Stats::MAX_DAYS, '2년', 'month']];
+
     public function index(): string
     {
-        $db = db_connect();
+        $db    = db_connect();
+        $stats = single_service('stats');   // 읽은 날을 기억하는 객체라 요청마다 새로 (Stats::$loaded)
+        $now   = new DateTimeImmutable('now');
+
+        $periodError = null;
+        try {
+            // 날짜 칸을 비우고 보내면 from= 처럼 빈 글자가 온다 = 안 정한 것
+            $period = Stats::period(array_filter($this->request->getGet(), static fn ($value): bool => $value !== ''), $now);
+        } catch (InvalidArgumentException $e) {
+            $periodError = $e->getMessage() . ' 최근 30일로 보여 드립니다.';
+            $period      = Stats::period([], $now);
+        }
+        ['from' => $from, 'to' => $to, 'unit' => $unit] = $period;
+
+        $today   = $now->format('Y-m-d');
+        $presets = [];
+        foreach (self::PRESETS as [$days, $label, $presetUnit]) {
+            $start     = $now->modify('-' . ($days - 1) . ' days')->format('Y-m-d');
+            $presets[] = [
+                'label'   => $label,
+                'href'    => '/admin?' . http_build_query(['from' => $start, 'to' => $today, 'unit' => $presetUnit]),
+                'current' => $from === $start && $to === $today,
+            ];
+        }
 
         return view('admin/home', [
-            'pageTitle' => '오늘 할 일',
+            'pageTitle' => '대시보드',
             'admin'     => service('adminAuth')->current(),
+            // 오늘 할 일
             'awaitingShipment' => $db->table('order_items')
                 ->whereIn('status', [OrderStatus::PAID, OrderStatus::PREPARING])
                 ->countAllResults(),
@@ -35,6 +68,21 @@ class Home extends BaseController
             'lowStockLimit' => self::LOW_STOCK,
             // 쇼핑몰에 보이는데 아직 답변이 없는 리뷰 (Task 10). 숨긴 리뷰는 고객이 보지 않으니 할 일에서 뺀다
             'unansweredReviews' => $db->table('reviews')->where('is_hidden', 0)->where('reply', null)->countAllResults(),
+            // 기간
+            'period'      => $period,
+            'periodError' => $periodError,
+            'presets'     => $presets,
+            'today'       => $today,
+            'rolledAt'    => $stats->rolledAt(),
+            // 숫자 (Stats가 한 번 읽은 날은 다시 읽지 않으므로 여러 번 불러도 된다)
+            'sales'      => $stats->sales($from, $to, $unit),
+            'todaySales' => $stats->today($now),
+            'points'     => $stats->cachedPoints($now),
+            'orders'     => $stats->orderStatus($from, $to),
+            'funnel'     => $stats->funnel($from, $to)['steps'],
+            'conversion' => $stats->buildConversion($from, $to),
+            'problems'   => $stats->problemCombos($from, $to),
+            'deals'      => array_reverse($stats->deals($from, $to)),   // 최근에 시작한 특가부터
         ]);
     }
 }
