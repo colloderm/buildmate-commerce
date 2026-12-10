@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\Pagination;
 use App\Services\ProductCatalog;
 use App\Services\ProductRejected;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -38,7 +39,7 @@ class Products extends BaseController
             'q'        => trim((string) $this->request->getGet('q')),
             'stock'    => $this->request->getGet('stock') === 'low' ? 'low' : '',
         ];
-        $page = max(1, (int) $this->request->getGet('page'));
+        $page = Pagination::page($this->request->getGet('page'));
 
         $builder = db_connect()->table('products p')
             ->select('p.id, p.name, p.brand, p.price, p.stock, p.status, c.name AS category_name')

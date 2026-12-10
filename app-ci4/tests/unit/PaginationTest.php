@@ -62,4 +62,18 @@ final class PaginationTest extends CIUnitTestCase
         // 개발 모드는 뷰 앞뒤에 DEBUG-VIEW 주석을 붙이므로 빈 문자열 대신 nav가 없는지 본다
         $this->assertStringNotContainsString('<nav', view('_pager', ['page' => 1, 'pages' => 1, 'url' => static fn (int $n): string => '/x', 'label' => 'x']));
     }
+
+    /** 주소의 page 읽기 (6단계 Task 7): 이상한 값은 1쪽, 아주 큰 수는 상한까지만 (예전에는 건너뛸 줄 수가 정수를 넘어 500) */
+    public function test_page_number_from_the_address(): void
+    {
+        foreach (['1' => 1, '27' => 27, ' 3 ' => 3] as $value => $page) {
+            $this->assertSame($page, Pagination::page((string) $value));
+        }
+        foreach ([null, '', '0', '-1', 'abc', '1.5', '2abc', ['1']] as $value) {
+            $this->assertSame(1, Pagination::page($value), json_encode($value));
+        }
+        foreach (['461168601842738791', '9223372036854775807', '99999999999999999999'] as $value) {
+            $this->assertSame(Pagination::MAX_PAGE, Pagination::page($value), $value);
+        }
+    }
 }

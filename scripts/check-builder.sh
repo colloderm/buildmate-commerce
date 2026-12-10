@@ -273,31 +273,40 @@ B_BOARD=$(product_like 'TUF GAMING B650-PLUS%')
 B_MEMORY=$(product_like '%DDR4-3200%')
 B_HIDDEN=$(sql_one "SELECT p.id FROM products p JOIN categories c ON c.id = p.category_id WHERE c.slug = 'psu' AND p.status <> 'on_sale' ORDER BY p.id LIMIT 1")
 BUILD="cpu=${B_CPU}&mainboard=${B_BOARD}&memory=${B_MEMORY}"
-# 견적 화면의 "이걸로 바꾸기" 주소들 (머리글·"처음부터 다시"는 물음표 없는 /builder라 걸리지 않는다). &amp; → &
-swap_links() { grep -o 'href="/builder?[^"]*"' "$BODY" | sed 's/^href="//; s/"$//; s/&amp;/\&/g'; }
+# 견적 화면에서 버튼 글자가 $1인 링크의 주소들. &amp; → & (칸마다 바꾸기·빼기 링크도 있어 글자로 고른다)
+# 사용: build_links '이걸로 바꾸기' = 추천, build_links '고르기' = 고르기 목록의 상품과 빈 칸의 "고르기"
+build_links() { grep -o "href=\"/builder?[^\"]*\"[^>]*>$1</a>" "$BODY" | sed 's/^href="//; s/".*$//; s/&amp;/\&/g'; }
 # API 응답(JSON)에서 값 하나 꺼내기. 사용: json_get 'PHP 식($j가 디코드한 배열)'
 json_get() { php -r '$j = json_decode(file_get_contents($argv[1]), true); echo eval("return " . $argv[2] . ";");' -- "$BODY" "$1"; }
 
-# ---- 17. 빈 견적 화면 ----
+# ---- 17. 빈 견적 화면과 부품 고르기 목록 (6단계 Task 7) ----
 next; get '/builder'
 [ "$STATUS" = 200 ] || fail "/builder가 200이 아님"
 for slot in cpu mainboard memory gpu storage psu case; do
-    grep -q "name=\"${slot}\"" "$BODY" || fail "칸 ${slot} 선택 상자가 없음"
+    grep -q "href=\"/builder?pick=${slot}#slot-${slot}\"" "$BODY" || fail "칸 ${slot} 고르기 링크가 없음"
 done
 grep -q 'href="/builder" aria-current="page"' "$BODY" || fail "머리글 PC 견적이 지금 화면으로 표시되지 않음"
+! grep -q 'class="picker"' "$BODY" || fail "고르기를 누르지 않았는데 상품 목록이 실림"
+get "/builder?cpu=${B_CPU}&pick=psu"
+PICK=$(build_links '고르기' | grep -v 'pick=' | head -1)
+[[ "$PICK" == "/builder?cpu=${B_CPU}&psu="* ]] || fail "파워 고르기 주소가 CPU를 유지하지 않음 (${PICK})"
 if [ -n "$B_HIDDEN" ]; then
-    ! grep -q "<option value=\"${B_HIDDEN}\"" "$BODY" || fail "판매 중지 파워 #${B_HIDDEN}이 선택지에 나옴"
+    ! grep -q "psu=${B_HIDDEN}[\"&]" "$BODY" || fail "판매 중지 파워 #${B_HIDDEN}을 고를 수 있음"
 fi
-pass "로그인 없이 /builder 200, 칸 7개, 머리글 aria-current, 판매 중지 상품은 선택지에 없음"
+get "$PICK"
+[ "$STATUS" = 200 ] && grep -q '견적 부품 2개 장바구니에 담기' "$BODY" || fail "파워를 고른 견적이 부품 2개가 아님"
+get '/builder?pick=cpu&page=99999999999999999999'
+[ "$STATUS" = 200 ] && grep -q '첫 쪽으로' "$BODY" || fail "아주 큰 쪽 번호가 빈 목록이 아님 (${STATUS})"
+pass "로그인 없이 /builder 200, 칸 7개 고르기, 파워를 고르면 CPU는 그대로, 판매 중지 상품은 못 고름, 아주 큰 쪽은 빈 목록"
 
 # ---- 18. 문제 2건 견적 → 추천 두 번 적용 → 문제 없음 ----
 next; get "/builder?${BUILD}"
 grep -q '문제 2건' "$BODY" && grep -q 'CPU 소켓 LGA1700 · 메인보드 소켓 AM5' "$BODY" || fail "인텔 CPU + AM5 보드 + DDR4가 문제 2건이 아님"
-FIRST=$(swap_links | head -1)
+FIRST=$(build_links '이걸로 바꾸기' | head -1)
 [[ "$FIRST" == "/builder?cpu=${B_CPU}&mainboard="*"&memory=${B_MEMORY}" ]] || fail "첫 추천 주소가 메인보드 칸만 바꾼 주소가 아님 (${FIRST})"
 get "$FIRST"
 grep -q '문제 1건' "$BODY" || fail "메인보드 추천을 적용해도 문제 1건이 아님"
-SECOND=$(swap_links | head -1)
+SECOND=$(build_links '이걸로 바꾸기' | head -1)
 get "$SECOND"
 grep -q '문제 없음' "$BODY" || fail "메모리 추천까지 적용해도 문제가 남음 (${SECOND})"
 pass "문제 2건 → 메인보드 추천(${FIRST#/builder?}) → 1건 → 메모리 추천 → 문제 없음"
@@ -310,8 +319,8 @@ next; get "/api/builder/check?${BUILD}"
 ALTS=$(json_get 'count($j["alternatives"]["mainboard"])')
 [ "$ALTS" -ge 1 ] && [ "$ALTS" -le 3 ] || fail "API 메인보드 추천이 1~3개가 아님 (${ALTS})"
 [ "$(json_get 'implode(",", $j["missing"])')" = '파워,케이스' ] || fail "API 빠진 필수 부품이 파워,케이스가 아님"
-[ "$(json_get 'array_key_exists("candidates", $j) ? "y" : "n"')" = n ] || fail "API에 선택 상자 목록이 실림"
-pass "API: 200 JSON, 문제 2·메인보드 problem·추천 ${ALTS}개·빠진 부품 파워,케이스, 선택 목록 없음"
+[ "$(json_get 'array_key_exists("candidates", $j) ? "y" : "n"')" = n ] || fail "API에 고르기 목록이 실림"
+pass "API: 200 JSON, 문제 2·메인보드 problem·추천 ${ALTS}개·빠진 부품 파워,케이스, 고르기 목록 없음"
 
 # ---- 20. 이상한 주소 값: 오류 없이 무시, 판매 중지 부품은 빼고 안내 (이름은 안 보임) ----
 next; get "/builder?cpu=abc&gpu[]=1&storage=99999999999999999999&psu=${B_HIDDEN:-999999999}&foo=1"

@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use BuildMate\Shared\Db;
 use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\Events\Events;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
@@ -125,6 +126,23 @@ final class AdminReviewsTest extends CIUnitTestCase
     }
 
     /** viewer(체험 관리자): 작성자 이름을 가리고, 폼이 없고, POST는 403. 아무것도 안 바뀐다 */
+    /** 세기·건너뛰기는 리뷰 표만, 상품·회원은 보여 줄 줄만 읽는다 (6단계 Task 7: 리뷰 10만 건에서 0.3~0.7초였다) */
+    public function test_products_and_members_are_read_only_for_the_shown_rows(): void
+    {
+        $this->loginAs('operator');
+        $queries = [];
+        $listen  = static function ($query) use (&$queries): void {
+            $queries[] = (string) $query;
+        };
+        Events::on('DBQuery', $listen);
+        $this->assertSame([$this->reviewId], $this->listed('?state=shown&q=' . urlencode('그래픽')));
+        Events::removeListener('DBQuery', $listen);
+
+        $joined = array_values(array_filter($queries, static fn (string $sql): bool => str_contains($sql, 'FROM `reviews`') && str_contains($sql, 'JOIN')));
+        $this->assertCount(1, $joined);
+        $this->assertMatchesRegularExpression('/`r`\.`id` IN \(/', $joined[0]);
+    }
+
     public function test_viewer_sees_masked_author_and_cannot_change(): void
     {
         $this->loginAs('viewer');

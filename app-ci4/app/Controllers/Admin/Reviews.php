@@ -4,7 +4,9 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Libraries\Masking;
+use App\Libraries\Pagination;
 use App\Services\AdminActionRejected;
+use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -40,32 +42,38 @@ class Reviews extends BaseController
             'rating' => in_array($get('rating'), ['1', '2', '3', '4', '5'], true) ? (int) $get('rating') : 0,
             'q'      => $get('q'),
         ];
-        $page = max(1, (int) $this->request->getGet('page'));
+        $page = Pagination::page($this->request->getGet('page'));
         $db   = db_connect();
 
-        $builder = $db->table('reviews r')
-            ->select('r.id, r.rating, r.content, r.is_hidden, r.hidden_reason, r.reply, r.created_at, p.id AS product_id, p.brand, p.name AS product_name, m.name AS author')
-            ->join('products p', 'p.id = r.product_id')
-            ->join('members m', 'm.id = r.member_id');
+        // 세기·건너뛰기는 리뷰 표만 보고 번호를 찾은 뒤, 보여 줄 50건만 상품·회원을 붙인다
+        // (6단계 Task 7: 처음부터 붙이면 리뷰 10만 건에서 0.3~0.7초, docs/results/2026-12-performance.md)
+        $find = $db->table('reviews r')->select('r.id');
         if ($filters['state'] !== '') {
-            $builder->where('r.is_hidden', $filters['state'] === 'hidden' ? 1 : 0);
+            $find->where('r.is_hidden', $filters['state'] === 'hidden' ? 1 : 0);
         }
         if ($filters['reply'] === 'none') {
-            $builder->where('r.reply', null);   // CI4: null → IS NULL
+            $find->where('r.reply', null);   // CI4: null → IS NULL
         } elseif ($filters['reply'] === 'done') {
-            $builder->where('r.reply IS NOT NULL', null, false);
+            $find->where('r.reply IS NOT NULL', null, false);
         }
         if ($filters['rating'] > 0) {
-            $builder->where('r.rating', $filters['rating']);
+            $find->where('r.rating', $filters['rating']);
         }
         if ($filters['q'] !== '') {
-            // 상품 이름·브랜드 어디에 있어도 (상품 목록과 같다). %·_는 글자 그대로 (likeLiteral)
-            // shortcut: 가운데 글자 검색이라 색인을 못 탄다. 리뷰가 수십만 건이 되면 6단계 측정에서 상품 번호 거르기로 바꾼다
+            // 상품 이름·브랜드 어디에 있어도 (상품 목록과 같다). %·_는 글자 그대로 (likeLiteral).
+            // 맞는 상품 번호를 먼저 찾고(상품 인덱스만 읽음) 그 상품의 리뷰를 찾는다
             $literal = self::likeLiteral($filters['q']);
-            $builder->groupStart()->like('p.name', $literal)->orLike('p.brand', $literal)->groupEnd();
+            $find->whereIn('r.product_id', static fn (BaseBuilder $products): BaseBuilder => $products->select('p.id')->from('products p')
+                ->like('p.name', $literal)->orLike('p.brand', $literal));
         }
-        $total   = $builder->countAllResults(false);
-        $reviews = $builder->orderBy('r.id', 'DESC')->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)->get()->getResultArray();
+        $total = $find->countAllResults(false);
+        $ids   = array_column($find->orderBy('r.id', 'DESC')->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)->get()->getResultArray(), 'id');
+
+        $reviews = $ids === [] ? [] : $db->table('reviews r')
+            ->select('r.id, r.rating, r.content, r.is_hidden, r.hidden_reason, r.reply, r.created_at, p.id AS product_id, p.brand, p.name AS product_name, m.name AS author')
+            ->join('products p', 'p.id = r.product_id')
+            ->join('members m', 'm.id = r.member_id')
+            ->whereIn('r.id', $ids)->orderBy('r.id', 'DESC')->get()->getResultArray();
 
         $photos = $this->photosOf(array_column($reviews, 'id'));
         $masked = $this->masked();

@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Pagination;
 use App\Services\OrderActionRejected;
 use App\Services\OrderStatus;
 use CodeIgniter\HTTP\RedirectResponse;
@@ -25,7 +26,7 @@ class Orders extends BaseController
         helper('member');
         $member = current_member();
         $db     = db_connect();
-        $page   = max(1, (int) $this->request->getGet('page'));
+        $page   = Pagination::page($this->request->getGet('page'));
 
         $approved = static fn () => $db->table('orders o')->join('payments p', 'p.order_id = o.id')
             ->where('o.member_id', $member['id'])->where('p.status', 'approved');

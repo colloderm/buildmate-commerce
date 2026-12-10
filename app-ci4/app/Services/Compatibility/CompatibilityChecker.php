@@ -4,6 +4,7 @@ namespace App\Services\Compatibility;
 
 use App\Services\ProductSpecs;
 use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\Database\RawSql;
 
 /**
  * 견적 부품의 호환성 검사와 대체 부품 찾기 (5단계 Task 8·9). 사용: service('compatibilityChecker'). 부르는 곳: PcBuilder(견적 화면·API)
@@ -44,9 +45,26 @@ final class CompatibilityChecker
      */
     public function check(array $parts): array
     {
-        $chosen = $this->chosen($parts);
+        return $this->checkMany([$parts])[0];
+    }
 
-        return $this->evaluate($chosen, $this->specs->of(array_values($chosen)), $this->rules->enabled());
+    /**
+     * 견적 여러 개를 한 번에 (6단계 Task 7: 관리자 규칙 화면 200개, 내 견적 50개). 결과는 견적마다 check()와 같다.
+     * 상품·스펙·규칙은 견적 수와 상관없이 한 번씩만 읽고, 견적마다 하는 일은 계산뿐이다.
+     *
+     * @param list<array<string, int|string>> $builds
+     * @return list<array> check()의 결과들, 같은 순서
+     */
+    public function checkMany(array $builds): array
+    {
+        if ($builds === []) {
+            return [];
+        }
+        $chosen = $this->chosen($builds);
+        $values = $this->specs->of(array_values(array_unique(array_merge(...array_map('array_values', $chosen)))));
+        $rules  = $this->rules->enabled();
+
+        return array_map(fn (array $parts): array => $this->evaluate($parts, $values, $rules), $chosen);
     }
 
     /**
@@ -54,7 +72,9 @@ final class CompatibilityChecker
      * - 그 칸 때문에 난 문제가 모두 사라지고
      * - 새 문제도, 새 "확인할 수 없음"도 생기지 않는 (원래 있던 다른 칸의 문제는 남아도 된다: 그건 그 칸의 추천이 푼다)
      * 판매 중·재고 있는 상품을, 지금 부품 정가와 가까운 순(같으면 싼 것, 번호 순)으로 최대 3개.
-     * 후보의 스펙은 한 번에 읽고, 후보마다 규칙 계산만 다시 한다 (후보마다 DB를 다시 읽지 않게).
+     *
+     * 후보가 수천 개여도 규칙이 보는 스펙 값은 몇 가지뿐이라(소켓 2종, 길이 6종…), 값이 같은 부품은 한 번만 검사하고 결과를 다시 쓴다
+     * (6단계 Task 7, 상품 5만 개에서 0.3초 → docs/results/2026-12-performance.md). 가격이 가까운 순서로 보다가 3개가 차면 멈춘다.
      *
      * @param array<string, int|string> $parts  check()와 같은 모양
      * @param array                     $result 그 견적의 check() 결과
@@ -70,32 +90,34 @@ final class CompatibilityChecker
             return [];
         }
 
-        $chosen   = $this->chosen($parts);
+        [$chosen] = $this->chosen([$parts]);
         $rules    = $this->rules->enabled();
+        $values   = $this->specs->of(array_values($chosen));
         $problems = array_column($result['problems'], 'rule');
         $unknown  = array_column($result['unknown'], 'rule');
         $out      = [];
         foreach ($fix as $slot => $ruleIds) {
-            $current    = isset($chosen[$slot]) ? $this->db->table('products')->select('price')->where('id', $chosen[$slot])->get()->getRow() : null;
-            $candidates = $this->db->table('products p')->select('p.id, p.price')
-                ->join('categories c', 'c.id = p.category_id')
-                ->where('c.slug', $slot)->where('p.status', 'on_sale')->where('p.stock >', 0)
-                ->where('p.id !=', $chosen[$slot] ?? 0)
-                ->get()->getResultArray();
-            $values = $this->specs->of([...array_values($chosen), ...array_map('intval', array_column($candidates, 'id'))]);
-
-            $fits = [];
-            foreach ($candidates as $candidate) {
-                $after = $this->evaluate([$slot => (int) $candidate['id']] + $chosen, $values, $rules);
+            $specs = $this->slotSpecs($slot, $rules);
+            // 이 스펙의 부품을 넣으면 맞나 (후보 번호 자리에 0을 넣고 그 값으로 계산)
+            $solves = function (array $spec) use ($slot, $ruleIds, $chosen, $values, $rules, $problems, $unknown): bool {
+                $after = $this->evaluate([$slot => 0] + $chosen, [0 => $spec] + $values, $rules);
                 $now   = array_column($after['problems'], 'rule');
-                if (array_intersect($now, $ruleIds) === [] && array_diff($now, $problems) === []
-                    && array_diff(array_column($after['unknown'], 'rule'), $unknown) === []) {
-                    $fits[] = ['id' => (int) $candidate['id'], 'price' => (int) $candidate['price']];
+
+                return array_intersect($now, $ruleIds) === [] && array_diff($now, $problems) === []
+                    && array_diff(array_column($after['unknown'], 'rule'), $unknown) === [];
+            };
+
+            $out[$slot] = [];
+            $known      = [];   // 스펙 값 => 맞나
+            foreach ($this->byPrice($slot, $chosen[$slot] ?? 0) as $id) {
+                $spec = $specs[$id] ?? [];
+                if ($known[json_encode($spec)] ??= $solves($spec)) {
+                    $out[$slot][] = $id;
+                    if (count($out[$slot]) === self::ALTERNATIVES) {
+                        break;
+                    }
                 }
             }
-            $base = $current === null ? 0 : (int) $current->price;
-            usort($fits, static fn (array $a, array $b): int => [abs($a['price'] - $base), $a['price'], $a['id']] <=> [abs($b['price'] - $base), $b['price'], $b['id']]);
-            $out[$slot] = array_column(array_slice($fits, 0, self::ALTERNATIVES), 'id');
         }
 
         return $out;
@@ -103,10 +125,14 @@ final class CompatibilityChecker
 
     // ----- 내부 -----
 
-    /** @return array<string, int> 칸 => 상품 번호 (칸과 카테고리가 맞는 것만) */
-    private function chosen(array $parts): array
+    /**
+     * @param list<array<string, int|string>> $builds
+     * @return list<array<string, int>> 견적마다 칸 => 상품 번호 (칸과 카테고리가 맞는 것만)
+     */
+    private function chosen(array $builds): array
     {
-        $ids      = array_values(array_unique(array_filter(array_map('intval', $parts), static fn (int $id): bool => $id > 0)));
+        $ids      = array_merge(...array_map(static fn (array $parts): array => array_map('intval', array_values($parts)), $builds));
+        $ids      = array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
         $category = [];   // 상품 번호 => 카테고리 slug
         if ($ids !== []) {
             foreach ($this->db->table('products p')->select('p.id, c.slug')->join('categories c', 'c.id = p.category_id')
@@ -114,14 +140,65 @@ final class CompatibilityChecker
                 $category[(int) $row['id']] = $row['slug'];
             }
         }
-        $chosen = [];
-        foreach ($parts as $slot => $id) {
-            if (($category[(int) $id] ?? null) === $slot) {
-                $chosen[$slot] = (int) $id;
+
+        return array_map(static fn (array $parts): array => array_map(
+            'intval',
+            array_filter($parts, static fn (int|string $id, string $slot): bool => ($category[(int) $id] ?? null) === $slot, ARRAY_FILTER_USE_BOTH),
+        ), $builds);
+    }
+
+    /** @return list<int> 이 칸의 판매 중·재고 있는 상품 번호, 지금 부품($currentId, 빼고) 정가와 가까운 순 → 싼 순 → 번호 순 */
+    private function byPrice(string $slot, int $currentId): array
+    {
+        $current = $this->db->table('products')->select('price')->where('id', $currentId)->get()->getRow();
+        // price는 음수가 없는 칸이라 그대로 빼면 MySQL이 오류를 낸다 → 부호 있는 수로 바꿔 뺀다
+        $rows = $this->db->query(
+            "SELECT p.id FROM products p JOIN categories c ON c.id = p.category_id
+              WHERE c.slug = ? AND p.status = 'on_sale' AND p.stock > 0 AND p.id <> ?
+              ORDER BY ABS(CAST(p.price AS SIGNED) - ?), p.price, p.id",
+            [$slot, $currentId, $current === null ? 0 : (int) $current->price],
+        )->getResultArray();
+
+        return array_map('intval', array_column($rows, 'id'));
+    }
+
+    /**
+     * 이 칸의 모든 상품의 스펙 중 규칙이 보는 항목만. 값마다 상품 번호를 JSON 한 줄로 받아 줄 수를 줄인다 (ProductSearch::facets와 같은 방식).
+     *
+     * @return array<int, array<string, int|list<int>>> ProductSpecs::of 모양
+     */
+    private function slotSpecs(string $slot, array $rules): array
+    {
+        $attributes = [];   // 항목 번호 => 항목
+        foreach ($rules as $rule) {
+            foreach (array_filter([$rule['left'], $rule['right'], ...$rule['consumers']]) as $attribute) {
+                if ($attribute['slot'] === $slot) {
+                    $attributes[$attribute['id']] = $attribute;
+                }
             }
         }
 
-        return $chosen;
+        $specs = [];
+        foreach (['option' => ['product_spec_options', 'option_id'], 'number' => ['product_spec_numbers', 'value']] as $type => [$table, $column]) {
+            $ids = array_column(array_filter($attributes, static fn (array $a): bool => $a['type'] === $type), 'id');
+            if ($ids === []) {
+                continue;
+            }
+            $rows = $this->db->table($table)->select(new RawSql("attribute_id, {$column} AS value, JSON_ARRAYAGG(product_id) AS ids"))
+                ->whereIn('attribute_id', $ids)->groupBy(['attribute_id', $column])->orderBy('attribute_id')->orderBy($column)->get()->getResultArray();
+            foreach ($rows as $row) {
+                $attribute = $attributes[(int) $row['attribute_id']];
+                foreach (json_decode($row['ids']) as $id) {
+                    if ($attribute['multiple']) {
+                        $specs[$id][$attribute['code']][] = (int) $row['value'];
+                    } else {
+                        $specs[$id][$attribute['code']] = (int) $row['value'];
+                    }
+                }
+            }
+        }
+
+        return $specs;
     }
 
     /** 규칙 계산만 (DB를 읽지 않는다). $values = ProductSpecs::of 모양 */

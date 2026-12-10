@@ -50,29 +50,62 @@ final class PcBuilder
      */
     public function review(array $query, bool $alternatives = true): array
     {
-        $asked = [];   // 칸 => 주소의 상품 번호
-        foreach (self::SLOTS as $slot => $_) {
-            $value = $query[$slot] ?? null;
-            $id    = is_string($value) ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
-            if ($id !== false) {
-                $asked[$slot] = $id;
-            }
+        $review = $this->reviewMany([$query])[0];
+        if ($alternatives) {
+            $ids                    = $this->checker->alternatives($review['query'], $review);
+            $products               = $this->products(array_merge([], ...array_values($ids)));
+            $review['alternatives'] = array_map(static fn (array $list): array => array_map(static fn (int $id): array => self::part($products[$id]), $list), $ids);
         }
 
-        $found   = $this->products(array_values($asked));
-        $parts   = [];
-        $notices = [];
-        foreach (self::SLOTS as $slot => [$name]) {
-            $product = isset($asked[$slot]) ? ($found[$asked[$slot]] ?? null) : null;
-            if (isset($asked[$slot]) && ($product === null || $product['slot'] !== $slot || $product['status'] !== 'on_sale')) {
-                $notices[] = "고른 {$name}는 지금 판매하지 않는 상품이라 뺐습니다.";
-                $product   = null;
-            }
-            $parts[$slot] = $product === null ? null : self::part($product);
-        }
-        $chosen = array_map(static fn (array $part): int => $part['id'], array_filter($parts));
+        return $review;
+    }
 
-        $result  = $this->checker->check($chosen);
+    /**
+     * 견적 여러 개를 한 번에 (6단계 Task 7). 결과는 견적마다 review($query, false)와 같다.
+     * 부르는 곳: 관리자 규칙 화면(최근 견적 200개), 내 견적(50개). 하나씩 부르면 견적마다 상품·스펙·규칙을 다시 읽어 쿼리가 3,000번이었다.
+     *
+     * @param list<array<string, mixed>> $queries
+     * @return list<array> review()의 결과들, 같은 순서 (대체 추천은 빈 배열)
+     */
+    public function reviewMany(array $queries): array
+    {
+        $asked = [];   // 견적마다: 칸 => 주소의 상품 번호
+        foreach ($queries as $i => $query) {
+            $asked[$i] = [];
+            foreach (self::SLOTS as $slot => $_) {
+                $value = $query[$slot] ?? null;
+                $id    = is_string($value) ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+                if ($id !== false) {
+                    $asked[$i][$slot] = $id;
+                }
+            }
+        }
+        $found = $this->products(array_values(array_unique(array_merge([], ...array_map('array_values', $asked)))));
+
+        $builds = [];   // 견적마다: [부품, 안내, 남은 칸 => 상품 번호]
+        foreach ($asked as $ids) {
+            $parts   = [];
+            $notices = [];
+            foreach (self::SLOTS as $slot => [$name]) {
+                $product = isset($ids[$slot]) ? ($found[$ids[$slot]] ?? null) : null;
+                if (isset($ids[$slot]) && ($product === null || $product['slot'] !== $slot || $product['status'] !== 'on_sale')) {
+                    $notices[] = "고른 {$name}는 지금 판매하지 않는 상품이라 뺐습니다.";
+                    $product   = null;
+                }
+                $parts[$slot] = $product === null ? null : self::part($product);
+            }
+            $builds[] = [$parts, $notices, array_map(static fn (array $part): int => $part['id'], array_filter($parts))];
+        }
+        $results = $this->checker->checkMany(array_column($builds, 2));
+
+        return array_map(static fn (array $build, array $result): array => self::summary($build[0], $build[1], $build[2], $result), $builds, $results);
+    }
+
+    // ----- 내부 -----
+
+    /** 부품과 검사 결과 → review()가 돌려주는 모양 (칸 상태, 합계, 빠진 필수 부품) */
+    private static function summary(array $parts, array $notices, array $chosen, array $result): array
+    {
         $suggest = array_column($result['problems'], 'suggest');
         $noValue = array_merge([], ...array_column($result['unknown'], 'missing'));
         $slots   = [];
@@ -85,17 +118,13 @@ final class PcBuilder
             }];
         }
 
-        $ids          = $alternatives ? $this->checker->alternatives($chosen, $result) : [];
-        $products     = $this->products(array_merge([], ...array_values($ids)));
-        $alternatives = array_map(static fn (array $list): array => array_map(static fn (int $id): array => self::part($products[$id]), $list), $ids);
-
         return [
             'query'        => $chosen,
             'parts'        => $parts,
             'slots'        => $slots,
             'notices'      => $notices,
             ...$result,
-            'alternatives' => $alternatives,
+            'alternatives' => [],
             'total'        => array_sum(array_column(array_filter($parts), 'unit_price')),
             'missing'      => array_values(array_map(
                 static fn (array $s): string => $s['name'],
@@ -103,31 +132,6 @@ final class PcBuilder
             )),
         ];
     }
-
-    /**
-     * 칸마다 고를 수 있는 상품 (화면 선택 상자). 판매 중인 것만, 브랜드·이름 순. 품절은 목록에 두고 sold_out 표시(화면이 못 고르게 막음).
-     * shortcut: 카테고리당 상품이 5~8개라 전부 읽는다. 6단계에서 상품이 수만 개가 되면 검색형 고르기로 바꾼다.
-     *
-     * @return array<string, list<array>> 칸 => 부품 모양 목록
-     */
-    public function candidates(): array
-    {
-        $rows = $this->db->table('products p')->select('p.id, p.brand, p.name, p.price, p.stock, p.status, c.slug')
-            ->join('categories c', 'c.id = p.category_id')
-            ->whereIn('c.slug', array_keys(self::SLOTS))->where('p.status', 'on_sale')
-            ->orderBy('p.brand')->orderBy('p.name')->orderBy('p.id')
-            ->get()->getResultArray();
-        $deals = $this->deals->active(array_map('intval', array_column($rows, 'id')));
-
-        $out = array_fill_keys(array_keys(self::SLOTS), []);
-        foreach ($rows as $row) {
-            $out[$row['slug']][] = self::part(self::row($row, $deals));
-        }
-
-        return $out;
-    }
-
-    // ----- 내부 -----
 
     /** @return array<int, array> 상품 번호 => 상품 줄 (+ slot, deal_price). 판매 상태는 거르지 않는다 (부르는 쪽이 판단) */
     private function products(array $ids): array

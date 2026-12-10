@@ -18,7 +18,8 @@ use Tests\Support\ResetTables;
 /**
  * PC 견적 화면 GET /builder 와 즉시 검사 API GET /api/builder/check (5단계 Task 9). 구현보다 먼저 썼다.
  * 견적 계산은 Tests\Services\PcBuilderTest. 여기서는 웹 경계를 본다:
- * - 로그인 없이 열림, 칸 7개 선택 상자(판매 중 상품만, 품절은 고를 수 없음), 고른 부품이 선택된 채로
+ * - 로그인 없이 열림, 칸 7개와 "고르기"·"바꾸기"·"빼기" 주소
+ * - 고르기 목록(6단계 Task 7): pick=칸 → 그 칸의 판매 중 상품 20개씩, 이름 검색·정렬·쪽, 품절은 고를 수 없음, 다른 칸은 그대로
  * - 문제·안내 문구·추천("이걸로 바꾸기" = 그 칸만 바뀐 /builder 주소), 빠진 부품 안내(숨김 상품 이름은 안 보임)
  * - 사람이 쓴 글(규칙 안내 문구)은 이스케이프
  * - API는 같은 결과를 JSON으로, 이상한 주소 값에도 200
@@ -111,11 +112,11 @@ final class BuilderTest extends CIUnitTestCase
         $body = self::body($result);
         $this->assertStringContainsString('PC 견적', $body);
         foreach (['cpu', 'mainboard', 'memory', 'gpu', 'storage', 'psu', 'case'] as $slot) {
-            $this->assertStringContainsString('name="' . $slot . '"', $body);
+            $this->assertStringContainsString('href="/builder?pick=' . $slot . '#slot-' . $slot . '"', $body);
         }
-        // 숨김 상품은 선택지에 없고, 품절은 고를 수 없게
-        $this->assertStringNotContainsString('value="' . $this->product('MAXWELL PRO 600W') . '"', $body);
-        $this->assertMatchesRegularExpression('/<option value="' . $this->product('LANCOOL 216') . '" disabled>/', $body);
+        // 고르기를 누르기 전에는 상품을 하나도 싣지 않는다 (상품 5만 개에서 화면이 7.4MB였던 이유)
+        $this->assertStringNotContainsString('picker', $body);
+        $this->assertStringNotContainsString('<option', $body);
         $this->assertStringContainsString('href="/builder" aria-current="page"', $body, '머리글 "PC 견적"이 지금 화면');
     }
 
@@ -126,7 +127,10 @@ final class BuilderTest extends CIUnitTestCase
 
         $result->assertStatus(200);
         $body = self::body($result);
-        $this->assertMatchesRegularExpression('/<option value="' . $parts['mainboard'] . '" selected>/', $body);
+        // 고른 칸: 부품 이름, "바꾸기"(견적은 그대로 + pick), "빼기"(그 칸만 뺀 주소)
+        $this->assertStringContainsString('href="/products/' . $parts['mainboard'] . '"', $body);
+        $this->assertStringContainsString('href="/builder?' . http_build_query($parts + ['pick' => 'mainboard']) . '#slot-mainboard"', $body);
+        $this->assertStringContainsString('href="/builder?' . http_build_query(['cpu' => $parts['cpu'], 'memory' => $parts['memory']]) . '"', $body);
         $this->assertStringContainsString('CPU와 메인보드의 소켓이 다릅니다', $body);
         $this->assertStringContainsString('CPU 소켓 LGA1700 · 메인보드 소켓 AM5', $body);
         $this->assertStringContainsString('문제 2건', $body);
@@ -135,6 +139,82 @@ final class BuilderTest extends CIUnitTestCase
         $swap = http_build_query(['cpu' => $parts['cpu'], 'mainboard' => $this->product('PRIME Z790-P D5'), 'memory' => $parts['memory']]);
         $this->assertStringContainsString('href="/builder?' . $swap . '"', $body);
         $this->assertStringContainsString('이걸로 바꾸기', $body);
+    }
+
+    // ----- 부품 고르기 (6단계 Task 7, 사용자 결정: 견적 화면 안에서 검색해 고르기) -----
+
+    public function test_picker_lists_the_slot_products_and_keeps_the_other_parts(): void
+    {
+        $cpu  = $this->product('코어 i5-14400F');
+        $case = $this->product('LANCOOL 216');   // 품절
+        $open = $this->product('MasterBox Q300L');
+        $body = self::body($this->get("/builder?cpu={$cpu}&pick=case"));
+
+        // 고르는 주소 = 다른 칸 그대로 + 이 칸, pick은 빠진다 (공유 주소 모양이 예전과 같다)
+        $this->assertStringContainsString('href="/builder?' . http_build_query(['cpu' => $cpu, 'case' => $open]) . '"', $body);
+        $this->assertStringNotContainsString("case={$case}", $body, '품절은 보이지만 고를 수 없다');
+        $this->assertStringContainsString('LANCOOL 216', $body);
+        $this->assertStringNotContainsString('지포스 RTX', $body, '다른 칸의 상품은 없다');
+        // 검색해도 고른 부품이 남는다
+        $this->assertMatchesRegularExpression('/<input type="hidden" name="cpu" value="' . $cpu . '">/', $body);
+        $this->assertMatchesRegularExpression('/<input type="hidden" name="pick" value="case">/', $body);
+
+        $psu = self::body($this->get('/builder?pick=psu'));
+        $this->assertStringContainsString('FOCUS GX-850', $psu);
+        $this->assertStringNotContainsString('MAXWELL', $psu, '숨김 상품은 고를 수 없다');
+    }
+
+    public function test_picker_search_sort_and_pages(): void
+    {
+        $category = (int) $this->database->table('categories')->select('id')->where('slug', 'cpu')->get()->getRow()->id;
+        $now      = date('Y-m-d H:i:s');
+        foreach (range(1, 25) as $n) {
+            $this->database->table('products')->insert([
+                'category_id' => $category, 'brand' => '테스트', 'name' => sprintf('고르기 CPU %02d', $n), 'price' => 1000 * $n,
+                'stock' => 5, 'status' => 'on_sale', 'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+        $gpu    = $this->product('지포스 RTX 4070 SUPER');
+        $base   = ['gpu' => $gpu, 'pick' => 'cpu', 'q' => '고르기 CPU', 'sort' => 'price_desc'];
+        $first  = self::body($this->get('/builder?' . http_build_query($base)));
+        $second = self::body($this->get('/builder?' . http_build_query($base + ['page' => 2])));
+
+        $this->assertStringContainsString('25개', $first);
+        $this->assertStringContainsString('고르기 CPU 25', $first);
+        $this->assertStringNotContainsString('고르기 CPU 05', $first);
+        $this->assertStringContainsString('고르기 CPU 05', $second);
+        $this->assertStringNotContainsString('고르기 CPU 06', $second);
+        $this->assertStringNotContainsString('코어 i5', $first);
+        // 쪽·정렬 링크는 견적과 검색어를 유지한다
+        $this->assertStringContainsString('href="/builder?' . http_build_query($base + ['page' => 2]) . '#slot-cpu"', $first);
+        $this->assertStringContainsString('href="/builder?' . http_build_query(array_replace($base, ['sort' => 'name'])) . '#slot-cpu"', $first);
+
+        $none = self::body($this->get('/builder?pick=cpu&q=' . rawurlencode('<b>없는 부품')));
+        $this->assertStringContainsString("에 맞는 CPU가 없습니다", $none);
+    }
+
+    public function test_picker_marks_the_chosen_part_and_escapes_the_search_word(): void
+    {
+        $cpu  = $this->product('코어 i5-14400F');
+        $body = self::body($this->get("/builder?cpu={$cpu}&pick=cpu"));
+        $this->assertStringContainsString('지금 고른 부품', $body);
+
+        $raw = $this->get('/builder?pick=cpu&q=' . rawurlencode('"><script>alert(1)</script>'))->getBody();
+        $this->assertStringNotContainsString('<script>alert(1)</script>', $raw);
+    }
+
+    public function test_odd_picker_values_are_ignored(): void
+    {
+        foreach (['pick=cooler', 'pick[]=cpu', 'pick='] as $query) {
+            $result = $this->get("/builder?{$query}");
+            $result->assertStatus(200);
+            $this->assertStringNotContainsString('picker', self::body($result), $query);
+        }
+        foreach (['q[]=a&sort[]=b&page[]=1', 'page=99999999999999999999', 'sort=nope&page=-1'] as $query) {
+            $result = $this->get("/builder?pick=cpu&{$query}");
+            $result->assertStatus(200);
+            $this->assertStringContainsString('picker', self::body($result), $query);
+        }
     }
 
     public function test_removed_part_notice_hides_the_product_name(): void
@@ -174,7 +254,7 @@ final class BuilderTest extends CIUnitTestCase
         $this->assertCount(3, $json['alternatives']['mainboard']);
         $this->assertSame(['파워', '케이스'], $json['missing']);
         $this->assertIsInt($json['total']);
-        $this->assertArrayNotHasKey('candidates', $json, 'API는 선택 상자 목록을 싣지 않는다');
+        $this->assertArrayNotHasKey('candidates', $json, 'API는 고르기 목록을 싣지 않는다');
     }
 
     // ----- 견적 전체 장바구니 담기 (사용자 요청으로 Task 9에 더함: 설계 5.1 "한 번에 장바구니") -----

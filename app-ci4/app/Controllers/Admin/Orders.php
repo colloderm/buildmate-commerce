@@ -4,6 +4,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Libraries\Masking;
+use App\Libraries\Pagination;
 use App\Services\OrderStatus;
 use App\Services\Spreadsheet\XlsxWriter;
 use CodeIgniter\Database\BaseBuilder;
@@ -324,7 +325,7 @@ class Orders extends BaseController
     private function listPage(?string $error = null): string
     {
         $filters = $this->filters();
-        $page    = max(1, (int) $this->request->getGet('page'));
+        $page    = Pagination::page($this->request->getGet('page'));
 
         $offset = ($page - 1) * self::PER_PAGE;
         $ids    = $this->ids($filters['values'], self::PER_PAGE, $offset);

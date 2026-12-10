@@ -172,6 +172,16 @@ final class ProductsListTest extends CIUnitTestCase
         $this->assertStringContainsString('class="site-head"', $body);   // CI4 기본 404가 아니라 쇼핑몰 화면
     }
 
+    public function test_huge_page_number_is_an_empty_list(): void
+    {
+        // 6단계 Task 7: 정수 최댓값이면 건너뛸 줄 수 계산이 넘쳐 500이었다
+        foreach (['9223372036854775807', '99999999999999999999'] as $page) {
+            $result = $this->get("/products?page={$page}");
+            $result->assertStatus(200);
+            $this->assertStringContainsString('이 페이지에는 상품이 없습니다', html_entity_decode($result->getBody(), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        }
+    }
+
     public function test_array_values_are_treated_as_missing(): void
     {
         $result = $this->get('/products?category[]=gpu&q[]=RTX&page[]=2');

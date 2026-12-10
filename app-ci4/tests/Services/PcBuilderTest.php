@@ -8,6 +8,7 @@ use App\Database\Seeds\SpecSeeder;
 use App\Services\PcBuilder;
 use BuildMate\Shared\Db;
 use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\Events\Events;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use Config\Services;
@@ -286,15 +287,56 @@ final class PcBuilderTest extends CIUnitTestCase
         );
     }
 
-    public function test_candidates_are_on_sale_products_per_slot(): void
+    public function test_case_alternatives_keep_every_supported_form_factor(): void
     {
-        $candidates = $this->builder->candidates();
+        // 케이스의 지원 폼팩터는 값이 여러 개다. 스펙이 같은 부품끼리 묶어 검사해도 "그중 하나만 맞으면 통과"가 지켜져야 한다
+        $small = $this->newProduct('case', 'Mini-ITX 전용 케이스', 80000, ['case.form_factor' => 'Mini-ITX'], ['case.gpu_max' => 400]);
+        $both  = $this->newProduct('case', 'ITX·ATX 케이스', 80500, ['case.form_factor' => 'Mini-ITX'], ['case.gpu_max' => 400]);
+        $this->database->table('product_spec_options')->insert([
+            'product_id' => $both, 'attribute_id' => $this->attributeId('case.form_factor'),
+            'option_id'  => $this->database->table('spec_options')->select('id')->where('attribute_id', $this->attributeId('case.form_factor'))->where('name', 'ATX')->get()->getRow()->id,
+        ]);
+        $other = $this->newProduct('case', '다른 Mini-ITX 케이스', 80100, ['case.form_factor' => 'Mini-ITX'], ['case.gpu_max' => 400]);
 
-        $this->assertSame(array_keys(PcBuilder::SLOTS), array_keys($candidates));
-        $psus = self::ids($candidates['psu']);
-        $this->assertNotContains($this->product('MAXWELL PRO 600W'), $psus, '숨김 상품은 고를 수 없다');
-        $this->assertContains($this->product('FOCUS GX-850'), $psus);
-        $cases = array_column($candidates['case'], 'sold_out', 'id');
-        $this->assertTrue($cases[$this->product('LANCOOL 216')], '품절은 목록에 남고 품절 표시');
+        $review = $this->builder->review($this->query(['case' => (string) $small]));
+
+        $this->assertSame(['메인보드 폼팩터 ↔ 케이스 지원 폼팩터'], self::ruleNames($review['problems']));
+        $ids = self::ids($review['alternatives']['case']);
+        $this->assertSame($both, $ids[0], '가장 가까운 가격');
+        $this->assertNotContains($other, $ids);
+    }
+
+    // ----- 견적 여러 개를 한 번에 (6단계 Task 7) -----
+
+    public function test_many_builds_give_the_same_reviews_as_one_by_one(): void
+    {
+        $queries = [$this->query(), $this->twoProblems(), [], ['cpu' => 'abc', 'psu' => (string) $this->product('MAXWELL PRO 600W')]];
+
+        $this->assertSame(
+            array_map(fn (array $query): array => $this->builder->review($query, false), $queries),
+            $this->builder->reviewMany($queries),
+        );
+        $this->assertSame([], $this->builder->reviewMany([]));
+    }
+
+    public function test_the_number_of_queries_does_not_grow_with_the_builds(): void
+    {
+        // 관리자 규칙 화면(견적 200개)·내 견적(50개): 견적마다 읽으면 쿼리가 3,000번이었다
+        $count = function (int $builds): int {
+            $queries = array_fill(0, $builds, $this->twoProblems());
+            $seen    = 0;
+            $listen  = static function () use (&$seen): void {
+                $seen++;
+            };
+            Events::on('DBQuery', $listen);
+            $this->builder->reviewMany($queries);
+            Events::removeListener('DBQuery', $listen);
+
+            return $seen;
+        };
+
+        $one = $count(1);
+        $this->assertSame($one, $count(30));
+        $this->assertLessThanOrEqual(8, $one);
     }
 }
