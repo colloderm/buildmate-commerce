@@ -5,6 +5,7 @@ namespace Tests\Services;
 use App\Services\ProductSearch;
 use BuildMate\Shared\Db;
 use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\Events\Events;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use Tests\Support\ResetTables;
@@ -154,5 +155,73 @@ final class ProductSearchTest extends CIUnitTestCase
         $this->assertSame('상품 01', $first['products'][0]['name']);
         $this->assertSame(['상품 21', '상품 22', '상품 23', '상품 24', '상품 25'], array_column($second['products'], 'name'));
         $this->assertSame([25, []], [$past['total'], $past['products']]);
+    }
+
+    /** 한 쪽이 덜 차면 건수를 따로 세지 않는다(6단계 Task 6) → 쪽이 딱 맞게 끝날 때와 결과가 없을 때도 건수가 맞아야 한다 */
+    public function testTotalIsRightWhenTheLastPageIsExactlyFullOrNothingMatches(): void
+    {
+        for ($i = 1; $i <= 40; $i++) {
+            $this->product('gpu', '대량', "상품 {$i}", 1000);
+        }
+
+        foreach ([1 => 20, 2 => 20, 3 => 0] as $page => $count) {
+            $result = $this->search->search($this->categories['gpu'], '', 'new', $page);
+            $this->assertSame([40, $count], [$result['total'], count($result['products'])], "{$page}쪽");
+        }
+        $this->assertSame(['total' => 0, 'products' => []], $this->search->search(null, '없는낱말', 'new', 1));
+        $this->assertSame(['total' => 0, 'products' => []], $this->search->search(null, '없는낱말', 'new', 2));
+    }
+
+    /** 값이 같은 상품이 쪽에 걸쳐 있어도 빠지거나 두 번 나오지 않는다 */
+    public function testEqualPricesKeepTheirOrderAcrossPages(): void
+    {
+        for ($i = 1; $i <= 30; $i++) {
+            $this->product($i % 2 === 0 ? 'gpu' : 'cpu', '대량', sprintf('상품 %02d', $i), $i <= 5 ? 500 : 1000);
+        }
+        $newestFirst = static fn (int $from, int $to): array => array_map(static fn (int $i): string => sprintf('상품 %02d', $i), range($from, $to));
+
+        $this->assertSame(
+            [...$newestFirst(5, 1), ...$newestFirst(30, 6)],
+            [...$this->names(null, '', 'price_asc', 1), ...$this->names(null, '', 'price_asc', 2)],
+        );
+        $this->assertSame(
+            [...$newestFirst(30, 6), ...$newestFirst(5, 1)],
+            [...$this->names(null, '대량', 'price_desc', 1), ...$this->names(null, '대량', 'price_desc', 2)],
+        );
+    }
+
+    /**
+     * 속도 약속 (6단계 Task 6): 찾기·세기·정렬은 인덱스만 읽고, 상품 본문은 보여 줄 20개만 번호로 읽는다.
+     * 인덱스 이름을 바꾸거나 지우면 MySQL은 오류 없이 느려지기만 하므로 실제로 나간 쿼리의 실행 계획을 여기서 확인한다.
+     */
+    public function testOnlyTheShownProductsAreReadFromTheTable(): void
+    {
+        for ($i = 1; $i <= 25; $i++) {
+            $this->product($i % 5 === 0 ? 'cpu' : 'gpu', '대량', sprintf('상품 %02d', $i), 1000 * $i);
+        }
+        $gpu     = $this->categories['gpu'];
+        $queries = [];
+        $listen  = static function ($query) use (&$queries): void {
+            $queries[] = (string) $query;
+        };
+
+        foreach ([[null, '', 'new'], [null, '', 'price_asc'], [null, '', 'name'], [null, '상품', 'new'], [$gpu, '', 'new'], [$gpu, '상품', 'price_desc']] as $case) {
+            $queries = [];
+            Events::on('DBQuery', $listen);
+            $this->search->search($case[0], $case[1], $case[2], 1);
+            Events::removeListener('DBQuery', $listen);
+
+            $label = json_encode($case, JSON_UNESCAPED_UNICODE);
+            $this->assertNotSame([], $queries, $label);
+            foreach ($queries as $sql) {
+                if (str_contains($sql, '`p`.`id` IN (')) {
+                    continue;   // 보여 줄 상품을 번호로 읽는 쿼리
+                }
+                foreach ($this->database->query("EXPLAIN {$sql}")->getResultArray() as $step) {
+                    // "Using index" = 인덱스만 읽음. "Using index condition"은 본문도 읽는 다른 뜻이라 낱말 끝까지 본다
+                    $this->assertMatchesRegularExpression('/Using index(;|$)/', (string) $step['Extra'], "{$label}: {$sql}");
+                }
+            }
+        }
     }
 }
