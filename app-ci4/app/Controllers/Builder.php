@@ -2,16 +2,20 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Pagination;
 use App\Services\BuildRejected;
 use App\Services\Builds;
 use App\Services\PcBuilder;
+use App\Services\ProductSearch;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
 
 /**
  * PC 견적 화면 (5단계 Task 9·10, 설계 5.1). 처음부터 CI4 화면이다 (nginx가 /builder를 CI4로 보냄).
  *
- * 견적은 주소에만 있다: GET /builder?cpu=1&mainboard=5… → 서버가 검사해 다시 그린다 (부품을 바꾸면 builder.js가 폼을 바로 보냄).
+ * 견적은 주소에만 있다: GET /builder?cpu=1&mainboard=5… → 서버가 검사해 다시 그린다.
+ * 부품 고르기 (6단계 Task 7): /builder?…&pick=gpu(&q=…&sort=…&page=…) → 그 칸 아래에 상품 20개씩. 상품 목록과 같은 ProductSearch를 쓴다.
+ *   예전에는 칸마다 판매 중 상품을 전부 선택 상자에 넣어 상품 5만 개에서 화면이 7.4MB였다. pick은 화면 상태라 저장·공유 주소에는 없다.
  * 계산은 전부 PcBuilder (즉시 검사 API Api\Builder와 같은 결과). 여기서는 화면에 필요한 값만 모은다.
  *
  * 견적 전체 장바구니 담기 (Task 9, 사용자 요청): POST /builder/cart
@@ -44,8 +48,7 @@ class Builder extends BaseController
     {
         helper('member');
         $member  = current_member();
-        $builder = service('pcBuilder');
-        $review  = $builder->review($this->request->getGet());
+        $review  = service('pcBuilder')->review($this->request->getGet());
         $resume  = $this->request->getGet('cart') === 'resume' && $member !== null;
 
         // 로그인하고 돌아온 담기: 쿠키의 견적이 지금 주소의 견적과 같을 때만 (남이 보낸 resume 링크로는 아무것도 안 담김)
@@ -69,11 +72,13 @@ class Builder extends BaseController
             $this->track('build_problem', $this->response, $member, ['data' => ['rule' => (int) $problem['rule'], 'products' => $products]]);
         }
 
-        return view('builder/index', $this->shopLayoutData($member) + [
+        $layout = $this->shopLayoutData($member);
+
+        return view('builder/index', $layout + [
             'pageTitle'       => 'PC 견적',
             'currentCategory' => 'builder',   // 머리글 "PC 견적" 링크를 지금 화면으로 표시
             'review'          => $review,
-            'candidates'      => $builder->candidates(),
+            'picker'          => $this->picker($layout['categories']),
             'shopNotice'      => match (true) {
                 $resume             => ['type' => 'info', 'message' => '로그인했습니다. 장바구니에 담으려면 담기 버튼을 다시 눌러 주세요.'],
                 $saveError !== null => ['type' => 'error', 'message' => $saveError],
@@ -160,11 +165,10 @@ class Builder extends BaseController
     {
         helper('member');
         $member = current_member();
-        $rows   = [];
-        foreach (service('builds')->forMember((int) $member['id']) as $build) {
-            // shortcut: 견적마다 검사를 한 번씩 (최대 50개, 대체 추천은 건너뜀). 느려지면 목록에는 저장 시점 합계를 쓰는 쪽으로
-            $rows[] = $build + ['review' => service('pcBuilder')->review(array_map('strval', $build['query']), false)];
-        }
+        $builds = service('builds')->forMember((int) $member['id']);
+        // 최대 50개를 한 번에 검사한다 (6단계 Task 7)
+        $reviews = service('pcBuilder')->reviewMany(array_map(static fn (array $build): array => array_map('strval', $build['query']), $builds));
+        $rows    = array_map(static fn (array $build, array $review): array => $build + ['review' => $review], $builds, $reviews);
 
         return view('builder/saved', $this->shopLayoutData($member) + [
             'pageTitle'       => '내 견적',
@@ -185,6 +189,32 @@ class Builder extends BaseController
         }
 
         return redirect()->to('/builder/saved?deleted=1', 303);
+    }
+
+    /**
+     * 주소의 pick=칸 → 그 칸의 고르기 목록. pick이 없거나 모르는 칸이면 null (목록을 안 연다).
+     * 상품 목록 화면과 같은 검색이라 판매 중 상품만 나온다. 품절은 보이되 화면이 못 고르게 한다.
+     *
+     * @param list<array> $categories 머리글이 이미 읽은 카테고리 (칸 이름 = 카테고리 slug)
+     * @return array{slot: string, q: string, sort: string, page: int, pages: int, total: int, products: list<array>, deals: array<int, array>}|null
+     */
+    private function picker(array $categories): ?array
+    {
+        $text = fn (string $key): string => is_string($value = $this->request->getGet($key)) ? $value : '';   // 배열이 오면 빈 값
+        $slot = $text('pick');
+        $id   = array_column($categories, 'id', 'slug')[$slot] ?? null;
+        if (! isset(PcBuilder::SLOTS[$slot]) || $id === null) {
+            return null;
+        }
+
+        $q      = ProductSearch::query($text('q'));
+        $sort   = ProductSearch::sort($text('sort'));
+        $page   = Pagination::page($this->request->getGet('page'));
+        $result = service('productSearch')->search((int) $id, $q, $sort, $page);
+
+        return ['slot' => $slot, 'q' => $q, 'sort' => $sort, 'page' => $page, 'pages' => (int) ceil($result['total'] / ProductSearch::PER_PAGE)] + $result + [
+            'deals' => service('specialDeals')->active(array_map('intval', array_column($result['products'], 'id'))),
+        ];
     }
 
     /** 견적 부품을 하나씩 1개 담고, 결과(담은 수·거부된 칸과 이유)를 붙인 견적 주소로 303 (POST 뒤 GET). 바로 주문이고 다 담겼으면 주문서로 */

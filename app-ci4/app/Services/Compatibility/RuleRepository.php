@@ -109,7 +109,7 @@ final class RuleRepository
     {
         $row = $this->db->table('compatibility_rules')->where('id', $id)->get()->getRowArray();
 
-        return $row === null ? null : $this->decode($row);
+        return $row === null ? null : self::decode($row, $this->attributes());
     }
 
     /** 여유율 백분율 → 화면 글자 (130 → "1.3", 125 → "1.25", 200 → "2.0") */
@@ -344,13 +344,14 @@ final class RuleRepository
             $builder->where('is_enabled', 1);
         }
 
-        return array_map(fn (array $row): array => $this->decode($row), $builder->orderBy('id')->get()->getResultArray());
+        $attributes = $this->attributes();   // 규칙마다 다시 읽지 않게 한 번만
+
+        return array_map(static fn (array $row): array => self::decode($row, $attributes), $builder->orderBy('id')->get()->getResultArray());
     }
 
-    /** DB 줄 → 규칙 모양 (위 클래스 설명) */
-    private function decode(array $row): array
+    /** DB 줄 → 규칙 모양 (위 클래스 설명). $attributes = attributes() */
+    private static function decode(array $row, array $attributes): array
     {
-        $attributes = $this->attributes();
         $left       = $attributes[(int) $row['left_attribute_id']];
         $right      = $row['right_attribute_id'] === null ? null : $attributes[(int) $row['right_attribute_id']];
         $params     = $row['params'] === null ? [] : json_decode($row['params'], true);

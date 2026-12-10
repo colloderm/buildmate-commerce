@@ -4,6 +4,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Libraries\Masking;
+use App\Libraries\Pagination;
 use App\Services\PointLedger;
 use App\Services\PointRejected;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -31,7 +32,7 @@ class Members extends BaseController
     public function index(): string
     {
         $q    = trim((string) $this->request->getGet('q'));
-        $page = max(1, (int) $this->request->getGet('page'));
+        $page = Pagination::page($this->request->getGet('page'));
         $db   = db_connect();
 
         $builder = $db->table('members')->select('id, email, name, created_at');
@@ -141,7 +142,7 @@ class Members extends BaseController
         $recent  = $paid()->select('o.order_no, o.paid_total, o.created_at')->orderBy('o.id', 'DESC')->limit(self::RECENT_ORDERS)->get()->getResultArray();
 
         // 원장: 새 줄부터. 어느 주문·상품 때문인지와 손으로 바꾼 관리자 이름을 함께 읽는다
-        $page    = max(1, (int) $this->request->getGet('page'));
+        $page    = Pagination::page($this->request->getGet('page'));
         $entries = $db->table('point_entries e')->where('e.member_id', $id);
         $lines   = $entries->countAllResults(false);
         $ledger  = $entries->select('e.id, e.type, e.amount, e.remaining, e.expires_at, e.reason, e.admin_id, e.created_at, a.name AS admin_name, oi.product_name, COALESCE(o.order_no, io.order_no) AS order_no')

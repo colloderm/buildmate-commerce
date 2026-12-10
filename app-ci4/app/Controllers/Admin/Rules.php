@@ -23,18 +23,18 @@ class Rules extends BaseController
     /** 폼 칸 (RuleRepository가 받는 것). consumers만 배열 */
     private const FIELDS = ['left', 'right', 'base_watt', 'margin', 'suggest', 'enabled', 'message'];
 
-    /** GET /admin/rules */
     /** 규칙별 걸린 횟수를 셀 최근 저장 견적 수 (Task 10) */
     private const BUILD_SAMPLE = 200;
 
-        public function index(): string
+    /** GET /admin/rules */
+    public function index(): string
     {
-        // 저장 견적 통계 (5단계 Task 10): 최근 저장 견적을 지금 규칙으로 다시 검사해 규칙마다 걸린 견적 수를 센다
-        // shortcut: 화면을 열 때마다 최근 BUILD_SAMPLE개를 계산 (대체 추천은 건너뜀), 견적이 많아지면 6단계에서 집계 표·정기 계산으로
+        // 저장 견적 통계 (5단계 Task 10): 최근 저장 견적을 지금 규칙으로 다시 검사해 규칙마다 걸린 견적 수를 센다.
+        // 200개를 한 번에 읽고 검사한다 (6단계 Task 7). 저장해 둔 집계가 아니라서 규칙을 고치면 바로 바뀐 수가 보인다
         $checked = service('builds')->recentQueries(self::BUILD_SAMPLE);
         $hits    = [];
-        foreach ($checked as $query) {
-            foreach (service('pcBuilder')->review(array_map('strval', $query), false)['problems'] as $problem) {
+        foreach (service('pcBuilder')->reviewMany(array_map(static fn (array $query): array => array_map('strval', $query), $checked)) as $review) {
+            foreach ($review['problems'] as $problem) {
                 $hits[$problem['rule']] = ($hits[$problem['rule']] ?? 0) + 1;
             }
         }

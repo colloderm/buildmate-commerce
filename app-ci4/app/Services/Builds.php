@@ -41,7 +41,7 @@ final class Builds
         if (mb_strlen($name) > self::NAME_MAX) {
             throw new BuildRejected('name', self::message('name'));
         }
-        $parts = $this->builder->review($query)['query'];
+        $parts = $this->builder->review($query, false)['query'];
         if ($parts === []) {
             throw new BuildRejected('parts', self::message('parts'));
         }

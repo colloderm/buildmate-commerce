@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\Pagination;
 use App\Services\DealCatalog;
 use App\Services\ProductRejected;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -32,7 +33,7 @@ class Deals extends BaseController
         $state     = (string) $this->request->getGet('state');
         $state     = isset(DealCatalog::STATES[$state]) ? $state : '';
         $productId = max(0, (int) $this->request->getGet('product'));
-        $page      = max(1, (int) $this->request->getGet('page'));
+        $page      = Pagination::page($this->request->getGet('page'));
         $now       = date('Y-m-d H:i:s');
 
         // 팔린 수 = 이 특가로 결제까지 끝난 선점 수 (SpecialDeals::purchasedBy와 같은 기준: consumed)

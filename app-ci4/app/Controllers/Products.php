@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Pagination;
 use App\Services\ProductSearch;
 use App\Services\ProductSpecs;
 use BuildMate\Shared\Cart;
@@ -30,7 +31,7 @@ class Products extends BaseController
         $slug  = $this->getString('category');
         $query = ProductSearch::query($this->getString('q'));
         $sort  = ProductSearch::sort($this->getString('sort'));
-        $page  = max(1, $this->getInt('page', 1));
+        $page  = Pagination::page($this->request->getGet('page'));
 
         // 카테고리는 머리글이 이미 읽은 목록에서 찾는다. 없는 slug면 쇼핑몰 디자인 404 (레거시 not_found와 같은 문구)
         $category = null;

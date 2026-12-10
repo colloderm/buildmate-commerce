@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\Pagination;
 use App\Services\ProductCatalog;
 use Config\AdminPermissions;
 use DateTimeImmutable;
@@ -72,7 +73,7 @@ class Logs extends BaseController
         $adminId = (int) $this->request->getGet('admin');
         $action  = (string) $this->request->getGet('action');
         $action  = isset(self::ACTIONS[$action]) ? $action : '';
-        $page    = max(1, (int) $this->request->getGet('page'));
+        $page    = Pagination::page($this->request->getGet('page'));
 
         $db = db_connect();
         // 관리자 수는 많지 않아 한 번에 읽는다: 필터 선택 상자 + 로그의 "누가"·"대상" 이름에 함께 쓴다

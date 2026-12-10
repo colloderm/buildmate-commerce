@@ -132,6 +132,18 @@ final class OrdersTest extends CIUnitTestCase
         $this->assertStringContainsString('100,000', $body);
     }
 
+    /** 아주 큰 쪽 번호도 오류 없이 빈 목록 (6단계 Task 7) */
+    public function test_huge_page_number_is_an_empty_list(): void
+    {
+        $orderNo = $this->paidOrder('buyer');
+        $this->login();
+
+        $result = $this->get('orders?page=99999999999999999999');
+
+        $result->assertStatus(200);
+        $this->assertStringNotContainsString($orderNo, $this->body($result));
+    }
+
     /** 상세: 주문 상품마다 상태와 "취소" 버튼(결제완료일 때) */
     public function test_detail_shows_items_with_cancel_button(): void
     {

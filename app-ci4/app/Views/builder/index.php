@@ -2,14 +2,15 @@
 /**
  * PC 견적 화면 (5단계 Task 9, 설계 5.1, 와이어프레임 ①). 처음부터 CI4 화면, 공통 쇼핑몰 레이아웃을 쓴다.
  *
- * 견적 = 주소. 칸 7개 선택 상자가 GET 폼 하나라 부품을 바꾸면 주소가 바뀌고 서버가 다시 검사해 그린다
- * (builder.js가 고르는 즉시 보냄, JS가 없으면 "검사하기" 버튼). 요약 칸 아래에 장바구니 담기(Task 9)와 견적 저장(Task 10).
+ * 견적 = 주소. 부품을 고르기·바꾸기·빼기는 모두 "그 칸만 바뀐 견적 주소" 링크라 서버가 다시 검사해 그린다 (JS 없음).
+ * 고르기를 누르면 그 칸이 아래로 열려 상품 목록(builder/_picker)이 나온다 (6단계 Task 7). 요약 칸 아래에 장바구니 담기(Task 9)와 견적 저장(Task 10).
  *
  * 디자인 (새 색 없음): 칸 하나 = 메인보드 슬롯 하나. 왼쪽 가장자리의 금색 접점 띠가 상태를 말한다
  *   맞음 = 금색, 바꿔야 함 = 빨강, 확인 불가 = 호박색, 비었음 = 빈 테두리.
+ *   고르는 중인 칸은 띠가 열린 목록 끝까지 이어진다 (이 자리에 꽂을 부품을 고르는 중).
  *   색만으로 알리지 않도록 상태는 항상 글자로도 적는다. 오른쪽 요약 칸은 머리글과 같은 그래파이트(비교함 막대와 같은 재료).
  *
- * 받는 값 (Controllers\Builder::index): 레이아웃 값($member 포함) + $review (PcBuilder::review), $candidates (PcBuilder::candidates)
+ * 받는 값 (Controllers\Builder::index): 레이아웃 값($member 포함) + $review (PcBuilder::review), $picker (열린 칸의 목록, 없으면 null)
  *
  * @var \CodeIgniter\View\View $this
  */
@@ -24,13 +25,14 @@ $chosen   = count($review['query']);
 // 칸 상태 → 표시 글자 (빈 칸은 글자 없음: 테두리만으로 충분하고, 필수 여부는 요약 칸이 말한다)
 $stateText = ['ok' => '맞음', 'problem' => '바꿔야 함', 'unknown' => '확인 불가', 'empty' => ''];
 
-/** 이 칸만 바꾼 견적 주소 (다른 칸·칸 순서는 그대로) */
-$swapUrl = static function (string $slot, int $id) use ($review): string {
-    $query        = $review['query'];
-    $query[$slot] = $id;
+/** 이 칸만 바꾼 견적 주소 ($id가 null이면 그 칸을 뺀 주소). 칸 순서는 항상 화면 순서 */
+$swapUrl = static function (string $slot, ?int $id) use ($review): string {
+    $query = array_filter(array_replace(array_fill_keys(array_keys(PcBuilder::SLOTS), null), $review['query'], [$slot => $id]));
 
-    return '/builder?' . http_build_query($query);
+    return '/builder' . ($query === [] ? '' : '?' . http_build_query($query));
 };
+/** 이 칸을 연 주소 (#slot-…: 열린 칸이 바로 보이게) */
+$pickUrl = static fn (string $slot): string => '/builder?' . http_build_query($review['query'] + ['pick' => $slot]) . "#slot-{$slot}";
 
 $this->extend('layouts/shop');
 $this->section('content');
@@ -53,42 +55,48 @@ $this->section('content');
     <?php endforeach; ?>
 
     <div class="builder">
-        <form class="builder-form" method="get" action="/builder">
-            <ol class="builder-slots">
-                <?php foreach (PcBuilder::SLOTS as $slot => [$name, $required]):
-                    $part  = $parts[$slot];
-                    $state = $review['slots'][$slot]['state'];
-                    ?>
-                    <li class="build-slot is-<?= $state ?>">
-                        <svg class="build-icon" aria-hidden="true"><use href="#i-<?= $slot ?>"/></svg>
-                        <label class="build-name" for="slot-<?= $slot ?>">
-                            <?= esc($name) ?><?php if (! $required): ?> <small>선택</small><?php endif; ?>
-                        </label>
-                        <select class="build-pick" id="slot-<?= $slot ?>" name="<?= $slot ?>">
-                            <option value="">고르지 않음</option>
-                            <?php foreach ($candidates[$slot] as $option):
-                                $selected = $part !== null && $part['id'] === $option['id'];
-                                // 품절은 보이되 고를 수 없게. 이미 고른 품절 부품은 막지 않는다 (막으면 폼이 그 칸을 빼고 보냄)
-                                $flag = $selected ? ' selected' : ($option['sold_out'] ? ' disabled' : '');
-                                ?>
-                                <option value="<?= $option['id'] ?>"<?= $flag ?>><?= esc($option['brand'] . ' ' . $option['name']) ?> · <?= ShopFormat::price($option['unit_price']) ?>원<?= $option['sold_out'] ? ' (품절)' : '' ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <span class="build-price">
-                            <?php if ($part !== null): ?>
-                                <?php if ($part['deal']): ?><span class="deal-tag">특가</span><?php endif; ?>
-                                <?= ShopFormat::price($part['unit_price']) ?><small>원</small>
-                            <?php endif; ?>
-                        </span>
-                        <span class="build-state"><?= $stateText[$state] ?></span>
-                        <?php if ($part !== null && $part['sold_out']): ?>
-                            <span class="build-note">지금 품절인 부품입니다. 재입고되면 주문할 수 있습니다.</span>
+        <ol class="builder-slots is-editable" aria-label="견적 부품">
+            <?php foreach (PcBuilder::SLOTS as $slot => [$name, $required]):
+                $part  = $parts[$slot];
+                $state = $review['slots'][$slot]['state'];
+                $open  = $picker !== null && $picker['slot'] === $slot;
+                ?>
+                <li class="build-slot is-<?= $state ?><?= $open ? ' is-open' : '' ?>" id="slot-<?= $slot ?>">
+                    <svg class="build-icon" aria-hidden="true"><use href="#i-<?= $slot ?>"/></svg>
+                    <span class="build-name"><?= esc($name) ?><?php if (! $required): ?> <small>선택</small><?php endif; ?></span>
+                    <span class="build-part">
+                        <?php if ($part !== null): ?>
+                            <a href="/products/<?= $part['id'] ?>"><span class="brand"><?= esc($part['brand']) ?></span> <?= esc($part['name']) ?></a>
+                        <?php else: ?>
+                            <span class="build-none">고르지 않음</span>
                         <?php endif; ?>
-                    </li>
-                <?php endforeach; ?>
-            </ol>
-            <button class="btn builder-apply" type="submit">검사하기</button>
-        </form>
+                    </span>
+                    <span class="build-price">
+                        <?php if ($part !== null): ?>
+                            <?php if ($part['deal']): ?><span class="deal-tag">특가</span><?php endif; ?>
+                            <?= ShopFormat::price($part['unit_price']) ?><small>원</small>
+                        <?php endif; ?>
+                    </span>
+                    <span class="build-state"><?= $stateText[$state] ?></span>
+                    <span class="build-actions">
+                        <?php if ($open): ?>
+                            <a class="btn small ghost" href="<?= esc($swapUrl($slot, $part['id'] ?? null)) ?>" aria-label="<?= esc($name) ?> 목록 닫기">닫기</a>
+                        <?php else: ?>
+                            <a class="btn small ghost" href="<?= esc($pickUrl($slot)) ?>" aria-label="<?= esc($name) ?> <?= $part === null ? '고르기' : '바꾸기' ?>"><?= $part === null ? '고르기' : '바꾸기' ?></a>
+                        <?php endif; ?>
+                        <?php if ($part !== null): ?>
+                            <a class="btn small ghost" href="<?= esc($swapUrl($slot, null)) ?>" aria-label="<?= esc($name) ?> 빼기">빼기</a>
+                        <?php endif; ?>
+                    </span>
+                    <?php if ($part !== null && $part['sold_out']): ?>
+                        <span class="build-note">지금 품절인 부품입니다. 재입고되면 주문할 수 있습니다.</span>
+                    <?php endif; ?>
+                    <?php if ($open): ?>
+                        <?= view('builder/_picker', ['picker' => $picker, 'pickerName' => $name, 'pickerBuild' => $review['query'], 'pickerSwap' => $swapUrl]) ?>
+                    <?php endif; ?>
+                </li>
+            <?php endforeach; ?>
+        </ol>
 
         <aside class="builder-summary" aria-label="견적 요약">
             <p class="summary-total"><span>합계</span> <strong><?= ShopFormat::price($review['total']) ?><small>원</small></strong></p>
@@ -111,7 +119,7 @@ $this->section('content');
                 <p class="summary-line">아직 고르지 않은 필수 부품: <?= esc(implode(', ', $review['missing'])) ?></p>
             <?php endif; ?>
             <?php if ($chosen > 0): ?>
-                <!-- 견적 전체 장바구니 담기: 지금 견적의 부품 번호를 그대로 보낸다 (선택 상자 폼과 따로: 이 폼은 POST + CSRF).
+                <!-- 견적 전체 장바구니 담기: 지금 견적의 부품 번호를 그대로 보낸다 (POST + CSRF).
                      비로그인이면 로그인 화면을 거쳐 돌아오면서 담긴다 (Controllers\Builder::cart) -->
                 <form class="builder-cart" method="post" action="/builder/cart">
                     <?= csrf_field() ?>
@@ -189,5 +197,4 @@ $this->section('content');
         </section>
     <?php endif; ?>
 </main>
-<script src="/assets/js/builder.js" defer></script>
 <?php $this->endSection(); ?>

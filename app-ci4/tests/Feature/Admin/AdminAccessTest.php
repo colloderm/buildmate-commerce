@@ -144,6 +144,21 @@ final class AdminAccessTest extends CIUnitTestCase
         $this->assertStringContainsString('changed', (string) $result->getBody());
     }
 
+    /** 쪽이 있는 관리자 목록은 page가 아주 커도 오류 대신 빈 목록 (6단계 Task 7: 건너뛸 줄 수가 정수를 넘어 모두 500이었다) */
+    public function test_lists_survive_a_huge_page_number(): void
+    {
+        $now = date('Y-m-d H:i:s');
+        $this->database->table('members')->insert(['email' => 'buyer@test.local', 'password_hash' => 'x', 'name' => '고객', 'created_at' => $now, 'updated_at' => $now]);
+        $member = (int) $this->database->insertID();
+        $this->loginAs('owner');
+
+        foreach (['orders', 'products', 'deals', 'members', "members/{$member}", 'reviews', 'logs'] as $path) {
+            foreach (['9223372036854775807', '99999999999999999999'] as $page) {
+                $this->assertSame(200, $this->get("/admin/{$path}?page={$page}")->response()->getStatusCode(), "/admin/{$path}?page={$page}");
+            }
+        }
+    }
+
     public function test_viewer_cannot_open_the_admin_accounts_page(): void
     {
         $this->loginAs('viewer');
