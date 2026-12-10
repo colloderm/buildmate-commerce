@@ -18,6 +18,10 @@ use CodeIgniter\Database\RawSql;
  * - 같은 항목 안의 선택지는 또는(IN), 다른 항목끼리는 그리고. 숫자 항목은 정의에 적은 구간 하나("300 이하")만
  * - 패싯 개수 = 그 항목만 뺀 나머지 조건의 결과 수 → 하나를 골라도 같은 항목의 다른 선택지가 0이 되지 않는다
  * - 주소 값은 filters()가 카테고리 정의에 맞는 것만 남긴다 (나머지는 에러 없이 무시, SQL에는 정리한 번호만 바인딩)
+ *
+ * 속도 (6단계 Task 6, 상품 5만 개 기준 측정: docs/results/2026-12-performance.md):
+ * - 찾기·세기·정렬은 listing 인덱스만 읽어 상품 번호를 얻고, 보여 줄 20개만 본문을 읽는다
+ * - 패싯은 "값 => 그 값을 가진 상품 번호들"을 한 번만 읽고, 겹치는 번호를 PHP에서 센다 (항목마다 같은 조건을 다시 찾지 않는다)
  */
 class ProductSearch
 {
@@ -37,6 +41,12 @@ class ProductSearch
         'price_desc' => ['높은 가격순', 'p.price DESC, p.id DESC'],
         'name'       => ['이름순', 'p.name ASC, p.id ASC'],
     ];
+
+    /**
+     * 정렬·검색에 쓰는 칸을 모두 담은 인덱스를 쓰라는 지시 (마이그레이션 AddProductListingIndex).
+     * MySQL은 앞 칸(status)이 같은 작은 인덱스를 골라 상품 본문을 5만 번 읽곤 해서 직접 정해 준다 (검색 0.08초 → 0.02초).
+     */
+    private const USE_LISTING = '/*+ INDEX(p listing) */ ';
 
     public function __construct(private readonly BaseConnection $db)
     {
@@ -112,18 +122,26 @@ class ProductSearch
      */
     public function search(?int $categoryId, string $query, string $sort, int $page, array $filters = []): array
     {
-        $builder = $this->scope(
-            $this->db->table('products p')
-                ->select('p.id, p.name, p.brand, p.price, p.stock, c.slug AS category_slug')
-                ->join('categories c', 'c.id = p.category_id'),
-            $categoryId, $query, $filters,
+        $sort   = self::sort($sort);
+        $offset = (max(1, $page) - 1) * self::PER_PAGE;
+        // 조건 없는 전체 상품 신상품순만은 (status, created_at) 인덱스가 이미 그 순서라 앞 20개에서 멈춘다 → 그때는 지정하지 않는다
+        $hint   = $categoryId === null && $query === '' && $sort === 'new' ? '' : self::USE_LISTING;
+        $find   = fn (string $select): BaseBuilder => $this->scope(
+            $this->db->table('products p')->select(new RawSql($hint . $select)), $categoryId, $query, $filters,
         );
 
-        $total = $builder->countAllResults(false);   // false: 조건을 지우지 않고 아래 목록 조회에 이어 쓴다
+        $ids = array_column($find('p.id')->orderBy(self::SORTS[$sort][1], '', false)->limit(self::PER_PAGE, $offset)->get()->getResultArray(), 'id');
+        // 한 쪽이 덜 찼으면 여기가 마지막 쪽이라 전체 개수를 이미 안다. 아닐 때만 따로 센다
+        $total = count($ids) < self::PER_PAGE && ($ids !== [] || $offset === 0)
+            ? $offset + count($ids)
+            : (int) $find('COUNT(*) AS n')->get()->getRow()->n;
 
-        $products = $builder->orderBy(self::SORTS[self::sort($sort)][1], '', false)
-            ->limit(self::PER_PAGE, (max(1, $page) - 1) * self::PER_PAGE)
-            ->get()->getResultArray();
+        $products = $ids === [] ? [] : $this->db->table('products p')
+            ->select('p.id, p.name, p.brand, p.price, p.stock, c.slug AS category_slug')
+            ->join('categories c', 'c.id = p.category_id')
+            ->whereIn('p.id', $ids)->get()->getResultArray();
+        $order = array_flip($ids);   // IN은 순서를 지키지 않으므로 찾은 순서로 되돌린다
+        usort($products, static fn (array $a, array $b): int => $order[$a['id']] <=> $order[$b['id']]);
 
         return ['total' => $total, 'products' => $products];
     }
@@ -131,7 +149,7 @@ class ProductSearch
     /**
      * 필터 항목별 개수 (패싯). 각 항목은 자기 조건만 빼고 나머지 조건(카테고리·검색어·다른 항목 필터)으로 센다.
      * 선택지 항목: [선택지 번호 => 개수] (모든 선택지, 0 포함). 숫자 항목: [구간 값 => 개수] (값이 없는 상품은 어느 구간에도 안 든다)
-     * shortcut: 항목마다 쿼리 1번(그래픽카드 3번). 대량 데이터 측정·튜닝은 6단계 (계획서 "성능")
+     * shortcut: 카테고리의 상품 번호와 값을 모두 읽는다(상품 7천 개에 0.02초). 한 카테고리가 수만 개가 되면 개수를 미리 세어 두는 표로
      *
      * @param list<array> $definitions ProductSpecs::definitions()
      * @param array       $filters     filters()로 정리한 스펙 필터
@@ -139,47 +157,61 @@ class ProductSearch
      */
     public function facets(int $categoryId, string $query, array $definitions, array $filters): array
     {
-        $facets = [];
-        foreach ($definitions as $definition) {
-            $isOption = $definition['type'] === 'option';
-            if (! $definition['filterable'] || (! $isOption && $definition['ranges'] === null)) {
+        $definitions = array_filter($definitions, static fn (array $d): bool => $d['filterable'] && ($d['type'] === 'option' || $d['ranges'] !== null));
+
+        // 상품 번호는 한 줄에 JSON 목록으로 묶어 받는다: 값 2만 개를 줄마다 배열로 만들지 않아 빠르고 메모리도 덜 쓴다.
+        // 번호를 키로 둔 배열(집합)로 바꿔 두면 겹치는 번호는 array_intersect_key로 찾는다
+        $set   = static fn (?string $json): array => array_flip(json_decode($json ?? '[]'));   // 맞는 줄이 없으면 NULL이 온다
+        $found = $set($this->scope(
+            $this->db->table('products p')->select(new RawSql(self::USE_LISTING . 'JSON_ARRAYAGG(p.id) AS ids')), $categoryId, $query, [],
+        )->get()->getRow()->ids);
+
+        $having = [];   // 항목 번호 => [선택지 번호 또는 숫자 값 => 그 값을 가진 상품 집합]
+        foreach (['option' => ['product_spec_options', 'option_id'], 'number' => ['product_spec_numbers', 'value']] as $type => [$table, $column]) {
+            $attributes = array_column(array_filter($definitions, static fn (array $d): bool => $d['type'] === $type), 'id');
+            if ($attributes === []) {
                 continue;
             }
-            $others = $filters;
-            unset($others[$definition['code']]);
+            $rows = $this->db->table($table)->select(new RawSql("attribute_id, {$column} AS value, JSON_ARRAYAGG(product_id) AS ids"))
+                ->whereIn('attribute_id', $attributes)->groupBy(['attribute_id', $column])->get()->getResultArray();
+            foreach ($rows as $row) {
+                $having[$row['attribute_id']][(int) $row['value']] = $set($row['ids']);
+            }
+        }
 
-            // 값 표에서 이 항목 줄을 값별로 센다 (숫자는 같은 값끼리 묶어 온 뒤 구간마다 PHP에서 더한다: 구간 값을 SQL에 넣지 않으려고)
-            $column = $isOption ? 'v.option_id' : 'v.value';
-            $rows   = $this->scope(
-                $this->db->table(($isOption ? 'product_spec_options' : 'product_spec_numbers') . ' v')
-                    ->select("{$column} AS value, COUNT(*) AS n")
-                    ->join('products p', 'p.id = v.product_id')
-                    ->where('v.attribute_id', $definition['id']),
-                $categoryId, $query, $others,
-            )->groupBy($column)->get()->getResultArray();
-
-            if ($isOption) {
-                $counts = array_fill_keys(array_keys($definition['options']), 0);
-                foreach ($rows as $row) {
-                    if (isset($counts[(int) $row['value']])) {
-                        $counts[(int) $row['value']] = (int) $row['n'];
-                    }
-                }
-            } else {
-                $counts = [];
-                foreach ($definition['ranges']['values'] as $bound) {
-                    $counts[$bound] = 0;
-                    foreach ($rows as $row) {
-                        if ($definition['ranges']['op'] === 'max' ? (int) $row['value'] <= $bound : (int) $row['value'] >= $bound) {
-                            $counts[$bound] += (int) $row['n'];
-                        }
-                    }
+        $passing = [];   // 고른 필터의 항목 코드 => 그 필터를 만족하는 상품 집합
+        foreach ($filters as $code => $filter) {
+            $passing[$code] = [];
+            foreach ($having[$filter['attribute']] ?? [] as $value => $products) {
+                if ($filter['type'] === 'option' ? in_array($value, $filter['options'], true) : self::inRange($filter['op'], $value, $filter['value'])) {
+                    $passing[$code] += $products;
                 }
             }
-            $facets[$definition['code']] = $counts;
+        }
+
+        $facets = [];
+        foreach ($definitions as $definition) {
+            $others = $passing;
+            unset($others[$definition['code']]);
+            $rest   = array_intersect_key($found, ...array_values($others));
+            $counts = array_map(static fn (array $products): int => count(array_intersect_key($products, $rest)), $having[$definition['id']] ?? []);
+
+            $facet = [];
+            foreach ($definition['type'] === 'option' ? array_keys($definition['options']) : $definition['ranges']['values'] as $choice) {
+                $facet[$choice] = $definition['type'] === 'option'
+                    ? $counts[$choice] ?? 0
+                    : array_sum(array_filter($counts, static fn (int $value): bool => self::inRange($definition['ranges']['op'], $value, $choice), ARRAY_FILTER_USE_KEY));
+            }
+            $facets[$definition['code']] = $facet;
         }
 
         return $facets;
+    }
+
+    /** 숫자 항목의 구간: max는 "N 이하", min은 "N 이상" */
+    private static function inRange(string $op, int $value, int $bound): bool
+    {
+        return $op === 'max' ? $value <= $bound : $value >= $bound;
     }
 
     /**

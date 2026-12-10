@@ -6,6 +6,7 @@ use App\Services\ProductSearch;
 use App\Services\ProductSpecs;
 use BuildMate\Shared\Db;
 use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\Events\Events;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use Tests\Support\ResetTables;
@@ -234,6 +235,41 @@ final class ProductSearchFilterTest extends CIUnitTestCase
                 }
             }
         }
+    }
+
+    /** 값이 여러 개인 항목(메모리 DDR4·DDR5를 다 쓰는 CPU): 선택지마다 한 번씩 세고, 둘 다 골라도 상품은 한 번만 센다 */
+    public function testProductsWithSeveralValuesAreCountedOncePerValue(): void
+    {
+        $this->attribute('cpu', 'cpu.memory', 'option', 2, ['DDR4', 'DDR5']);
+        [$ddr4, $ddr5] = [$this->opt('cpu.memory', 'DDR4'), $this->opt('cpu.memory', 'DDR5')];
+        foreach (['X 8코어' => ['DDR4', 'DDR5'], 'Y 12코어' => ['DDR5'], 'Z 6코어' => ['DDR4', 'DDR5']] as $name => $types) {
+            foreach ($types as $type) {
+                $this->optionValue($this->ids[$name], 'cpu.memory', $type);
+            }
+        }
+        $facets = fn (array $input): array => $this->search->facets($this->categories['cpu'], '', $this->definitions('cpu'), $this->filters('cpu', $input));
+
+        $this->assertSame(['cpu.cores' => [8 => 2, 12 => 1], 'cpu.memory' => [$ddr4 => 2, $ddr5 => 3]], $facets([]));
+        $this->assertSame(['cpu.cores' => [8 => 2, 12 => 1], 'cpu.memory' => [$ddr4 => 2, $ddr5 => 3]], $facets(['cpu.memory' => [$ddr4, $ddr5]]));
+        $this->assertSame(['cpu.cores' => [8 => 1, 12 => 0], 'cpu.memory' => [$ddr4 => 1, $ddr5 => 2]], $facets(['cpu.memory' => [$ddr4], 'cpu.cores' => '8']));
+    }
+
+    /** 개수를 세는 동안 쿼리는 3번까지(상품 번호, 선택지 값, 숫자 값): 항목이나 고른 필터가 늘어도 그대로 (6단계 Task 6) */
+    public function testCountingTakesThreeQueriesHoweverManyFiltersArePicked(): void
+    {
+        $definitions = $this->definitions('gpu');
+        $filters     = $this->filters('gpu', ['gpu.chipset' => [$this->opt('gpu.chipset', 'RTX 4060')], 'gpu.memory' => [$this->opt('gpu.memory', '8GB')], 'gpu.length' => '300']);
+        $count       = 0;
+        $listen      = static function () use (&$count): void {
+            $count++;
+        };
+
+        Events::on('DBQuery', $listen);
+        $this->search->facets($this->categories['gpu'], '', $definitions, $filters);
+        $this->search->facets($this->categories['gpu'], '테스트', [...$definitions, ['code' => 'gpu.extra'] + $definitions[0]], []);
+        Events::removeListener('DBQuery', $listen);
+
+        $this->assertSame(6, $count);
     }
 
     // ----- 주소 값 정리 -----
