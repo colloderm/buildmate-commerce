@@ -52,7 +52,7 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->get('login', 'Admin\Auth::form');                    // 관리자 로그인 화면
     $routes->post('login', 'Admin\Auth::login');
     $routes->post('logout', 'Admin\Auth::logout');
-    $routes->get('/', 'Admin\Home::index', ['filter' => 'admin:dashboard.view']);         // 첫 화면 (오늘 할 일)
+    $routes->get('/', 'Admin\Home::index', ['filter' => 'admin:dashboard.view']);         // 첫 화면 (대시보드)
     // 관리자 계정 목록·만들기·역할/사용 여부 수정 (Task 1 목록, Task 2 나머지). 변경은 작업 로그에 남는다
     $routes->get('admins', 'Admin\Admins::index', ['filter' => 'admin:admins.manage']);
     $routes->post('admins', 'Admin\Admins::create', ['filter' => 'admin:admins.manage']);

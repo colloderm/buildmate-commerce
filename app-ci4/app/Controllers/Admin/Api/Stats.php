@@ -28,7 +28,7 @@ class Stats extends BaseController
             return $this->response->setStatusCode(422)->setJSON(['error' => $e->getMessage()]);
         }
 
-        $stats = service('stats');
+        $stats = single_service('stats');   // 읽은 날을 기억하는 객체라 요청마다 새로
         ['from' => $from, 'to' => $to, 'unit' => $unit] = $period;
         $data = match ($name) {
             'sales'  => ['sales' => $stats->sales($from, $to, $unit), 'today' => $stats->today($now)],
@@ -36,10 +36,7 @@ class Stats extends BaseController
             'orders' => ['orders' => $stats->orderStatus($from, $to)],
             'builds' => ['conversion' => $stats->buildConversion($from, $to), 'problems' => $stats->problemCombos($from, $to)],
             'deals'  => ['deals' => $stats->deals($from, $to)],
-            // 적립금 합계는 기간과 무관하게 유효한 적립 줄 전부(측정 DB 87만 줄, 0.3초)를 더하므로 10분 저장해 둔다.
-            // 캐시는 개발(80)·시연(8081)·측정(8082) 문이 같이 쓰므로 키에 DB 이름을 넣는다.
-            // shortcut: 10분 안 지급·사용은 늦게 보임, 실시간이 필요하면 잔액 합계를 따로 관리
-            'points' => ['points' => cache()->remember('stats_points_' . db_connect()->getDatabase(), 600, static fn (): array => $stats->points($now))],
+            'points' => ['points' => $stats->cachedPoints($now)],
             default  => throw PageNotFoundException::forPageNotFound(),
         };
 

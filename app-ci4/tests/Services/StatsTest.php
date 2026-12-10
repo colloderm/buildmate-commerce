@@ -327,6 +327,29 @@ final class StatsTest extends CIUnitTestCase
         $this->assertSame(Stats::BUILD_WINDOW_DAYS + 1, $this->stats->rollup(new DateTimeImmutable('2026-12-05 03:00:00')));
     }
 
+    public function test_partial_rollup_does_not_hide_changes_on_other_days(): void
+    {
+        $this->mixedFixture();
+        $this->stats->rollup(new DateTimeImmutable('2026-12-04 03:00:00'));
+        // 12-01 주문이 12-04 05시에 취소됨 → 12-10에 다른 날(12-02)만 다시 집계 → 12-20 정기 집계.
+        // "마지막 집계 시각" 하나로 비교하면 12-10 뒤에 바뀐 것만 찾아 이 취소를 영영 놓친다
+        $this->database->table('order_items')->where('line_total', 100000)->update(['status' => 'cancelled', 'updated_at' => '2026-12-04 05:00:00']);
+        $this->stats->rollup(new DateTimeImmutable('2026-12-10 03:00:00'), '2026-12-02', '2026-12-02');
+
+        $this->stats->rollup(new DateTimeImmutable('2026-12-20 03:00:00'));
+
+        $this->assertSame(0, $this->stats->sales('2026-12-01', '2026-12-01', 'day')['total']['revenue']);
+    }
+
+    public function test_ranged_rollup_never_stores_today(): void
+    {
+        // 오늘을 집계해 두면 그 뒤의 오늘 주문이 화면에서 빠진다 (집계된 날은 원본을 다시 보지 않으므로)
+        $days = $this->stats->rollup(new DateTimeImmutable('2026-12-04 15:00:00'), '2026-12-03', '2026-12-05');
+
+        $this->assertSame(1, $days);
+        $this->assertSame('2026-12-03', $this->database->table('stats_daily')->selectMax('day')->get()->getRow()->day);
+    }
+
     public function test_today_is_computed_live_next_to_rolled_days(): void
     {
         $this->mixedFixture();
