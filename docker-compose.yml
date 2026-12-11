@@ -1,8 +1,41 @@
 name: buildmate
 
+# 모든 서비스 restart: always (7단계 Task 1, 사용자 결정 2026-12-11):
+# Docker가 running이 되면 컨테이너·시연이 명령 없이 켜진다. unless-stopped는 손으로 멈춘(stop) 컨테이너를
+# Docker 재시작 때 다시 켜지 않으므로 always. 계속 꺼 두려면 docker compose down (컨테이너를 지움, 볼륨·데이터는 그대로)
+
+# PHP 컨테이너 공통 설정: 웹 요청(php)과 정기 작업(scheduler)이 같은 이미지·코드·DB 설정을 쓴다
+x-php: &php
+  build: ./docker/php
+  restart: always
+  volumes:
+    - .:/var/www
+    # E: 드라이브 연결(9p)은 파일 확인이 컨테이너 안보다 약 250배 느리다 (ADR 004).
+    # CI4가 요청마다 수천 번 읽는 vendor와 요청마다 쓰는 writable 세 폴더만 볼륨에 둔다.
+    # 우리 코드·logs·mail은 E:에 그대로 (편집 즉시 반영, Windows에서 열람)
+    - ci4-vendor:/var/www/app-ci4/vendor
+    - ci4-debugbar:/var/www/app-ci4/writable/debugbar
+    - ci4-session:/var/www/app-ci4/writable/session
+    - ci4-cache:/var/www/app-ci4/writable/cache
+  # MYSQL_ROOT_PASSWORD는 PHP에 필요 없어서 넘기지 않음
+  environment: &php-env
+    DB_HOST: mysql
+    DB_NAME: ${DB_NAME}
+    DB_TEST_NAME: ${DB_TEST_NAME}
+    DB_USER: ${DB_USER}
+    DB_PASSWORD: ${DB_PASSWORD}
+    COOKIE_SECURE: ${COOKIE_SECURE}
+    APP_URL: ${APP_URL}
+    # CLI(spark)의 CI4 실행 모드. 웹 요청은 nginx 문마다 정한다(개발 문 development, 시연 문 production)
+    CI_ENVIRONMENT: development
+
 services:
   mysql:
     image: mysql:8.4
+    restart: always
+    # binlog(변경 기록) 보관 30일(기본값) → 3일 (7단계 Task 1). 복제 서버를 쓰지 않아 길게 둘 이유가 없고,
+    # 6단계 측정 데이터를 만들고 지울 때 1.9GB까지 쌓였다
+    command: ["--binlog-expire-logs-seconds=259200"]
     environment:
       TZ: Asia/Seoul
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
@@ -16,30 +49,23 @@ services:
       - ./docker/mysql/init:/docker-entrypoint-initdb.d
 
   php:
-    build: ./docker/php
-    volumes:
-      - .:/var/www
-      # E: 드라이브 연결(9p)은 파일 확인이 컨테이너 안보다 약 250배 느리다 (ADR 004).
-      # CI4가 요청마다 수천 번 읽는 vendor와 요청마다 쓰는 writable 세 폴더만 볼륨에 둔다.
-      # 우리 코드·logs·mail은 E:에 그대로 (편집 즉시 반영, Windows에서 열람)
-      - ci4-vendor:/var/www/app-ci4/vendor
-      - ci4-debugbar:/var/www/app-ci4/writable/debugbar
-      - ci4-session:/var/www/app-ci4/writable/session
-      - ci4-cache:/var/www/app-ci4/writable/cache
-    # MYSQL_ROOT_PASSWORD는 PHP에 필요 없어서 넘기지 않음
+    <<: *php
+
+  # 정기 작업 (7단계 Task 1): docker/scheduler/crontab 시각표대로 spark 명령을 돌린다. 기록은 docker compose logs scheduler
+  scheduler:
+    <<: *php
+    # www-data로: root로 돌리면 writable/에 root 소유 파일이 생겨 웹 요청이 못 쓴다 (CLAUDE.md)
+    user: www-data
     environment:
-      DB_HOST: mysql
-      DB_NAME: ${DB_NAME}
-      DB_TEST_NAME: ${DB_TEST_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
-      COOKIE_SECURE: ${COOKIE_SECURE}
-      APP_URL: ${APP_URL}
-      # CLI(spark)의 CI4 실행 모드. 웹 요청은 nginx 문마다 정한다(개발 문 development, 시연 문 production)
-      CI_ENVIRONMENT: development
+      <<: *php-env
+      TZ: Asia/Seoul        # 시각표의 시각 기준
+    command: ["supercronic", "/var/www/docker/scheduler/crontab"]
+    depends_on:
+      - mysql
 
   nginx:
     image: nginx:1.27-alpine
+    restart: always
     ports:
       - "8080:80"     # 로컬 개발. 시연 문 8081은 PC 밖으로 열지 않는다 (tailscale만 docker 안에서 들어옴)
       - "127.0.0.1:8082:8082"   # 성능 측정 문 (6단계): 이 PC 안에서만 열림, 측정 DB buildmate_perf
@@ -54,12 +80,13 @@ services:
     depends_on:
       - php
 
-  # 외부 시연 (내 PC + Tailscale Funnel, 무료, PC가 켜져 있을 때만). 고정 주소 https://buildmate.<내 tailnet>.ts.net
+  # 외부 시연 (내 PC + Tailscale Funnel, 무료, PC와 Docker가 켜져 있을 때만). 고정 주소 https://buildmate.<내 tailnet>.ts.net
   # profiles: .env에 COMPOSE_PROFILES=demo가 있을 때만 docker compose up -d에 함께 켜진다 (README "외부 시연").
   # 저장소를 처음 받은 사람은 Tailscale 없이 그대로 실행된다
   tailscale:
     # Tailscale 공식 이미지, stable 채널 버전 고정 (올릴 때는 이 줄만 바꾼다)
     image: tailscale/tailscale:v1.104.7
+    restart: always
     profiles: ["demo"]
     environment:
       # 처음 로그인할 때만 쓰인다 (이후는 볼륨의 로그인 상태). .env에만 두고 커밋하지 않음
