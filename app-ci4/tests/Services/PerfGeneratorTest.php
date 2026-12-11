@@ -14,6 +14,7 @@ use BuildMate\Shared\Db;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
+use RuntimeException;
 use Tests\Support\ResetTables;
 
 /**
@@ -26,6 +27,7 @@ use Tests\Support\ResetTables;
  * - 적립금은 원장 규칙대로 (구매확정만 1% 적립, 사용·소멸을 빼면 남은 금액, 음수 없음)
  * - 시각이 맞음 (기준 시각 뒤의 기록 없음, 최근 주문은 구매확정 아님, 취소·실패 기록이 짝을 이룸)
  * - 이벤트가 주문과 맞음 (결제 이벤트 = 기간 안 승인 주문, 그 회원의 방문자 번호)
+ * - 오늘 데이터(perf:today, 6단계 Task 8): 생성 회원이 없는 DB는 거부, 두 번 돌려도 한 번 돌린 것과 같음, 지금 뒤의 기록 없음
  */
 final class PerfGeneratorTest extends CIUnitTestCase
 {
@@ -255,5 +257,102 @@ final class PerfGeneratorTest extends CIUnitTestCase
         $this->assertSame(0, (int) $this->one('SELECT COUNT(*) FROM build_items WHERE slot NOT IN ' . "('" . implode("','", array_keys(PcBuilder::SLOTS)) . "')"));
         $this->assertSame((int) $this->one('SELECT COUNT(*) FROM builds WHERE created_at >= ?', [$windowStart]),
             (int) $this->one("SELECT COUNT(*) FROM events WHERE type = 'build_save'"));
+    }
+
+    // ---------------------------------------------------------------- 오늘 데이터 (6단계 Task 8, spark perf:today)
+
+    /** UNTIL(12-09 0시)까지 만든 DB에 12-09 0시 ~ $now의 데이터를 더한다 */
+    private function today(string $now, int $seed = 7): array
+    {
+        return (new DataGenerator($this->database))->today($seed, strtotime($now));
+    }
+
+    /** 오늘 주문: 번호·회원·시각·금액 (상태는 넣은 때 기준이라 비교에서 뺀다) */
+    private function todayOrders(): array
+    {
+        return $this->database->query('SELECT order_no, member_id, created_at, items_total FROM orders
+            WHERE created_at >= ? ORDER BY id', [self::UNTIL])->getResultArray();
+    }
+
+    private function todayEvents(): array
+    {
+        return $this->database->query('SELECT type, COUNT(*) AS n FROM events WHERE created_at >= ?
+            GROUP BY type ORDER BY type', [self::UNTIL])->getResultArray();
+    }
+
+    /** 개발 DB처럼 생성 회원(@perf.buildmate.test)이 없는 DB에는 아무것도 넣지 않는다 */
+    public function test_today_refuses_database_without_generated_members(): void
+    {
+        $this->database->table('members')->insert(['email' => 'someone@buildmate.local', 'password_hash' => 'x',
+            'name' => '실제회원', 'phone' => '010-0000-0000', 'created_at' => '2026-12-01 00:00:00', 'updated_at' => '2026-12-01 00:00:00']);
+
+        try {
+            $this->today('2026-12-09 18:00:00');
+            $this->fail('생성 회원이 없는 DB는 거부해야 함');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('perf.buildmate.test', $e->getMessage());
+        }
+        foreach (['orders', 'payments', 'events'] as $table) {
+            $this->assertSame(0, $this->database->table($table)->countAllResults(), $table);
+        }
+    }
+
+    /** 18시에 돌리고(같은 시각에 또 돌리고) 자정 직전에 또 돌린 결과 = 자정 직전에 한 번 돌린 결과 */
+    public function test_today_runs_twice_without_duplicates(): void
+    {
+        $this->generate();
+        $expected = (int) round((int) $this->one('SELECT COUNT(*) FROM orders WHERE created_at >= ?', ['2026-12-02 00:00:00']) / 7);
+        $this->assertGreaterThan(1, $expected);
+
+        $this->today('2026-12-09 18:00:00');
+        $evening = $this->todayOrders();
+        $this->assertGreaterThan(0, count($evening));
+        $this->assertLessThan($expected, count($evening));
+        $this->today('2026-12-09 18:00:00');
+        $this->assertSame($evening, $this->todayOrders());
+
+        $this->today('2026-12-09 23:59:59');
+        $twice = [$this->todayOrders(), $this->todayEvents()];
+        $this->assertCount($expected, $twice[0]);                       // 하루 주문 수 = 최근 7일 평균
+        $this->assertSame($evening, array_slice($twice[0], 0, count($evening)));
+
+        $this->resetAndSeed();
+        $this->generate();
+        $this->today('2026-12-09 23:59:59');
+        $this->assertSame($twice, [$this->todayOrders(), $this->todayEvents()]);
+    }
+
+    public function test_today_writes_only_until_now(): void
+    {
+        $this->generate();
+        $now    = '2026-12-09 18:00:00';
+        $result = $this->today($now);
+
+        $orders = (int) $this->one('SELECT COUNT(*) FROM orders WHERE created_at >= ?', [self::UNTIL]);
+        $this->assertGreaterThan(0, $orders);
+        $this->assertSame($orders, $result['orders']);
+        $this->assertSame($orders, (int) $this->one('SELECT COUNT(*) FROM orders WHERE order_no LIKE ?', ['BM20261209-P%']));
+
+        // 지금 뒤의 기록 없음
+        foreach (['orders' => ['created_at', 'updated_at'], 'order_items' => ['created_at', 'updated_at'],
+            'payments' => ['created_at', 'updated_at', 'approved_at'], 'payment_cancels' => ['created_at'],
+            'order_item_status_logs' => ['created_at'], 'events' => ['created_at']] as $table => $columns) {
+            foreach ($columns as $column) {
+                $this->assertSame(0, (int) $this->one("SELECT COUNT(*) FROM {$table} WHERE {$column} >= ?", [$now]), "{$table}.{$column}");
+            }
+        }
+
+        // 오늘 주문은 적립금을 쓰지 않고 적립도 없음 (구매확정까지 며칠 걸림)
+        $this->assertSame(0, (int) $this->one('SELECT COUNT(*) FROM orders WHERE created_at >= ? AND points_used > 0', [self::UNTIL]));
+        $this->assertSame(0, (int) $this->one('SELECT COUNT(*) FROM point_entries WHERE created_at >= ?', [self::UNTIL]));
+
+        // 결제 이벤트 = 오늘 승인된 주문, 그 회원. 퍼널 순서대로 줄어듦
+        $approved = (int) $this->one("SELECT COUNT(*) FROM payments WHERE status = 'approved' AND created_at >= ?", [self::UNTIL]);
+        $this->assertSame($approved, (int) $this->one("SELECT COUNT(*) FROM events e JOIN orders o ON o.id = e.order_id
+            AND o.member_id = e.member_id WHERE e.type = 'payment_approved' AND e.created_at >= ?", [self::UNTIL]));
+        $byType = array_column($this->todayEvents(), 'n', 'type');
+        $this->assertGreaterThan($byType['cart_add'], $byType['product_view']);
+        $this->assertGreaterThan($byType['checkout_enter'], $byType['cart_add']);
+        $this->assertGreaterThanOrEqual($byType['payment_approved'], $byType['checkout_enter']);
     }
 }

@@ -64,7 +64,14 @@ nginx에 문이 둘 있습니다(`docker/nginx/templates/default.conf.template`)
    ```bash
    docker compose exec -e DB_NAME=buildmate_perf -u www-data -w /var/www/app-ci4 php php spark stats:rollup
    ```
-5. 응답 시간 재기: `scripts/measure-perf.sh <주소…>` (주소마다 5번 중앙값, 관리자 주소면 `PERF_ADMIN_EMAIL`·`PERF_ADMIN_PASSWORD` 환경 변수로 로그인). 결과는 `docs/results/2026-12-performance.md`
+5. 오늘 데이터 더하기 (Task 8): 생성은 어제까지만 하므로, 대시보드의 "오늘"을 보려면 오늘 0시 ~ 지금의 주문·이벤트를 더합니다.
+   여러 번 돌려도 중복되지 않고(그날 시각표가 시드 + 날짜로 고정), 생성 회원이 없는 DB(개발 DB 등)에는 아무것도 넣지 않습니다.
+   ```bash
+   docker compose exec -u www-data -w /var/www/app-ci4 php php spark perf:today
+   ```
+6. 응답 시간 재기: `scripts/measure-perf.sh <주소…>` (주소마다 5번 중앙값, 관리자 주소면 `PERF_ADMIN_EMAIL`·`PERF_ADMIN_PASSWORD` 환경 변수로 로그인). 결과는 `docs/results/2026-12-performance.md`
+
+**지금은 지워져 있습니다** (2026-12-11, 측정이 끝나 디스크를 비움). 위 1·2번으로 다시 만들 수 있습니다. 측정 결과는 `docs/results/2026-12-performance.md`에 있습니다.
 
 기본 규모와 실제 결과 (시드 20261209, 2026-12-09 0시 직전까지, Ryzen 5 5600X·메모리 32GB·MySQL 버퍼 풀 기본 128MB)
 | 표 | 줄 수 | 크기 |
@@ -110,3 +117,15 @@ docker compose exec php bash /var/www/scripts/check-shared-login.sh
 docker compose exec php bash /var/www/scripts/check-builder.sh
 docker compose exec php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-products.txt list
 ```
+
+## 6단계: 운영 대시보드와 성능
+쇼핑몰을 운영하는 쪽에서 보는 숫자와, 데이터가 많아졌을 때의 속도를 다룹니다. 대시보드의 숫자는 시뮬레이션입니다.
+- **이벤트 기록**: 상품 조회·담기·주문서·결제·견적 저장·견적 문제를 `events`에 남깁니다. 방문자는 쿠키 번호로만 구분하고 IP는 저장하지 않습니다.
+  기록이 실패해도 주문은 그대로 성공하고, 결제 이벤트는 결제가 확정(커밋)된 뒤에만 남깁니다 ([결정 기록 007](docs/decisions/007-event-log.md)).
+- **관리자 대시보드** (`/admin`): 기간 매출(1년·2년은 월별, 막대를 누르면 그 달의 일별), 오늘 매출, 주문 상태, 퍼널(조회→담기→주문서→결제),
+  견적 전환과 자주 나는 호환성 문제, 특가, 적립금. 차트는 라이브러리 없이 SVG로 그립니다. 같은 숫자를 JSON으로 주는 `/admin/api/stats/*`도 있습니다.
+- **성능**: 주문 100만 건 측정 DB(위 "성능 측정 데이터")에서 느린 곳을 재고 고쳤습니다. 퍼널 47초 → 0.08초(일별 집계 표),
+  관리자 주문 1년 + 상품명 7.0초 → 0.64초, PC 견적 화면 0.73초·7.4MB → 0.09초·12KB 등. 전후 시간·실행 계획·결과 비교는
+  [성능 측정 기록](docs/results/2026-12-performance.md)에 있습니다.
+
+확인 명령: 위 단계들의 검증 스크립트와 `vendor/bin/phpunit` (대시보드·통계는 `AdminDashboardTest`·`StatsTest`·`AdminStatsApiTest`).
