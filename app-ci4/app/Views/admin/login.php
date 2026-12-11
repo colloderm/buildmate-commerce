@@ -48,5 +48,7 @@ $version    = static fn (string $file): string => (string) filemtime($legacyRoot
         <p class="hint">체험용 관리자(조회 전용): <?= esc(\App\Services\AdminAccounts::TRIAL_EMAIL) ?> / <?= esc(\App\Services\AdminAccounts::TRIAL_PASSWORD) ?></p>
     </form>
 </main>
+<!-- 저작권 한 줄 (2026-12-11 사용자 요청). main 밖에 두어 로그인 상자는 화면 가운데 그대로 -->
+<p class="admin-copy gate-copy">© 2026 BuildMate. All Rights Reserved.</p>
 </body>
 </html>

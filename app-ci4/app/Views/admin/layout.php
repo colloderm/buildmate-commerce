@@ -78,6 +78,8 @@ $here = '/' . trim(service('request')->getPath(), '/');
 
         <main class="admin-content">
             <?= $this->renderSection('content') ?>
+            <!-- 저작권 한 줄 (2026-12-11 사용자 요청). 쇼핑몰 바닥글과 같은 문구 -->
+            <p class="admin-copy">© 2026 BuildMate. All Rights Reserved.</p>
         </main>
     </div>
 </div>
