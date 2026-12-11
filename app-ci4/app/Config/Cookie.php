@@ -53,6 +53,9 @@ class Cookie extends BaseConfig
      * --------------------------------------------------------------------------
      *
      * Cookie will only be set if a secure HTTPS connection exists.
+     *
+     * BuildMate (7단계 Task 3): 아래 생성자가 환경 변수 COOKIE_SECURE=1(시연 문 nginx 8081)이면 true로 바꾼다.
+     * CSRF 쿠키·관리자 세션 쿠키가 이 값을 쓴다. 레거시 쿠키·CI4가 직접 만드는 쿠키와 같은 규칙.
      */
     public bool $secure = false;
 
@@ -104,4 +107,11 @@ class Cookie extends BaseConfig
      * @see https://tools.ietf.org/html/rfc2616#section-2.2
      */
     public bool $raw = false;
+
+    public function __construct()
+    {
+        parent::__construct();
+        // 시연은 HTTPS(Tailscale)라 nginx가 COOKIE_SECURE=1을 넘긴다. 개발(http://localhost)은 비어 있어 false 그대로
+        $this->secure = getenv('COOKIE_SECURE') === '1';
+    }
 }

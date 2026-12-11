@@ -31,7 +31,7 @@ class Members extends BaseController
 
     public function index(): string
     {
-        $q    = trim((string) $this->request->getGet('q'));
+        $q    = trim(self::text($this->request->getGet('q')));
         $page = Pagination::page($this->request->getGet('page'));
         $db   = db_connect();
 
@@ -96,8 +96,8 @@ class Members extends BaseController
     /** 지급·회수 공통: 성공이면 303 + "N원을 지급했습니다. 지금 잔액 M원", 거부면 422로 그 폼에 이유 */
     private function adjust(int $id, string $action): RedirectResponse|string
     {
-        $amount  = (string) $this->request->getPost('amount');
-        $reason  = (string) $this->request->getPost('reason');
+        $amount  = self::text($this->request->getPost('amount'));
+        $reason  = self::text($this->request->getPost('reason'));
         $adminId = service('adminAuth')->current()['id'];
 
         try {

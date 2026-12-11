@@ -53,7 +53,7 @@ class Rules extends BaseController
     /** GET /admin/rules/new?kind=…: 종류를 모르면 종류 고르기부터 */
     public function new(): string
     {
-        $kind = (string) $this->request->getGet('kind');
+        $kind = self::text($this->request->getGet('kind'));
         if (! isset(RuleRepository::KINDS[$kind])) {
             return view('admin/rules/kinds', [
                 'pageTitle' => '호환성 규칙 추가',
@@ -71,7 +71,7 @@ class Rules extends BaseController
     /** POST /admin/rules: 추가 (종류는 폼의 숨은 칸) */
     public function create(): RedirectResponse|string
     {
-        $kind   = (string) $this->request->getPost('kind');
+        $kind   = self::text($this->request->getPost('kind'));
         $values = $this->posted();
 
         try {

@@ -102,6 +102,15 @@ abstract class BaseController extends Controller
     }
 
     /**
+     * 요청 값 하나를 글자로 (7단계 Task 3). 배열(?return[]=x, name[]=…)·없는 값은 빈 글자.
+     * (string)으로 바꾸면 배열에서 "Array to string conversion" 오류가 나 운영 화면이 500이 된다 → 입력 값은 이것으로 읽는다.
+     */
+    protected static function text(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
+    }
+
+    /**
      * 담기·비교 담기 뒤 돌아갈 주소 (5단계 Task 4~7, 처음엔 Products::cartReturn).
      * 상품 목록(/products, /products?…), 상세(/products/12), 비교(/compare)만 받는다. 그 밖(다른 사이트·관리자·../)이면 /products.
      * 화면 폼이 보내는 값이 이 모양뿐이라 넓힐 필요가 없다 (오픈 리다이렉트 방지). 이전 안내 값(cart, max, compare)은 떼어 낸다.
