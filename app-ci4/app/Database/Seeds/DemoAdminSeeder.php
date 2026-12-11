@@ -3,6 +3,7 @@
 namespace App\Database\Seeds;
 
 use App\Services\AdminAccounts;
+use App\Services\AdminActivity;
 use CodeIgniter\Database\Seeder;
 
 /**
@@ -21,6 +22,9 @@ class DemoAdminSeeder extends Seeder
             return;
         }
 
-        service('adminAccounts')->create(null, AdminAccounts::TRIAL_EMAIL, '체험 관리자', 'viewer', AdminAccounts::TRIAL_PASSWORD);
+        // service('adminAccounts')는 개발 DB에 붙어 있다. 시연 DB를 만들 때(demo:refresh)도 그 DB에 넣도록 시더의 연결로 만든다
+        // (6단계 SpecSeeder와 같은 문제: 공유 서비스를 쓰면 다른 DB를 만들 때 개발 DB에 들어감)
+        (new AdminAccounts($this->db, new AdminActivity($this->db)))
+            ->create(null, AdminAccounts::TRIAL_EMAIL, '체험 관리자', 'viewer', AdminAccounts::TRIAL_PASSWORD);
     }
 }

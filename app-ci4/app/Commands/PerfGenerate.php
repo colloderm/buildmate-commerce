@@ -8,6 +8,7 @@ use App\Database\Seeds\SpecSeeder;
 use App\Services\Perf\DataGenerator;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
+use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\MigrationRunner;
 use CodeIgniter\Database\Seeder;
 use Config\Database;
@@ -68,6 +69,30 @@ class PerfGenerate extends BaseCommand
         return null;
     }
 
+    /**
+     * 빈 DB를 새로 만든다: 지우고 → 만들고 → 마이그레이션 → 카테고리·스펙·규칙 시더. 그 DB에 붙은 연결을 돌려준다.
+     * 측정 DB(perf:generate)와 시연 DB(demo:refresh, 7단계 Task 2)가 같이 쓴다.
+     *
+     * $name은 부르는 쪽이 이름 검사(databaseError·DemoDatabase::nameError)를 통과시킨 것만 넘긴다
+     * (DB 이름은 바인딩할 수 없어 문장에 그대로 들어가고, 이 DB를 통째로 지우므로).
+     * $server의 DB 사용자에게 그 DB 권한이 있어야 한다 (docker/mysql/init).
+     */
+    public static function prepare(BaseConnection $server, string $name): BaseConnection
+    {
+        $server->query("DROP DATABASE IF EXISTS `{$name}`");
+        $server->query("CREATE DATABASE `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+        $db = Database::connect(['database' => $name] + config(Database::class)->default, false);
+
+        (new MigrationRunner(config('Migrations'), $db))->setNamespace('App')->latest();
+        $seeder = new Seeder(config(Database::class), $db);
+        $seeder->setSilent(true);
+        foreach ([CatalogSeeder::class, SpecSeeder::class, RuleSeeder::class] as $class) {
+            $seeder->call($class);
+        }
+
+        return $db;
+    }
+
     public function run(array $params)
     {
         $name   = (string) (CLI::getOption('db') ?? 'buildmate_perf');
@@ -89,17 +114,7 @@ class PerfGenerate extends BaseCommand
         ini_set('memory_limit', '2G');
         $started = microtime(true);
 
-        $server = db_connect();   // 개발 DB 연결로 측정 DB를 지우고 만든다 (DB 사용자에게 그 DB 권한이 있어야 함: docker/mysql/init)
-        $server->query("DROP DATABASE IF EXISTS `{$name}`");
-        $server->query("CREATE DATABASE `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
-        $perf = Database::connect(['database' => $name] + config(Database::class)->default, false);
-
-        (new MigrationRunner(config('Migrations'), $perf))->setNamespace('App')->latest();
-        $seeder = new Seeder(config(Database::class), $perf);
-        $seeder->setSilent(true);
-        foreach ([CatalogSeeder::class, SpecSeeder::class, RuleSeeder::class] as $class) {
-            $seeder->call($class);
-        }
+        $perf = self::prepare(db_connect(), $name);   // 개발 DB 연결로 측정 DB를 지우고 만든다
         CLI::write(sprintf('준비 끝 (%.1f초): %s 새로 만듦, 마이그레이션·시더 실행', microtime(true) - $started, $name));
 
         $written = (new DataGenerator($perf))->run($seed, "{$until} 00:00:00", [

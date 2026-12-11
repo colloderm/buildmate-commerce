@@ -25,7 +25,7 @@ server {
     set $bm_app_url       "${DEMO_URL}";        # CI4 이동 주소가 localhost가 아니라 시연 주소로
     set $bm_cookie_secure 1;                    # 시연은 HTTPS라 로그인 쿠키에 Secure
     set $bm_https         on;                   # 방문자는 HTTPS로 들어온다 (CI4가 Secure 쿠키를 쓸 수 있게)
-    set $bm_db_name       "";                   # 시연도 개발 DB
+    set $bm_db_name       buildmate_demo;       # 시연 전용 DB (7단계 Task 2): 매일 새벽 4시 기준으로 다시 만듦(spark demo:refresh). 방문자가 바꾼 것이 개발 DB에 남지 않게
     set $bm_php_value     "display_errors=Off"; # 레거시 에러 메시지에 서버 안 파일 경로·SQL이 보이지 않게
     include /etc/nginx/buildmate/routes.conf;
 }

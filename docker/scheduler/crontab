@@ -2,7 +2,7 @@
 # 시각은 Asia/Seoul (compose의 TZ). 형식: 분 시 일 월 요일 명령
 # 실행 기록: docker compose logs scheduler
 # 같은 작업이 아직 돌고 있으면 supercronic이 다음 실행을 건너뛴다 (겹침 방지)
-# 지금은 개발 DB(buildmate)만. 시연 DB 초기화·오늘 데이터는 7단계 Task 2에서 더한다
+# 명령은 개발 DB(buildmate)에 돈다. 시연 DB(buildmate_demo)에 돌릴 것은 앞에 DB_NAME=buildmate_demo를 붙인다 (아래 시연 DB 구역)
 
 # 재고 선점 풀기: 주문서를 열고 30분 안에 결제하지 않은 선점을 풀어 재고를 되돌린다 (3단계 Task 2).
 # 5분마다 = 만료된 선점이 길어야 5분만 남는다. 만료된 것만 풀므로 검증 스크립트가 함께 돌려도 결과는 같다
@@ -17,3 +17,12 @@
 # 대시보드 일별 집계 (6단계 Task 3): 빠진 날 + 최근 8일 + 상태가 바뀐 주문의 결제일을 다시 계산.
 # 위 두 작업이 적립금을 바꾼 뒤에 돌려 그날 숫자에 반영되게 한다
 30 3 * * * php /var/www/app-ci4/spark stats:rollup
+
+# ===== 외부 시연 DB buildmate_demo (7단계 Task 2) =====
+# 매시 정각: 가장 최근 새벽 4시 뒤에 아직 다시 만들지 않았으면 처음부터 다시 만들고(약 20초, 다 만든 뒤 한 번에 바꿔 끼움),
+# 아니면 오늘 0시~지금의 시뮬레이션 주문·이벤트만 더한다 → 대시보드 "오늘"이 하루 내내 자람.
+# 매시 확인하므로 새벽 4시에 PC가 꺼져 있었어도 켜진 뒤 처음 정각에 다시 만든다
+0 * * * * php /var/www/app-ci4/spark demo:refresh
+
+# 시연 방문자가 주문서를 열어 잡은 재고 선점도 5분마다 푼다 (위 개발 DB 줄과 같은 명령, 연결할 DB만 바꿈)
+*/5 * * * * DB_NAME=buildmate_demo php /var/www/app-ci4/spark reservations:release
