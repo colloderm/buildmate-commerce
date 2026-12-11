@@ -32,6 +32,8 @@ PHP 쇼핑몰 포트폴리오
   | `points:expire` | 매일 03:10 | 유효기간(1년)이 지난 적립금 소멸 |
   | `points:notify-expiring` | 매일 03:20 | 소멸 30일 전 안내 메일(`app-ci4/writable/mail/` 보관함, 시뮬레이션) |
   | `stats:rollup` | 매일 03:30 | 대시보드 일별 집계 |
+  | `demo:refresh` | 매시 정각 | 시연 DB: 새벽 4시 뒤 하루 한 번 처음 상태로 다시 만들기, 그 사이엔 오늘 데이터 더하기 (아래 "외부 시연") |
+  | `reservations:release` (시연 DB) | 5분마다 | 시연 방문자의 만료된 재고 선점 풀기 |
 
   실행 기록: `docker compose logs scheduler` (작업마다 시작·출력·`job succeeded`가 남습니다)
 - MySQL 변경 기록(binlog)은 3일만 보관합니다(기본 30일, 복제를 쓰지 않음).
@@ -40,24 +42,35 @@ PHP 쇼핑몰 포트폴리오
 PC와 Docker가 켜져 있는 동안 고정 주소 `https://buildmate.<내 tailnet>.ts.net`으로 밖에서 볼 수 있게 엽니다.
 설정해 두면 `docker compose up -d`로 개발 환경을 켤 때 시연도 함께 켜집니다.
 
-nginx에 문이 둘 있습니다(`docker/nginx/templates/default.conf.template`). 같은 PHP·DB를 쓰지만 들어온 문에 따라 다르게 처리합니다.
-| 문 | 누가 | CI4 모드 | 이동 주소 | 에러 화면 |
-|---|---|---|---|---|
-| 80 (`localhost:8080`) | 나(개발) | development (디버그 툴바) | `APP_URL` | 표시 |
-| 8081 (PC 밖으로 안 열림) | Tailscale Funnel → 외부 방문자 | production | `DEMO_URL` | 숨김 |
-| 8082 (`127.0.0.1:8082`, 이 PC 안에서만) | 나(성능 측정) | production, **측정 DB** `buildmate_perf` | `http://127.0.0.1:8082` | 숨김 |
+nginx에 문이 셋 있습니다(`docker/nginx/templates/default.conf.template`). 같은 PHP 코드를 쓰지만 들어온 문에 따라 연결할 DB와 모드가 다릅니다.
+| 문 | 누가 | CI4 모드 | DB | 이동 주소 | 에러 화면 |
+|---|---|---|---|---|---|
+| 80 (`localhost:8080`) | 나(개발) | development (디버그 툴바) | 개발 DB `buildmate` | `APP_URL` | 표시 |
+| 8081 (PC 밖으로 안 열림) | Tailscale Funnel → 외부 방문자 | production | **시연 DB** `buildmate_demo` (매일 다시 만듦) | `DEMO_URL` | 숨김 |
+| 8082 (`127.0.0.1:8082`, 이 PC 안에서만) | 나(성능 측정) | production | **측정 DB** `buildmate_perf` | `http://127.0.0.1:8082` | 숨김 |
 
 1. (처음 한 번) [Tailscale](https://tailscale.com) 가입 → 관리 화면에서
    - DNS: MagicDNS와 HTTPS Certificates 켜기, tailnet 이름(`xxxx.ts.net`) 확인
    - Access controls(JSON editor): `"nodeAttrs": [{ "target": ["autogroup:member"], "attr": ["funnel"] }]` 추가 (Funnel 허용)
    - Settings > Keys: 인증 키(auth key) 만들기
    - `.env`에 `COMPOSE_PROFILES=demo`, `TS_AUTHKEY=`(인증 키), `DEMO_URL=https://buildmate.<tailnet 이름>`을 적기 (커밋하지 않음)
-2. 켜기: `docker compose up -d` (개발 환경과 함께)
-3. 시연만 잠깐 끄기: `docker compose stop tailscale`(Docker를 다시 켜면 다시 켜짐) / 계속 끄려면 `.env`의 `COMPOSE_PROFILES`를 비우고 `docker compose up -d --remove-orphans`
+2. (처음 한 번) 시연 DB 권한과 시연 DB 만들기. 새 MySQL 볼륨이면 권한은 `docker/mysql/init/03-demo-db.sql`이 자동으로 합니다.
+   ```bash
+   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < docker/mysql/init/03-demo-db.sql
+   docker compose exec -u www-data -w /var/www/app-ci4 php php spark demo:refresh
+   ```
+   만들지 않아도 `scheduler`가 다음 정각에 만듭니다(그 전까지 시연 주소는 오류 화면).
+3. 켜기: `docker compose up -d` (개발 환경과 함께)
+4. 시연만 잠깐 끄기: `docker compose stop tailscale`(Docker를 다시 켜면 다시 켜짐) / 계속 끄려면 `.env`의 `COMPOSE_PROFILES`를 비우고 `docker compose up -d --remove-orphans`
 
 알아 둘 점
 - 시연이 켜져 있어도 `localhost:8080`은 개발 모드 그대로라 확인 스크립트·테스트를 돌릴 수 있습니다.
-- 누구나 가입·모의 주문·리뷰(사진 포함)를 할 수 있고 데이터는 이 PC의 개발 DB에 쌓입니다. 데이터는 모두 시뮬레이션입니다.
+- 시연은 **시연 전용 DB**를 씁니다(7단계 Task 2). 누구나 가입·모의 주문·리뷰(사진 포함)를 할 수 있지만 개발 DB에는 남지 않고, **매일 새벽 4시 기준으로 처음 상태로 돌아갑니다.**
+  - 처음 상태: 샘플 상품·스펙·호환성 규칙·특가, 체험 계정 2개(데모 회원, 조회 전용 관리자), 지난 1년 시뮬레이션 주문 약 2만·회원 2천·생성 상품 200·이벤트 최근 30일 → 관리자 대시보드 차트가 채워져 보입니다
+  - 매시 정각 `spark demo:refresh`: 오늘 아직 다시 만들지 않았으면 다시 만들고(약 20초), 아니면 오늘 0시~지금의 시뮬레이션 주문만 더합니다 → 대시보드 "오늘"이 하루 내내 늘어납니다. 새벽 4시에 PC가 꺼져 있었어도 켜진 뒤 처음 정각에 다시 만듭니다
+  - 새 DB(`buildmate_demo_next`)를 다 만든 뒤 `RENAME TABLE` 한 문장으로 바꿔 끼우므로, 방문자에게 반쯤 만든 DB가 보이지 않습니다. 다시 만들면 시연 방문자는 로그아웃되고 장바구니가 비워집니다
+  - 지금 바로 다시 만들기: `docker compose exec -u www-data -w /var/www/app-ci4 php php spark demo:refresh --reset`
+- 데이터는 모두 시뮬레이션입니다.
 - Tailscale 기기 키는 기본 180일마다 만료됩니다. 관리 화면 Machines에서 `buildmate`의 "Disable key expiry"를 켜 두면 다시 로그인하지 않아도 됩니다.
 - 체험 계정은 비밀번호를 5번 틀리면 10분 잠깁니다(로그인 보호 규칙).
 
