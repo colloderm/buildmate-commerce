@@ -45,9 +45,9 @@ class ProductImports extends BaseController
     {
         $path   = tempnam(sys_get_temp_dir(), 'product-template-');
         $writer = new XlsxWriter($path);
+        register_shutdown_function($writer->discard(...));   // 응답을 보낸 뒤 지운다. 쓰다가 멈춰도 개인정보 파일·조각이 남지 않게
         $writer->addRow(ProductImport::COLUMNS);
         $writer->close();
-        register_shutdown_function(static fn () => @unlink($path));   // 응답을 다 보낸 뒤 임시 파일 삭제
 
         return $this->response->download($path, null)
             ->setFileName('buildmate-product-template.xlsx')

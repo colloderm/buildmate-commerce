@@ -5,6 +5,35 @@ Ryzen 5 5600X·메모리 32GB·Docker Desktop(WSL2)·MySQL 8.4 버퍼 풀 기본
 방법: `scripts/measure-perf.sh` — 주소마다 첫 요청 1번 버리고 5번 재서 중앙값(괄호는 최소~최대). curl이 잰 전체 응답 시간(PHP·DB·nginx 포함).
 기간 표기: 7일 = 12-03~12-09, 30일 = 11-10~12-09(일), 1년 = 주 단위, 2년 = 월 단위.
 
+## 한눈에 보기 (6단계 끝, 2026-12-11)
+
+같은 측정 DB에서 고치기 전과 고친 뒤를 잰 값입니다. 자세한 조건·방법·결과 비교는 아래 Task별 구역에, 전후 실행 계획은 맨 아래 부록에 있습니다.
+
+| 화면·API | 고치기 전 | 고친 뒤 | 무엇을 바꿨나 | Task |
+|---|---|---|---|---|
+| 통계 API 퍼널 30일 | 47.07초 | **0.08초** | 인덱스 → 일별 집계 표 | 3 |
+| 통계 API 매출 30일 / 2년 | 2.72초 / 4.36초(인덱스 뒤) | **0.08초 / 0.08초** | 인덱스 → 일별 집계 표 | 3 |
+| 통계 API 견적 전환 30일 | 4.21초 | **0.08초** | 인덱스 → 일별 집계 표 | 3 |
+| 관리자 첫 화면 `/admin` (대시보드) | 1.23초 | **0.15초** | 상태 인덱스, 재고 인덱스, 같은 날 한 번만 읽기 | 3·4 |
+| 관리자 주문 30일 1쪽 / 마지막 쪽 | 1.64초 / 3.31초 | **0.09초 / 0.09초** | 기간 인덱스, 번호 먼저 찾기 | 5 |
+| 관리자 주문 1년 + 구매확정 | 4.07초 | **0.64초** | 주문 상품 표에서 시작 + 인덱스 | 5 |
+| 관리자 주문 1년 + 상품명 RTX | 6.99초 | **0.64초** | 주문 상품 표에서 시작 + 인덱스 | 5 |
+| 관리자 주문 30일 화면 크기 | 154KB | **44KB** | 페이지 번호를 10개씩 | 페이지 번호 |
+| 상품 검색 "시뮬레이션" + 가격순 500쪽 | 0.28~0.31초 | **0.15~0.18초** | 덮는 인덱스 `listing`, 번호 먼저 | 6 |
+| 상품 목록 메인보드 + 메모리 종류 필터 | 0.23~0.24초 | **0.14초** | 필터 개수를 한 번 읽어 PHP에서 셈 | 6 |
+| PC 견적 빈 화면 | 0.73초 · 7,382KB | **0.09초 · 12KB** | 칸마다 4만 8천 개 선택 상자 → 고르기 목록 20개씩 | 7 |
+| 관리자 호환성 규칙 | 1.12초 | **0.12초** | 견적 200개를 한 번에 읽고 계산만 | 7 |
+| 관리자 리뷰 10만 건 1,500쪽 | 0.69초 | **0.10초** | 번호 먼저 찾기 | 7 |
+
+**마지막 확인 (2026-12-11, 오늘 데이터 14시까지 넣은 상태, 5~9번 중앙값):** 대시보드 30일 0.21초·1년(월) 0.32초·2년(월) 0.27초,
+통계 API 30일 0.12~0.14초, 관리자 주문 30일 0.11초·1년 + 상품명 0.67초·1년 + 구매확정 0.54초, 상품 목록 0.13~0.16초,
+PC 견적 0.10초, 규칙 0.15초, 리뷰 1,500쪽 0.12초. 위 표의 고친 뒤 값과 같은 수준이다.
+
+**목표를 넘은 채 둔 것**
+- 관리자 주문 1년 + 상품명 + 상태 1.3초, 모든 회원이 걸리는 이메일 검색 0.76초 (Task 5)
+- 대시보드에서 오늘을 원본에서 계산하는 시간: 바쁜 하루 끝에는 0.42초(Task 4), 오늘 데이터가 있는 1년 화면 0.32초. 줄여야 하면 오늘 값을 1분쯤 캐시
+- 검색은 이름 중간 글자 일치라 상품 수에 비례해 느려진다 (사용자 결정으로 유지, Task 6)
+
 **읽을 때 주의 (2026-12-10 바로잡음)**
 - Task 3 표의 ① 칸은 5번 중앙값이 아니라 데우기 뒤 **한 번** 잰 값이고, ①·②의 30일은 11-09~12-08이다(③은 11-10~12-09). 차이가 10배 안팎이라 결론은 같지만 소수점까지 비교할 값은 아니다
 - 측정 데이터는 2026-12-08까지, 이벤트는 그 앞 90일 치만 있다. 그래서 퍼널·견적의 1년·2년은 이벤트 90일 치를 읽은 시간이고, "오늘"이 든 기간은 오늘 데이터가 **없는** 상태로 잰 값이다(바쁜 오늘은 아래 Task 4에서 따로 잼)
@@ -191,3 +220,181 @@ Ryzen 5 5600X·메모리 32GB·Docker Desktop(WSL2)·MySQL 8.4 버퍼 풀 기본
 ### 쿼리만 확인하고 고치지 않은 것
 - 특가: 1만 건을 넣었다가 되돌리며 확인. 진행 중 특가 찾기 2.8ms, 관리자 목록 4ms(표 전체를 읽지만 작다)
 - 로그인 회원 화면(마이페이지·적립금·주문 내역·장바구니·저장 견적): 주문 36건, 적립금 줄 105개, 저장 견적 7개인 회원으로 쿼리마다 0.4~40ms. 로그인한 화면 전체 시간은 재지 않았다
+
+## Task 8: 오늘 데이터 명령 (`spark perf:today`)
+
+`perf:generate`는 어제까지만 만들어 대시보드의 "오늘"이 비어 보였다. `perf:today`는 오늘 0시 ~ 지금의 주문·결제·이벤트를 더한다.
+- 주문 수 = 최근 7일 하루 평균, 시간대 가중치는 생성기와 같음. 그날 시각표는 시드 + 날짜로 고정이고 이미 넣은 주문 뒤의 것만 넣는다(두 번 돌려도 한 번 돌린 것과 같음, 테스트로 확인)
+- 2026-12-11 14:10에 측정 DB에 실행: 주문 427건(결제 승인 419·실패 8), 주문 상품 677줄, 이벤트 24,440줄, 31.8초(회원 10만 명 읽기 포함). 바로 다시 실행 → "더할 주문 없음" 0.7초
+- 측정 DB에는 12-09·12-10 데이터가 없어(생성 기준일이 12-09) 그 이틀이 "최근 7일"에서 0으로 세어졌다. 매일 생성하는 배포 사이트에서는 생기지 않는다
+- 단순하게 둔 것: 오늘 주문은 적립금을 쓰지 않고, 재고를 줄이지 않고, 저장 견적이 없고, 상태는 넣는 순간 기준
+
+## 측정 데이터 정리 (2026-12-11, 사용자 지시)
+
+측정이 끝나 측정 DB를 지웠다. 다시 만들려면 README "성능 측정 데이터"의 `perf:generate --seed 20261209 --until 2026-12-09`(약 2시간, 같은 데이터).
+Task 7에서 따로 넣은 시뮬레이션 리뷰 10만 건은 생성기에 없어 다시 만들어지지 않는다.
+
+| 지운 것 | 크기 |
+|---|---|
+| 측정 DB `buildmate_perf` (확인용 관리자 포함) | 3,609MB |
+| MySQL 변경 기록(binlog) 16개 (`PURGE BINARY LOGS`, 새 파일 하나만 남김) | 약 1.9GB |
+| 측정 중 끊긴 엑셀 내려받기의 빈 파일·조각 폴더, 측정용 임시 스크립트·비밀번호 파일 | 아주 작음 |
+
+- MySQL 데이터 폴더 6.9GB → 245MB. 측정 문 8082는 이제 오류(500)를 낸다. 개발(8080)·시연·테스트 DB는 그대로
+- Docker 디스크 파일(`docker_data.vhdx`, 14.3GB)은 저절로 줄지 않는다. 빈 공간은 Docker가 다시 쓴다. 파일까지 줄이려면 Docker를 끄고 따로 압축해야 해서 하지 않음
+
+## 부록: 튜닝 전후 실행 계획 (`EXPLAIN`)
+
+2026-12-11, 측정 DB를 지우기 전에 받았다. 표는 `EXPLAIN`의 칸 일부(table·type·key·rows·filtered·Extra).
+`type ALL` = 표 전체 읽기, `range`/`ref` = 인덱스로 범위만, `Using index` = 표 본문을 안 읽고 인덱스만 읽음, `rows` = MySQL이 예상한 읽을 줄 수.
+
+**"고치기 전"은 어떻게 봤나:** 새 인덱스는 `IGNORE INDEX`로 빼고, 옛 쿼리 모양(고치기 전 커밋의 코드)으로 봤다.
+단 새 인덱스가 대신하며 지운 옛 인덱스(주문 상품·주문의 외래 키 인덱스, 상품의 `(status, category_id, created_at)`)는 다시 만들 수 없어,
+고치기 전 계획에서 그 자리에 새 인덱스(`order_id_status_total`)나 다른 인덱스가 나온다. 시간은 위 Task별 표가 실제로 잰 값이다.
+
+#### Task 5: 주문 목록 30일 건수
+
+고치기 전
+```sql
+SELECT COUNT(*) FROM orders o IGNORE INDEX (created_at, member_created) JOIN members m ON m.id = o.member_id WHERE o.created_at >= '2026-11-09 00:00:00' AND o.created_at < '2026-12-09 00:00:00'
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| o | ALL | - | 984739 | 11.11 | Using where |
+| m | eq_ref | PRIMARY | 1 | 100.00 | Using index |
+
+고친 뒤
+```sql
+SELECT COUNT(*) FROM orders t WHERE t.created_at >= '2026-11-09 00:00:00' AND t.created_at < '2026-12-09 00:00:00'
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| t | range | created_at | 108606 | 100.00 | Using where; Using index |
+
+#### Task 5: 주문 목록 1년 + 구매확정 건수
+
+고치기 전
+```sql
+SELECT COUNT(*) FROM orders o IGNORE INDEX (created_at, member_created) JOIN members m ON m.id = o.member_id WHERE o.created_at >= '2025-12-09 00:00:00' AND o.created_at < '2026-12-09 00:00:00' AND o.id IN (SELECT order_id FROM order_items IGNORE INDEX (status_created_order, created_order_name) WHERE status IN ('confirmed'))
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| o | ALL | - | 984739 | 11.11 | Using where |
+| m | eq_ref | PRIMARY | 1 | 100.00 | Using index |
+| order_items | ref | order_id_status_total | 1 | 100.00 | Using index; FirstMatch(m) |
+
+고친 뒤
+```sql
+SELECT COUNT(*) FROM (SELECT t.created_at, t.order_id FROM order_items t WHERE t.status IN ('confirmed') AND t.created_at >= '2025-12-09 00:00:00' AND t.created_at < '2026-12-09 00:00:00' GROUP BY t.created_at, t.order_id) x
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| <derived2> | ALL | - | 816148 | 100.00 | - |
+| t | range | status_created_order | 816148 | 100.00 | Using where; Using index |
+
+#### Task 5: 주문 목록 1년 + 상품명 RTX 건수
+
+고치기 전
+```sql
+SELECT COUNT(*) FROM orders o IGNORE INDEX (created_at, member_created) JOIN members m ON m.id = o.member_id WHERE o.created_at >= '2025-12-09 00:00:00' AND o.created_at < '2026-12-09 00:00:00' AND o.id IN (SELECT order_id FROM order_items IGNORE INDEX (status_created_order, created_order_name) WHERE product_name LIKE '%RTX%' ESCAPE '!')
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| o | ALL | - | 984739 | 11.11 | Using where |
+| m | eq_ref | PRIMARY | 1 | 100.00 | Using index |
+| order_items | ref | order_id_status_total | 1 | 11.11 | Using where; FirstMatch(m) |
+
+고친 뒤
+```sql
+SELECT COUNT(*) FROM (SELECT t.created_at, t.order_id FROM order_items t WHERE t.product_name LIKE '%RTX%' ESCAPE '!' AND t.created_at >= '2025-12-09 00:00:00' AND t.created_at < '2026-12-09 00:00:00' GROUP BY t.created_at, t.order_id) x
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| <derived2> | ALL | - | 90674 | 100.00 | - |
+| t | range | created_order_name | 816148 | 11.11 | Using where; Using index |
+
+#### Task 6: 상품 목록 그래픽카드 낮은 가격순 100쪽
+
+고치기 전
+```sql
+SELECT p.id, p.name, p.brand, p.price, p.stock, c.slug FROM products p IGNORE INDEX (listing) JOIN categories c ON c.id = p.category_id WHERE p.status = 'on_sale' AND p.category_id = 4 ORDER BY p.price ASC, p.id ASC LIMIT 1980, 20
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| c | const | PRIMARY | 1 | 100.00 | Using filesort |
+| p | ref | products_category_id_foreign | 7059 | 50.00 | Using where |
+
+고친 뒤
+```sql
+SELECT /*+ INDEX(p listing) */ p.id FROM products p WHERE p.status = 'on_sale' AND p.category_id = 4 ORDER BY p.price ASC, p.id ASC LIMIT 1980, 20
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| p | ref | listing | 13412 | 100.00 | Using index; Using filesort |
+
+#### Task 6: 상품 검색 RTX 건수
+
+고치기 전
+```sql
+SELECT COUNT(*) FROM products p IGNORE INDEX (listing) JOIN categories c ON c.id = p.category_id WHERE p.status = 'on_sale' AND CONCAT(p.brand, ' ', p.name) LIKE '%RTX%' ESCAPE '!'
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| p | ref | status_stock | 24718 | 100.00 | Using where |
+| c | eq_ref | PRIMARY | 1 | 100.00 | Using index |
+
+고친 뒤
+```sql
+SELECT /*+ INDEX(p listing) */ COUNT(*) AS n FROM products p WHERE p.status = 'on_sale' AND CONCAT(p.brand, ' ', p.name) LIKE '%RTX%' ESCAPE '!'
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| p | ref | listing | 24718 | 100.00 | Using where; Using index |
+
+#### Task 3: 퍼널 30일 (날마다 단계별 방문자)
+
+고치기 전
+```sql
+SELECT DATE(created_at) AS day, type, COUNT(DISTINCT visitor_id) FROM events IGNORE INDEX (type_created_visitor, visitor_type_created) WHERE type IN ('product_view','cart_add','checkout_enter','payment_approved') AND created_at >= '2026-11-09 00:00:00' AND created_at < '2026-12-09 00:00:00' GROUP BY day, type
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| events | ALL | - | 8897312 | 4.44 | Using where; Using filesort |
+
+고친 뒤
+```sql
+SELECT DATE(created_at) AS day, type, COUNT(DISTINCT visitor_id) FROM events WHERE type IN ('product_view','cart_add','checkout_enter','payment_approved') AND created_at >= '2026-11-09 00:00:00' AND created_at < '2026-12-09 00:00:00' GROUP BY day, type
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| events | range | type_created_visitor | 5149644 | 100.00 | Using where; Using index; Using filesort |
+
+#### Task 3: 매출 30일 (날마다 결제 승인 합계)
+
+고치기 전
+```sql
+SELECT DATE(p.approved_at) AS day, COUNT(DISTINCT p.order_id), SUM(i.line_total) FROM payments p IGNORE INDEX (status_approved_at) JOIN order_items i ON i.order_id = p.order_id WHERE p.status = 'approved' AND p.approved_at >= '2026-11-09 00:00:00' AND p.approved_at < '2026-12-09 00:00:00' GROUP BY day
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| p | ALL | - | 994716 | 11.11 | Using where; Using filesort |
+| i | ref | order_id_status_total | 1 | 100.00 | Using index |
+
+고친 뒤
+```sql
+SELECT DATE(p.approved_at) AS day, COUNT(DISTINCT p.order_id), SUM(i.line_total) FROM payments p JOIN order_items i ON i.order_id = p.order_id WHERE p.status = 'approved' AND p.approved_at >= '2026-11-09 00:00:00' AND p.approved_at < '2026-12-09 00:00:00' GROUP BY day
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| p | range | status_approved_at | 105626 | 100.00 | Using where; Using index; Using filesort |
+| i | ref | order_id_status_total | 1 | 100.00 | Using index |
+
+#### Task 3: 집계 표 읽기 (③, 2년)
+
+고친 뒤
+```sql
+SELECT day, metric, value FROM stats_daily WHERE day >= '2024-12-09' AND day <= '2026-12-08'
+```
+| table | type | key | rows | filtered | Extra |
+|---|---|---|---|---|---|
+| stats_daily | range | PRIMARY | 2098 | 100.00 | Using where |

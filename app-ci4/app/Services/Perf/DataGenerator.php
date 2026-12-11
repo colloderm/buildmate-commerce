@@ -33,6 +33,9 @@ use SplPriorityQueue;
  * 만들지 않는 것: 리뷰, 장바구니, 재고 선점, 특가, 로그인 기록, 관리자·관리자 로그 (측정 대상이 쓰지 않음).
  * 상품 재고는 과거 주문으로 줄이지 않는다 (재고 표시는 측정 대상이 아님).
  * 모든 값은 시뮬레이션이다: 이메일은 @perf.buildmate.test, 주소는 "시뮬레이션 주소", 상품 설명에도 적는다.
+ *
+ * today(): 이미 만든 DB에 "오늘 0시 ~ 지금"의 주문·결제·이벤트를 더한다 (6단계 Task 8, spark perf:today).
+ * run()은 어제까지만 만들어 대시보드의 "오늘"이 비기 때문. 배포 사이트(7단계)는 매일 초기화 뒤 이것을 함께 돌린다.
  */
 final class DataGenerator
 {
@@ -113,6 +116,8 @@ final class DataGenerator
     private array $windowOrders = [];
     /** @var array<int, list<array>> 이벤트 날 => 견적 이벤트 줄 */
     private array $buildEvents = [];
+    /** true면 만든 줄을 버린다 (today(): 이미 넣은 주문도 난수는 똑같이 뽑아야 뒤 주문이 같게 나와서) */
+    private bool $dry = false;
 
     public function __construct(private readonly BaseConnection $db)
     {
@@ -146,6 +151,130 @@ final class DataGenerator
         $this->applyRemaining();
 
         return $this->written;
+    }
+
+    /**
+     * 오늘 0시 ~ $now(그 시각은 빼고)의 시뮬레이션 주문·결제·이벤트를 더한다.
+     *
+     * 몇 번을 돌려도 중복이 없게:
+     * - 그날의 주문 시각표는 시드 + 날짜로 정해진다 (주문 수 = 최근 7일 하루 평균, 시간대 가중치는 run()과 같음)
+     * - 이미 들어간 오늘 생성 주문(주문번호 BM{오늘}-P…) 수만큼은 난수만 똑같이 뽑고 버린 뒤, 그다음 주문부터 지금 전까지 넣는다
+     * - 이벤트는 주문마다 딸려 함께 넣는다 (결제 승인이면 조회→담기→주문서→결제 + 퍼널 비율만큼의 결제 안 한 방문을
+     *   앞 주문과 이 주문 사이 시각에). 그래서 주문과 이벤트가 같은 실행에 같이 들어가고, 지금 뒤 시각은 없다
+     *
+     * 단순하게 둔 것: 적립금 사용 없음(잔액 계산 생략), 재고 줄이지 않음(run()과 같음), 저장 견적 없음,
+     * 주문 상태는 넣는 순간 기준(그 뒤에 진행시키지 않음). 생성 회원이 없는 DB(개발 DB 등)는 거부한다.
+     *
+     * @return array<string, int> 표 => 넣은 줄 수
+     */
+    public function today(int $seed, int $now): array
+    {
+        $dayStart = strtotime('today', $now);
+        $day      = date('Ymd', $dayStart);
+        $this->loadMembers();
+        $this->rng         = new Randomizer(new Mt19937(crc32("today:{$seed}:{$day}")));
+        $this->seed        = $seed;
+        $this->until       = $now;   // 승인·상태 시각은 지금을 넘지 않는다
+        $this->start       = $dayStart;
+        $this->windowStart = $dayStart;
+        $this->earns       = new SplPriorityQueue();
+        foreach (self::ID_TABLES as $table) {
+            $this->nextId[$table] = (int) $this->db->query("SELECT COALESCE(MAX(id), 0) AS m FROM {$table}")->getRow()->m + 1;
+        }
+        $this->loadCatalog();
+
+        $from  = date('Y-m-d H:i:s', $dayStart - 7 * 86400);
+        $count = (int) round((int) $this->db->query('SELECT COUNT(*) AS n FROM orders WHERE created_at >= ? AND created_at < ?',
+            [$from, date('Y-m-d H:i:s', $dayStart)])->getRow()->n / 7);
+        $done  = (int) $this->db->query('SELECT COUNT(*) AS n FROM orders WHERE order_no LIKE ?', ["BM{$day}-P%"])->getRow()->n;
+        $times = [];
+        for ($i = 0; $i < $count; $i++) {
+            $times[] = $this->randomTimeIn($dayStart);
+        }
+        sort($times);
+
+        $this->db->transStart();   // 도중에 실패하면 이번 실행분을 모두 되돌린다 (이미 넣은 주문 수로 다음 실행이 이어지므로)
+        $previous = $dayStart;
+        foreach ($times as $i => $time) {
+            if ($time >= $now) {
+                break;
+            }
+            $this->dry = $i < $done;
+            $ids       = $this->nextId;
+            $this->orderEvents($this->makeOrder($time, $this->randomMember($time), false), $previous, $time);
+            if ($this->dry) {
+                $this->nextId = $ids;   // 버린 주문은 번호를 쓰지 않는다
+            }
+            $previous = $time;
+        }
+        $this->dry = false;
+        $this->flush('events');
+        $this->db->transComplete();
+
+        return $this->written;
+    }
+
+    /** today(): 생성 회원을 가입 시각 순으로 읽는다. 없으면 생성 DB가 아니므로 거부 */
+    private function loadMembers(): void
+    {
+        $rows = $this->db->query('SELECT id, name, phone, created_at FROM members WHERE email LIKE ? ORDER BY created_at, id',
+            ['%@perf.buildmate.test'])->getResultArray();
+        if ($rows === []) {
+            throw new \RuntimeException('생성 회원(@perf.buildmate.test)이 없는 DB입니다. perf:generate로 만든 측정 DB에서만 오늘 데이터를 더합니다.');
+        }
+        foreach ($rows as $row) {
+            $this->memberIds[]    = (int) $row['id'];
+            $this->memberTimes[]  = strtotime($row['created_at']);
+            $this->memberNames[]  = $row['name'];
+            $this->memberPhones[] = $row['phone'];
+        }
+    }
+
+    /**
+     * today(): 주문 하나에 딸린 이벤트. 결제 승인 주문이면 그 회원의 조회→담기→주문서→결제와,
+     * 퍼널 비율(makeEvents와 같은 상수)만큼 결제하지 않은 주문서·담기·조회를 $from ~ $to 사이 시각에 더한다.
+     */
+    private function orderEvents(?array $paid, int $from, int $to): void
+    {
+        if ($paid === null) {   // 결제 실패 주문은 run()처럼 이벤트를 남기지 않는다
+            return;
+        }
+        [$orderId, $memberId, $time, $lines] = $paid;
+        $visitor = $this->visitor('m', $memberId);
+        foreach ($lines as $productId => $quantity) {
+            $this->push('events', $this->event('product_view', $visitor, $memberId, $productId, null, null, $time - $this->rng->getInt(300, 3600)));
+            $this->push('events', $this->event('cart_add', $visitor, $memberId, $productId, null, ['quantity' => $quantity], $time - $this->rng->getInt(120, 299)));
+        }
+        $this->push('events', $this->event('checkout_enter', $visitor, $memberId, null, null, null, $time - $this->rng->getInt(30, 110)));
+        $this->push('events', $this->event('payment_approved', $visitor, $memberId, null, $orderId, null, $time));
+
+        $checkouts = 1 + $this->roundRandom(1 / self::CHECKOUT_TO_PAY - 1);
+        $cartOnly  = $this->roundRandom($checkouts / self::CART_TO_CHECKOUT - $checkouts);
+        $carts     = count($lines) + $checkouts - 1 + $cartOnly;
+        for ($i = 1; $i < $checkouts + $cartOnly; $i++) {   // 담기·주문서는 로그인해야 하므로 회원
+            $at        = $this->rng->getInt($from, $to);
+            $memberId  = $this->memberIds[$this->randomMember($at)];
+            $visitor   = $this->visitor('m', $memberId);
+            $productId = $this->pickProduct($this->pickCategory());
+            $this->push('events', $this->event('product_view', $visitor, $memberId, $productId, null, null, $at - $this->rng->getInt(300, 3600)));
+            $this->push('events', $this->event('cart_add', $visitor, $memberId, $productId, null, ['quantity' => 1], $at - $this->rng->getInt(120, 299)));
+            if ($i < $checkouts) {
+                $this->push('events', $this->event('checkout_enter', $visitor, $memberId, null, null, null, $at));
+            }
+        }
+
+        $anonymous = max(10, count($this->memberIds) * 2);
+        for ($i = max(0, $this->roundRandom($carts / self::VIEW_TO_CART) - $carts); $i > 0; $i--) {   // 담지 않은 조회
+            $at = $this->rng->getInt($from, $to);
+            if ($this->rng->nextFloat() < self::MEMBER_VIEW_SHARE) {
+                $memberId = $this->memberIds[$this->randomMember($at)];
+                $visitor  = $this->visitor('m', $memberId);
+            } else {
+                $memberId = null;
+                $visitor  = $this->visitor('a', $this->rng->getInt(1, $anonymous));
+            }
+            $this->push('events', $this->event('product_view', $visitor, $memberId, $this->pickProduct($this->pickCategory()), null, null, $at));
+        }
     }
 
     // ---------------------------------------------------------------- 상품
@@ -190,7 +319,11 @@ final class DataGenerator
             }
         }
         $this->flush('product_spec_numbers');
+        $this->loadCatalog();
+    }
 
+    private function loadCatalog(): void
+    {
         // 주문·견적에서 고를 목록: 판매 중 상품(샘플 포함), 카테고리마다 섞어서 앞 10%를 인기 상품으로
         $rows = $this->db->query("SELECT p.id, p.name, p.price, c.slug FROM products p JOIN categories c ON c.id = p.category_id
             WHERE p.status = 'on_sale' ORDER BY p.id")->getResultArray();
@@ -339,7 +472,8 @@ final class DataGenerator
         return $parts;
     }
 
-    private function makeOrder(int $time, int $member, bool $isBuild): void
+    /** @return array|null 결제 승인이면 [주문, 회원, 승인 시각, 상품 => 수량] (today()의 이벤트용), 실패면 null */
+    private function makeOrder(int $time, int $member, bool $isBuild): ?array
     {
         $memberId = $this->memberIds[$member];
         $lines    = [];   // 상품 => 수량
@@ -400,7 +534,7 @@ final class DataGenerator
                 $this->statusLog($itemId, OrderStatus::PENDING_PAYMENT, OrderStatus::CANCELLED, 'system', null, $at);
             }
 
-            return;
+            return null;
         }
 
         $approvedTime = min($time + $this->rng->getInt(5, 60), $this->until - 1);
@@ -454,6 +588,8 @@ final class DataGenerator
             $this->buildOrders++;
             $this->plannedBuilds[] = [max($this->memberTimes[$member], $this->start, $time - $this->rng->getInt(3600, 6 * 86400)), $memberId, $parts];
         }
+
+        return [$orderId, $memberId, $approvedTime, $lines];
     }
 
     private function orderItem(int $orderId, int $productId, int $quantity, int $lineTotal, int $points, string $status, string $created, string $updated): int
@@ -709,6 +845,9 @@ final class DataGenerator
 
     private function push(string $table, array $row): void
     {
+        if ($this->dry) {
+            return;
+        }
         $this->buffers[$table][] = $row;
         $this->written[$table]   = ($this->written[$table] ?? 0) + 1;
         if (count($this->buffers[$table]) >= self::BATCH) {

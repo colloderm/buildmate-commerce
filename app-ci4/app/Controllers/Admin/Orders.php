@@ -287,6 +287,7 @@ class Orders extends BaseController
 
         $path   = tempnam(sys_get_temp_dir(), 'orders-');
         $writer = new XlsxWriter($path);
+        register_shutdown_function($writer->discard(...));   // 응답을 보낸 뒤 지운다. 쓰다가 멈춰도 개인정보 파일·조각이 남지 않게
         $writer->addRow(['주문 번호', '주문 일시', '회원 이메일', '회원 이름', '상품', '상품 줄 수', '주문 상태',
             '상품 합계', '적립금 사용', '결제 금액', '받는 사람', '연락처', '주소']);
 
@@ -304,7 +305,6 @@ class Orders extends BaseController
             }
         }
         $writer->close();
-        register_shutdown_function(static fn () => @unlink($path));   // 응답을 다 보낸 뒤 임시 파일 삭제
 
         $db = db_connect();
         $db->transStart();   // AdminActivity::record는 트랜잭션 안에서만 쓴다 (다른 변경과 같은 규칙)
