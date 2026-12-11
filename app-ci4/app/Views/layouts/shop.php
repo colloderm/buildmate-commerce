@@ -90,9 +90,11 @@ $shopNotice      ??= null;   // shop 접두사: 화면 변수와 이름이 겹�
 
 <?= $this->renderSection('content') ?>
 
+<!-- 바닥글: 레거시 inc/layout_footer.php와 같은 HTML (저작권 줄 포함, 2026-12-11 사용자 요청) -->
 <footer class="site-foot">
     <div class="wrap">
         <strong>BuildMate</strong>는 포트폴리오용 가상 쇼핑몰입니다. 상품과 가격은 샘플 데이터이며 실제로 판매하지 않습니다.
+        <p class="copyright">© 2026 BuildMate. All Rights Reserved.</p>
     </div>
 </footer>
 </body>

@@ -346,6 +346,7 @@ body > .pg-window { flex: 0 0 auto; width: auto; }
 .site-foot { border-top: 1px solid var(--solder); background: var(--surface); font-size: 13px; color: var(--ink-soft); }
 .site-foot .wrap { padding-top: 24px; padding-bottom: 32px; }
 .site-foot strong { color: var(--ink); }
+.site-foot .copyright { margin: 6px 0 0; font-size: 12px; }   /* 저작권 한 줄: 안내보다 한 단계 작게, 같은 흐린 글자색 */
 
 /* ===== 좁은 화면 ===== */
 @media (max-width: 900px) {
