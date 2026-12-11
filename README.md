@@ -20,8 +20,24 @@ PHP 쇼핑몰 포트폴리오
    → http://localhost:8080/admin/login 에서 `trial-admin@buildmate.local` / `trial-admin-1234`.
    보기만 되고 바꾸기·엑셀 다운로드·비밀번호 변경은 막혀 있으며, 개인정보는 가려서 보입니다.
 
+### 켜고 끄기와 정기 작업
+- 한 번 `docker compose up -d` 한 뒤로는 **Docker Desktop이 켜지면(running) 컨테이너가 저절로 켜집니다**(`restart: always`).
+  `docker compose stop`으로 멈춰 두었어도 Docker를 다시 켜면 다시 켜집니다. PC를 켤 때 Docker를 자동으로 실행할지는 Docker Desktop 설정에서 정합니다.
+- 계속 꺼 두려면 `docker compose down` (컨테이너만 지우고 DB·볼륨은 그대로, 다시 켤 때 `docker compose up -d`)
+- `scheduler` 컨테이너가 [`docker/scheduler/crontab`](docker/scheduler/crontab) 시각표대로 정기 작업을 돌립니다(Asia/Seoul, [supercronic](https://github.com/aptible/supercronic)).
+
+  | 작업 | 언제 | 하는 일 |
+  |---|---|---|
+  | `reservations:release` | 5분마다 | 만료된 재고 선점(30분)을 풀어 재고를 되돌림 |
+  | `points:expire` | 매일 03:10 | 유효기간(1년)이 지난 적립금 소멸 |
+  | `points:notify-expiring` | 매일 03:20 | 소멸 30일 전 안내 메일(`app-ci4/writable/mail/` 보관함, 시뮬레이션) |
+  | `stats:rollup` | 매일 03:30 | 대시보드 일별 집계 |
+
+  실행 기록: `docker compose logs scheduler` (작업마다 시작·출력·`job succeeded`가 남습니다)
+- MySQL 변경 기록(binlog)은 3일만 보관합니다(기본 30일, 복제를 쓰지 않음).
+
 ## 외부 시연 (내 PC + Tailscale Funnel, 무료)
-PC가 켜져 있는 동안 고정 주소 `https://buildmate.<내 tailnet>.ts.net`으로 밖에서 볼 수 있게 엽니다.
+PC와 Docker가 켜져 있는 동안 고정 주소 `https://buildmate.<내 tailnet>.ts.net`으로 밖에서 볼 수 있게 엽니다.
 설정해 두면 `docker compose up -d`로 개발 환경을 켤 때 시연도 함께 켜집니다.
 
 nginx에 문이 둘 있습니다(`docker/nginx/templates/default.conf.template`). 같은 PHP·DB를 쓰지만 들어온 문에 따라 다르게 처리합니다.
@@ -37,7 +53,7 @@ nginx에 문이 둘 있습니다(`docker/nginx/templates/default.conf.template`)
    - Settings > Keys: 인증 키(auth key) 만들기
    - `.env`에 `COMPOSE_PROFILES=demo`, `TS_AUTHKEY=`(인증 키), `DEMO_URL=https://buildmate.<tailnet 이름>`을 적기 (커밋하지 않음)
 2. 켜기: `docker compose up -d` (개발 환경과 함께)
-3. 시연만 끄기: `docker compose stop tailscale` / 계속 끄려면 `.env`의 `COMPOSE_PROFILES`를 비우고 `docker compose up -d --remove-orphans`
+3. 시연만 잠깐 끄기: `docker compose stop tailscale`(Docker를 다시 켜면 다시 켜짐) / 계속 끄려면 `.env`의 `COMPOSE_PROFILES`를 비우고 `docker compose up -d --remove-orphans`
 
 알아 둘 점
 - 시연이 켜져 있어도 `localhost:8080`은 개발 모드 그대로라 확인 스크립트·테스트를 돌릴 수 있습니다.

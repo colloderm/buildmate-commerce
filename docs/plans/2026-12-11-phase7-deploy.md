@@ -90,9 +90,16 @@ README.md                             # 완성
 
 **Files:** `docker-compose.yml`(재시작, scheduler 서비스, binlog 3일), `docker/scheduler/crontab`, README 실행 방법
 
-- [ ] **Step 1:** 예약 실행 도구 확정(supercronic 등, 이미지 크기·로그 형식 비교) → crontab 작성. 같은 작업이 겹치지 않게 잠금(`flock`)
-- [ ] **Step 2:** 컨테이너를 멈춘 채 Docker Desktop 끄기 → 켜기로 확인(컨테이너·시연 자동 복구), 예약 작업이 로그에 찍히는지, binlog 설정 확인
+- [x] **Step 1:** 예약 실행 도구 확정(supercronic 등, 이미지 크기·로그 형식 비교) → crontab 작성. 같은 작업이 겹치지 않게 잠금(`flock`)
+- [x] **Step 2:** 컨테이너를 멈춘 채 Docker Desktop 끄기 → 켜기로 확인(컨테이너·시연 자동 복구), 예약 작업이 로그에 찍히는지, binlog 설정 확인
 - [ ] **Step 3:** 작업 보고 → 커밋·PR (`chore: Docker가 켜지면 컨테이너 자동 시작, 정기 작업 예약`)
+
+**실제로 달라진 점 (2026-12-11):**
+- 예약 도구는 **supercronic v0.2.52**(공식 릴리스, 15.5MB, Dockerfile에서 SHA1 확인 뒤 설치, 사용자 허락). 리눅스 cron은 환경 변수(DB 접속 값)가 작업에 넘어가지 않고 기록을 docker 로그로 보내려면 손이 더 가서 뺌
+- `flock` 잠금은 넣지 않음: supercronic이 같은 작업이 아직 돌면 다음 실행을 건너뜀(기본). 서로 다른 작업끼리의 겹침(초기화 ↔ 오늘 데이터)은 Task 2
+- `scheduler`는 php와 같은 이미지·볼륨·환경 변수(compose `x-php` 묶음), `www-data`로 실행, `TZ=Asia/Seoul`. 지금은 개발 DB만
+- 재시작 정책은 `always`(사용자 결정: Docker가 켜지면 켜짐). `unless-stopped`는 손으로 멈춘 컨테이너를 다시 켜지 않음
+- 확인: 시각표를 컨테이너 안 임시 파일에서만 "1분마다"로 바꿔 네 작업 모두 `job succeeded`(저장소 시각표는 그대로), `compose stop` → Docker 끄기·켜기 → 5개 자동 시작·로컬 200·시연 200, binlog 259200초
 
 ### Task 2: 시연 전용 DB와 매일 초기화
 
