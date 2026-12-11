@@ -217,6 +217,14 @@ final class BuilderTest extends CIUnitTestCase
         }
     }
 
+    /** 7단계 Task 3: 저장 결과 값(save)이 배열이면 500이 아니라 안내 없이 보통 화면 */
+    public function test_array_save_result_is_ignored(): void
+    {
+        $result = $this->get('/builder?save[]=limit&cart[]=done&skip=x');
+        $result->assertStatus(200);
+        $this->assertStringNotContainsString('저장하지 못했습니다', self::body($result));
+    }
+
     public function test_removed_part_notice_hides_the_product_name(): void
     {
         $result = $this->get('/builder?psu=' . $this->product('MAXWELL PRO 600W') . '&cpu=abc&gpu[]=1');

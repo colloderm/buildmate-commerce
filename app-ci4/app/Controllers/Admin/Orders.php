@@ -70,7 +70,7 @@ class Orders extends BaseController
      */
     public function advance(): \CodeIgniter\HTTP\RedirectResponse|string
     {
-        $from     = (string) $this->request->getPost('from');
+        $from     = self::text($this->request->getPost('from'));
         $orderIds = array_values(array_unique(array_filter(array_map('intval', (array) $this->request->getPost('order_ids')), static fn (int $id): bool => $id > 0)));
         if (! isset(self::STEPS[$from])) {
             return $this->listRefused('진행할 단계를 고르세요.');
@@ -101,14 +101,14 @@ class Orders extends BaseController
 
         $message = count($result['changed']) . '건을 ' . self::STEPS[$from] . ' 바꿨습니다.' . ($details === [] ? '' : ' ' . count($details) . '건 건너뜀.');
 
-        return $this->done($message, $details, $this->safeReturn((string) $this->request->getPost('return')));
+        return $this->done($message, $details, $this->safeReturn(self::text($this->request->getPost('return'))));
     }
 
     /** 상품 한 줄 다음 단계로 (상세 화면). from = 화면을 열었을 때의 상태: 그사이 바뀌었으면 422 */
     public function advanceItem(string $orderNo, string $itemId): \CodeIgniter\HTTP\RedirectResponse|string
     {
         $item = $this->itemOf($orderNo, (int) $itemId);
-        $from = (string) $this->request->getPost('from');
+        $from = self::text($this->request->getPost('from'));
         if (! isset(self::STEPS[$from])) {
             return $this->detailRefused($orderNo, '다음 단계로 진행할 수 없는 상태입니다.');
         }
@@ -125,7 +125,7 @@ class Orders extends BaseController
     {
         $item = $this->itemOf($orderNo, (int) $itemId);
         try {
-            $result = service('orders')->cancelByAdmin($this->adminId(), (int) $item['id'], (string) $this->request->getPost('reason'));
+            $result = service('orders')->cancelByAdmin($this->adminId(), (int) $item['id'], self::text($this->request->getPost('reason')));
         } catch (\App\Services\OrderActionRejected $e) {
             return $this->detailRefused($orderNo, $e->getMessage());
         }
@@ -138,7 +138,7 @@ class Orders extends BaseController
         $item    = $this->itemOf($orderNo, (int) $itemId);
         $restock = $this->request->getPost('restock') === '1';
         try {
-            $result = service('orders')->refundByAdmin($this->adminId(), (int) $item['id'], (string) $this->request->getPost('reason'), $restock);
+            $result = service('orders')->refundByAdmin($this->adminId(), (int) $item['id'], self::text($this->request->getPost('reason')), $restock);
         } catch (\App\Services\OrderActionRejected $e) {
             return $this->detailRefused($orderNo, $e->getMessage());
         }
@@ -365,23 +365,23 @@ class Orders extends BaseController
     private function filters(): array
     {
         $today   = new DateTimeImmutable('today');
-        $to      = self::date((string) $this->request->getGet('to')) ?? $today;
-        $from    = self::date((string) $this->request->getGet('from')) ?? $to->modify('-' . self::DEFAULT_DAYS . ' days');
+        $to      = self::date(self::text($this->request->getGet('to'))) ?? $today;
+        $from    = self::date(self::text($this->request->getGet('from'))) ?? $to->modify('-' . self::DEFAULT_DAYS . ' days');
         $oldest  = $to->modify('-1 year');
         $clamped = $from < $oldest;
         if ($clamped) {
             $from = $oldest;
         }
-        $status = (string) $this->request->getGet('status');
+        $status = self::text($this->request->getGet('status'));
         $status = $status === self::AWAITING || in_array($status, OrderStatus::ALL, true) ? $status : '';
 
         $values = [
             'from'     => $from->format('Y-m-d'),
             'to'       => $to->format('Y-m-d'),
             'status'   => $status,
-            'order_no' => trim((string) $this->request->getGet('order_no')),
-            'email'    => trim((string) $this->request->getGet('email')),
-            'product'  => trim((string) $this->request->getGet('product')),
+            'order_no' => trim(self::text($this->request->getGet('order_no'))),
+            'email'    => trim(self::text($this->request->getGet('email'))),
+            'product'  => trim(self::text($this->request->getGet('product'))),
         ];
 
         // 작업 로그에 남길 사람 말 조건: "기간 2026-11-04 ~ 2026-12-04, 상태 배송중"

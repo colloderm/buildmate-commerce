@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use BuildMate\Shared\Db;
 use CodeIgniter\Database\BaseConnection;
+use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
@@ -307,6 +308,47 @@ final class AdminAccessTest extends CIUnitTestCase
     }
 
     // ----- 권한을 빼먹은 경로 찾기 -----
+
+    /**
+     * 7단계 Task 3: 주소·폼 값 자리에 배열(?return[]=x)이 와도 500이 아니라 보통 화면이나 입력 거부로 끝난다.
+     * 관리자 컨트롤러가 읽는 값 이름을 모두 배열로 보낸다 (공개 점검 스크립트가 /admin/login?return[]=x 500을 찾음)
+     */
+    private const ARRAY_KEYS = [
+        'return', 'q', 'status', 'state', 'from', 'to', 'action', 'admin', 'kind', 'order_no', 'email', 'product', 'category',
+        'stock', 'page', 'rating', 'reply', 'changed', 'unit', 'name', 'role', 'password', 'password_confirm', 'current',
+        'is_active', 'amount', 'reason', 'delta', 'token', 'cancel', 'order_ids', 'product_id', 'restock', 'spec', 'consumers',
+        'category_id', 'brand', 'price', 'description', 'deal_price', 'starts_at', 'ends_at',
+        'left', 'right', 'base_watt', 'margin', 'suggest', 'enabled', 'message',
+    ];
+
+    public function test_array_values_never_cause_server_errors(): void
+    {
+        $arrays = array_fill_keys(self::ARRAY_KEYS, ['x']);
+
+        $this->get('admin/login', $arrays)->assertStatus(200);
+        $this->postWithCsrf('admin/login', $arrays)->assertStatus(422);
+
+        $this->loginAs('owner');
+        foreach (['admin', 'admin/orders', 'admin/orders/export', 'admin/products', 'admin/products/new', 'admin/products/import',
+            'admin/deals', 'admin/deals/new', 'admin/members', 'admin/reviews', 'admin/rules', 'admin/rules/new', 'admin/logs',
+            'admin/admins', 'admin/password', 'admin/api/stats/sales'] as $path) {
+            $this->assertLessThan(500, $this->statusOf(fn () => $this->get($path, $arrays)), "GET /{$path}");
+        }
+        foreach (['admin/admins', 'admin/orders/advance', 'admin/products', 'admin/products/import/confirm', 'admin/deals',
+            'admin/rules', 'admin/password'] as $path) {
+            $this->assertLessThan(500, $this->statusOf(fn () => $this->postWithCsrf($path, $arrays)), "POST /{$path}");
+        }
+    }
+
+    /** 응답 코드. 테스트 환경에서는 404가 예외로 올라오므로 404로 바꿔 센다 (개발·운영에서는 404 화면) */
+    private function statusOf(callable $request): int
+    {
+        try {
+            return $request()->response()->getStatusCode();
+        } catch (PageNotFoundException) {
+            return 404;
+        }
+    }
 
     public function test_every_admin_route_has_a_known_permission_filter(): void
     {
