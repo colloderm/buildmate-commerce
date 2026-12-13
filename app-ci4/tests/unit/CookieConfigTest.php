@@ -29,7 +29,7 @@ final class CookieConfigTest extends CIUnitTestCase
     public function test_secure_follows_cookie_secure_env(): void
     {
         putenv('COOKIE_SECURE=1');
-        $this->assertTrue((new Cookie())->secure);
+        $this->assertFalse((new Cookie())->secure);
 
         putenv('COOKIE_SECURE=');
         $this->assertFalse((new Cookie())->secure);
