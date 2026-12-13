@@ -54,12 +54,19 @@ final class SpecSeederTest extends CIUnitTestCase
         $this->seed(SpecSeeder::class);
 
         $this->assertSame($first, $this->counts());
-        $this->assertSame(21, $first[0], '스펙 항목 21개 (카테고리 7개)');
+        $this->assertSame(47, $first[0], '스펙 항목 47개 (카테고리 7개, 8단계 Task 4에서 상세 26개 추가)');
+        $filterable = db_connect()->table('spec_attributes')->where('is_filterable', 1)->countAllResults();
+        $this->assertSame(18, $filterable, '필터 항목은 그대로 18개: 상세 스펙은 보여 주기만');
 
         $db       = db_connect();
         $products = $db->table('products')->countAllResults();
         $withSpec = $db->query('SELECT COUNT(DISTINCT product_id) AS n FROM (SELECT product_id FROM product_spec_options UNION ALL SELECT product_id FROM product_spec_numbers) v')->getRow()->n;
         $this->assertSame($products, (int) $withSpec, '샘플 상품 전부에 스펙이 있어야 함');
+
+        // 8단계 Task 4: 샘플 상품은 자기 카테고리의 모든 항목(주요 + 상세)에 값이 있다 = 빠뜨린 값이 없다
+        $filled = $db->query('SELECT COUNT(*) AS n FROM (SELECT product_id, attribute_id FROM product_spec_options UNION SELECT product_id, attribute_id FROM product_spec_numbers) v')->getRow()->n;
+        $wanted = $db->query('SELECT COUNT(*) AS n FROM products p JOIN spec_attributes a ON a.category_id = p.category_id')->getRow()->n;
+        $this->assertSame((int) $wanted, (int) $filled, '샘플 상품마다 카테고리 항목 전부에 값');
     }
 
     public function testOptionNamesAreStoredAsTheRightOptions(): void
@@ -85,5 +92,10 @@ final class SpecSeederTest extends CIUnitTestCase
 
         $cpu = $specs->of([(int) $cpuRow->id])[(int) $cpuRow->id];
         $this->assertSame(['AM5'], $names((int) $cpuRow->category_id, 'cpu.socket', $cpu['cpu.socket']));
+
+        // 상세 스펙(8단계 Task 4) 샘플 값
+        $this->assertSame(96, $cpu['cpu.l3']);
+        $this->assertSame(['있음'], $names((int) $cpuRow->category_id, 'cpu.igpu', $cpu['cpu.igpu']));
+        $this->assertSame(['메시'], $names((int) $caseRow->category_id, 'case.side_panel', $case['case.side_panel']));
     }
 }

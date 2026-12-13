@@ -564,6 +564,9 @@ p.form-error { font-weight: 500; }
 .spec-table th { width: 11em; background: var(--silk); color: var(--ink-soft); font-weight: 500; }
 .spec-table td { color: var(--ink); font-weight: 500; }
 .specs-note { margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
+/* 8단계 Task 4: 주요·상세 두 묶음. 둘이면 나란히(각 320px 이상), 하나면 폭 전체, 좁으면 위아래. 위 끝을 맞춰 줄 비교가 쉽게 */
+.spec-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px 24px; align-items: start; }
+.spec-table caption { caption-side: top; text-align: left; padding: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--ink-soft); }
 @media (max-width: 640px) {
     .specs { padding: 20px 16px; }
     .spec-table th { width: 40%; }
