@@ -58,4 +58,71 @@ final class PriceHistory
 
         return array_map(static fn (array $row): array => ['price' => (int) $row['price'], 'starts_at' => $row['starts_at']], $rows);
     }
+
+    /**
+     * 상세 화면 가격 그래프 (8단계 Task 2): 기간 안 구간마다 그때 실제 판매가 = 특가 중이면 특가 가격, 아니면 정가.
+     * 기간보다 오래된 정가 줄은 기간 첫 시각으로 잘라 쓰고, 상품이 기간보다 새것이면 첫 정가 시각부터 그린다.
+     * 아직 시작하지 않은 특가는 넣지 않는다(starts_at < $to). 가격·특가 여부가 같은 구간이 이어지면 합친다.
+     * 쿼리 두 번(정가 이력, 특가), 둘 다 (상품, 시각) 인덱스.
+     *
+     * @return array{segments: list<array{from: string, to: string, price: int, deal: bool}>, current: int,
+     *               low: array{price: int, at: string, deal: bool}, high: array{price: int, at: string, deal: bool}}|null 없는 상품이면 null
+     */
+    public function series(int $productId, string $from, string $to): ?array
+    {
+        $rows = $this->rows($productId);
+        if ($rows === []) {
+            return null;
+        }
+        $start = max($from, $rows[0]['starts_at']);
+        $deals = $this->db->table('special_deals')->select('deal_price, starts_at, ends_at')
+            ->where('product_id', $productId)->where('starts_at <', $to)->where('ends_at >', $start)
+            ->orderBy('starts_at')->get()->getResultArray();
+
+        // 값이 바뀔 수 있는 시각을 모두 모아 그 사이 구간마다 판매가를 정한다 (특가는 관리자 규칙상 서로 겹치지 않는다)
+        $points = [$start, $to];
+        foreach ($rows as $row) {
+            $points[] = $row['starts_at'];
+        }
+        foreach ($deals as $deal) {
+            array_push($points, $deal['starts_at'], $deal['ends_at']);
+        }
+        $points = array_values(array_unique(array_filter($points, static fn (string $t): bool => $t >= $start && $t <= $to)));
+        sort($points);
+        if (count($points) === 1) {
+            $points[] = $points[0];   // 방금 등록한 상품(시작 = 끝): 길이 0인 구간 하나로 그린다
+        }
+
+        $segments = [];
+        for ($i = 0; $i + 1 < count($points); $i++) {
+            $at    = $points[$i];
+            $price = $rows[0]['price'];
+            foreach ($rows as $row) {
+                if ($row['starts_at'] <= $at) {
+                    $price = $row['price'];   // 그 시각까지 마지막으로 정해진 정가
+                }
+            }
+            $isDeal = false;
+            foreach ($deals as $deal) {
+                if ($deal['starts_at'] <= $at && $at < $deal['ends_at']) {
+                    [$price, $isDeal] = [(int) $deal['deal_price'], true];
+                }
+            }
+            $last = array_key_last($segments);
+            if ($last !== null && $segments[$last]['price'] === $price && $segments[$last]['deal'] === $isDeal) {
+                $segments[$last]['to'] = $points[$i + 1];
+            } else {
+                $segments[] = ['from' => $at, 'to' => $points[$i + 1], 'price' => $price, 'deal' => $isDeal];
+            }
+        }
+
+        $low = $high = $segments[0];
+        foreach ($segments as $segment) {
+            $low  = $segment['price'] < $low['price'] ? $segment : $low;     // 같은 값이면 처음 시각을 남긴다
+            $high = $segment['price'] > $high['price'] ? $segment : $high;
+        }
+        $mark = static fn (array $s): array => ['price' => $s['price'], 'at' => $s['from'], 'deal' => $s['deal']];
+
+        return ['segments' => $segments, 'current' => $segments[array_key_last($segments)]['price'], 'low' => $mark($low), 'high' => $mark($high)];
+    }
 }

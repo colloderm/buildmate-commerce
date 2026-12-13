@@ -150,6 +150,8 @@ class Products extends BaseController
             'reviews'         => $reviews,
             'reviewPhotos'    => $photos,
             'specs'           => $this->specRows((int) $product['category_id'], $productId),
+            // 8단계 Task 2: 최근 1년 실제 판매가(정가 이력 + 특가). 쿼리 2번, 둘 다 (상품, 시각) 인덱스
+            'priceSeries'     => service('priceHistory')->series($productId, date('Y-m-d H:i:s', strtotime('-1 year')), date('Y-m-d H:i:s')),
         ]);
     }
 

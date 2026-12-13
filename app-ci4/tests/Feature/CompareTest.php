@@ -289,17 +289,15 @@ final class CompareTest extends CIUnitTestCase
         $this->assertStringContainsString('비교 담기', $html);
     }
 
-    public function test_product_detail_has_compare_button_and_bar(): void
+    /** 상세에는 "비교 담기" 버튼을 두지 않는다 (사용자 결정 2026-12-13, 8단계 Task 2). 담기는 목록에서, 비교함 막대와 안내는 그대로 */
+    public function test_product_detail_has_the_bar_but_no_compare_button(): void
     {
         $this->box('카드 C');
 
         $html = $this->body($this->get("/products/{$this->ids['카드 D']}?compare=added"));
-        $this->assertMatchesRegularExpression('#action="/compare/add">.*?name="product" value="' . $this->ids['카드 D'] . '">\s*<input type="hidden" name="return" value="/products/' . $this->ids['카드 D'] . '">#s', $html);
+        $this->assertStringNotContainsString('action="/compare/add"', $html);
+        $this->assertStringNotContainsString('compare-toggle', $html);
         $this->assertStringContainsString('<span class="compare-bar-count">비교함 1/4</span>', $html);
         $this->assertStringContainsString('비교함에 담았습니다.', $html);
-
-        // 품절 상품도 비교에는 담을 수 있다
-        $soldOut = $this->body($this->get("/products/{$this->ids['카드 B']}"));
-        $this->assertStringContainsString('name="product" value="' . $this->ids['카드 B'] . '"', $soldOut);
     }
 }

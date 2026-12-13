@@ -8,7 +8,8 @@
  *
  * 받는 값 (Controllers\Products::show): 레이아웃 값 + $product, $deal(특가|null), $maxQuantity,
  *   $reviewTotal, $reviewAverage, $reviews(최근 20건), $reviewPhotos [리뷰 번호 => 사진 번호 목록], $specs [[항목 이름, 값 글자], …]
- *   Task 7: $compareBox (비교함) → "비교 담기/빼기"와 아래 비교함 막대
+ *   Task 7: $compareBox (비교함) → 아래 비교함 막대 (상세의 "비교 담기" 버튼은 8단계에서 뺌)
+ *   8단계 Task 2: $priceSeries (PriceHistory::series, 가격 변동 구역 products/_price_history)
  * 변수 이름은 레이아웃($member, $categories, $category …)과 겹치지 않게 짓는다 (Task 4의 $notice 충돌 참고)
  *
  * @var \CodeIgniter\View\View $this
@@ -62,10 +63,11 @@ $this->section('content');
                     <button class="btn" type="button" disabled>품절</button>
                 </div>
             <?php endif; ?>
-            <!-- 비교 담기 (Task 7). 품절이어도 스펙 비교에는 담을 수 있다 -->
-            <?= view('compare/_toggle', ['compareProduct' => $product, 'compareIds' => $compareBox['ids'], 'compareReturn' => '/products/' . (int) $product['id']]) ?>
+            <!-- 비교 담기 버튼은 두지 않는다 (사용자 결정 2026-12-13): 담기는 목록에서, 아래 비교함 막대는 그대로 -->
         </div>
     </div>
+
+    <?= $this->include('products/_price_history') ?>
 
     <?php if ($specs !== []): ?>
         <!-- 스펙표 (5단계 Task 5). 부품은 스펙으로 고르므로 설명보다 위에. 값이 있는 항목만 (관리자 스펙 입력, Task 2) -->

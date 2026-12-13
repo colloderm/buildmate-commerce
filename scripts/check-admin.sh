@@ -515,7 +515,9 @@ grep -qF '지금 끝내기' "$BODY" || fail "진행 중 특가 화면에 '지금
 req POST "/admin/deals/${DEAL_ID}/end" --data-urlencode "csrf_test_name=$(csrf)"
 [ "$STATUS" = 303 ] && [ "$(location)" = "/admin/deals/${DEAL_ID}" ] || fail "지금 끝내기는 303 → 같은 특가 화면이어야 함 (${STATUS})"
 req GET "/products/${FIRST_ID}"
-[ "$STATUS" = 200 ] && grep -qF '129,000' "$BODY" && ! grep -qF '99,000' "$BODY" || fail "끝낸 뒤 쇼핑몰 상세가 정가 129,000원이 아님"
+# 구매 상자(가격 변동 구역 위)만 본다: 8단계부터 가격 변동 구역에는 지난 특가 가격(99,000원)이 이력으로 남는 것이 맞다
+BUY_AREA=$(sed '/class="price-history"/,$d' "$BODY")
+[ "$STATUS" = 200 ] && grep -qF '129,000' <<< "$BUY_AREA" && ! grep -qF '99,000' <<< "$BUY_AREA" || fail "끝낸 뒤 쇼핑몰 상세가 정가 129,000원이 아님"
 req GET "/admin/deals/${DEAL_ID}"
 req POST "/admin/deals/${DEAL_ID}" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "ends_at=$(in_an_hour)"
 [ "$STATUS" = 422 ] && grep -qF '끝난 특가는 바꿀 수 없습니다' "$BODY" || fail "끝난 특가 수정은 422여야 함 (${STATUS})"
