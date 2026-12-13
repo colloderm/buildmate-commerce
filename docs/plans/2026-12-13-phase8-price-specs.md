@@ -68,9 +68,15 @@
 
 **Files:** 마이그레이션 `CreateProductPriceHistory`(표 + 기존 상품 한 줄씩), `Services/PriceHistory`(record·forProduct), `ProductCatalog` create·update, `ProductImport` import, `Config/Services`, `Tests\Support\ResetTables`, 테스트
 
-- [ ] **Step 1:** 테스트 먼저: 등록 → 한 줄, 정가를 바꾼 수정 → 한 줄 더, 정가 그대로인 수정 → 그대로, 수정이 거부·롤백되면 이력도 없음, 엑셀 등록 → 상품마다 한 줄
-- [ ] **Step 2:** 구현 → 개발·테스트 DB migrate → check-admin.sh에 "정가 수정 → 이력 한 줄" 단계 → 스크립트 5개 통과
+- [x] **Step 1:** 테스트 먼저: 등록 → 한 줄, 정가를 바꾼 수정 → 한 줄 더, 정가 그대로인 수정 → 그대로, 수정이 거부·롤백되면 이력도 없음, 엑셀 등록 → 상품마다 한 줄
+- [x] **Step 2:** 구현 → 개발·테스트 DB migrate → check-admin.sh에 "정가 수정 → 이력 한 줄" 단계 → 스크립트 5개 통과
 - [ ] **Step 3:** 작업 보고 → 커밋·PR (`feat: 상품 정가 변동 이력 기록`)
+
+**실제로 달라진 점 (2026-12-13):**
+- 기존 상품 처리(계획 보고에서 승인): 마이그레이션은 표만 만들고 줄을 채우지 않음. 마이그레이션 뒤에 시더·생성기가 상품을 직접 넣는 DB(테스트, CI, 매일 다시 만드는 시연 DB)가 많아서. 대신 `PriceHistory::rows()`가 줄 없는 상품을 "등록 시각부터 지금 정가" 한 줄로 읽고, 정가가 처음 바뀔 때 `recordChange()`가 옛 정가 줄(등록 시각)을 먼저 남김 → 시더·생성기·스크립트는 고치지 않음
+- 서비스 메서드 이름: `record`(첫 정가, 등록·엑셀) / `recordChange`(수정) / `rows`(읽기). `record`는 `AdminActivity`처럼 트랜잭션 밖이면 LogicException
+- 상품 삭제 시 이력도 CASCADE (주문 있는 상품은 order_items RESTRICT가 어차피 막음, 검증 스크립트 임시 상품 정리가 그대로 동작)
+- `PriceHistoryTest` 10개, check-admin.sh 37단계(등록 1줄 → 정가 12,000원 저장 2줄 → 같은 값 그대로). 개발 DB: 브라우저 확인으로 숨김 상품 #44 정가 899,000 → 879,000원(이력 2줄)
 
 ### Task 2: 시뮬레이션 이력과 상세 화면 그래프
 

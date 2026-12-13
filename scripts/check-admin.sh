@@ -323,9 +323,9 @@ pass "viewer: 이메일 가림, 엑셀 링크 없음, 엑셀 주소 403"
 
 # ----- Task 5: 상품 등록·수정 -----
 CATEGORY_ID=$(sql_one "SELECT id FROM categories ORDER BY id LIMIT 1")
-post_product() {   # $1 경로, $2 판매 상태 → 등록·수정 폼 POST (CSRF는 방금 받은 화면에서)
+post_product() {   # $1 경로, $2 판매 상태, $3 정가(없으면 12345) → 등록·수정 폼 POST (CSRF는 방금 받은 화면에서)
     req POST "$1" --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "category_id=${CATEGORY_ID}" \
-        --data-urlencode "brand=${PRODUCT_BRAND}" --data-urlencode "name=${PRODUCT_NAME}" --data-urlencode "price=12345" \
+        --data-urlencode "brand=${PRODUCT_BRAND}" --data-urlencode "name=${PRODUCT_NAME}" --data-urlencode "price=${3:-12345}" \
         --data-urlencode "status=$2" --data-urlencode "description=검증 스크립트가 만든 시뮬레이션 상품"
 }
 
@@ -696,5 +696,20 @@ req GET "/admin/rules/${RULE_ID}"
 post_rule 9
 [ "$STATUS" = 422 ] && grep -qF '여유율은 1.0 ~ 3.0' "$BODY" && [ "$(rule_margin)" = "$NEW_PERCENT" ] && [ "$(rule_logs)" = "$((RULE_LOGS_BEFORE + 1))" ] || fail "여유율 9는 422 + 이유, 값·로그 그대로여야 함 (${STATUS})"
 pass "viewer 규칙 보기만·POST 403 / owner 여유율 ${NEW_MARGIN} 저장 303·로그 / 여유율 9 → 422, 그대로"
+
+# ----- 8단계 Task 1: 정가 변동 이력 -----
+price_rows() { sql_one "SELECT COUNT(*) FROM product_price_history WHERE product_id = ?" "$PRODUCT_ID"; }
+last_price() { sql_one "SELECT price FROM product_price_history WHERE product_id = ? ORDER BY starts_at DESC, id DESC LIMIT 1" "$PRODUCT_ID"; }
+
+# 37. 21단계에서 등록한 상품: 등록 때 이력 1줄(22단계 숨김·재고 증감은 정가가 아니라 그대로) / owner가 정가 12,000원으로 저장 → 2줄, 마지막 12000 /
+#     같은 값으로 다시 저장 → 그대로 2줄 (상품을 지우면 CASCADE로 이력도 지워짐 = cleanup이 그대로 동작)
+next; [ "$(price_rows)" = 1 ] && [ "$(last_price)" = 12345 ] || fail "등록한 상품의 가격 이력이 1줄(12345)이 아님 ($(price_rows)줄)"
+req GET "/admin/products/${PRODUCT_ID}"
+post_product "/admin/products/${PRODUCT_ID}" hidden 12000
+[ "$STATUS" = 303 ] && [ "$(price_rows)" = 2 ] && [ "$(last_price)" = 12000 ] || fail "정가 저장은 303 + 이력 2줄(마지막 12000)이어야 함 (${STATUS}, $(price_rows)줄)"
+req GET "/admin/products/${PRODUCT_ID}"
+post_product "/admin/products/${PRODUCT_ID}" hidden 12000
+[ "$STATUS" = 303 ] && [ "$(price_rows)" = 2 ] || fail "정가가 그대로인 저장은 이력을 늘리면 안 됨 ($(price_rows)줄)"
+pass "등록 → 이력 1줄 / 정가 12,000원 저장 → 2줄 / 같은 값 저장 → 그대로"
 
 echo "ALL CHECKS PASSED"

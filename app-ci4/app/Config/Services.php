@@ -18,6 +18,7 @@ use App\Services\Stats;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
 use App\Services\PointAdjustment;
+use App\Services\PriceHistory;
 use App\Services\ProductCatalog;
 use App\Services\ProductImport;
 use App\Services\ProductSearch;
@@ -179,7 +180,17 @@ class Services extends BaseService
             return static::getSharedInstance('productCatalog');
         }
 
-        return new ProductCatalog(db_connect(), static::adminActivity(), static::productSpecs());
+        return new ProductCatalog(db_connect(), static::adminActivity(), static::productSpecs(), static::priceHistory());
+    }
+
+    /** 상품 정가 변동 이력 (8단계 Task 1): 정가를 쓰는 서비스가 같은 트랜잭션에서 한 줄씩 남긴다. 사용: service('priceHistory') */
+    public static function priceHistory(bool $getShared = true): PriceHistory
+    {
+        if ($getShared) {
+            return static::getSharedInstance('priceHistory');
+        }
+
+        return new PriceHistory(db_connect());
     }
 
     /** 관리자 재고 증감 (4단계 Task 6): 변화량만, 조건부 UPDATE + 작업 로그. 사용: service('stockAdjustment') */
@@ -309,7 +320,7 @@ class Services extends BaseService
             return static::getSharedInstance('productImport');
         }
 
-        return new ProductImport(db_connect(), static::productCatalog(false), static::adminActivity());
+        return new ProductImport(db_connect(), static::productCatalog(false), static::adminActivity(), static::priceHistory());
     }
 
     /** 관리자 계정 만들기·역할·사용 여부·비밀번호 (4단계 Task 2). 사용: service('adminAccounts') */
