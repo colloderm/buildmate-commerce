@@ -296,4 +296,43 @@ final class ProductsDetailTest extends CIUnitTestCase
         $result->assertStatus(303);
         $result->assertRedirectTo('/products?cart=unavailable');
     }
+
+    // ----- 8단계 Task 2: 가격 변동 -----
+
+    /** 최근 1년 판매가: 정가 949,000 → 899,000, 그 사이 특가 849,000 일주일. 지금·최저(특가)·최고, 그래프, 바뀐 날 표, 시뮬레이션 표기 */
+    public function test_detail_shows_price_history_with_the_deal_as_the_low(): void
+    {
+        $at = static fn (string $ago): string => date('Y-m-d 10:00:00', strtotime($ago));
+        foreach ([[949000, '-200 days'], [899000, '-50 days']] as [$price, $ago]) {
+            $this->database->table('product_price_history')->insert(['product_id' => $this->productId, 'price' => $price, 'starts_at' => $at($ago)]);
+        }
+        $this->database->table('special_deals')->insert([
+            'product_id' => $this->productId, 'deal_price' => 849000, 'starts_at' => $at('-20 days'), 'ends_at' => $at('-13 days'),
+            'created_at' => $at('-21 days'), 'updated_at' => $at('-21 days'),
+        ]);
+
+        $html = $this->body($this->get("/products/{$this->productId}"));
+
+        $this->assertStringContainsString('<section class="price-history" aria-labelledby="price-title">', $html);
+        $this->assertLessThan(strpos($html, 'class="desc"'), strpos($html, 'class="price-history"'), '구매 상자 아래, 설명 위');
+        $this->assertMatchesRegularExpression('#<svg class="price-chart"[^>]*role="img"[^>]*aria-label="최근 1년 판매가: 최저 849,000원, 최고 949,000원, 지금 899,000원"#', $html);
+        $this->assertStringContainsString('class="price-line"', $html);
+        $this->assertSame(1, substr_count($html, 'class="price-deal"'), '특가 구간 하나');
+        $this->assertMatchesRegularExpression('#<dt>지금</dt>\s*<dd>899,000원</dd>#', $html);
+        $this->assertMatchesRegularExpression('#<dt>최저</dt>\s*<dd>849,000원 <span class="price-tag">특가</span>#', $html);
+        $this->assertMatchesRegularExpression('#<dt>최고</dt>\s*<dd>949,000원#', $html);
+        // 바뀐 날 표: 정가 949,000(기간 첫날) → 특가 849,000 → 정가 899,000. 최신이 위
+        preg_match_all('#<tr><td><time[^>]*>[^<]+</time></td><td>([\d,]+원)</td><td>(정가|특가)</td></tr>#', $html, $rows, PREG_SET_ORDER);
+        $this->assertSame([['899,000원', '정가'], ['849,000원', '특가'], ['899,000원', '정가'], ['949,000원', '정가']],
+            array_map(static fn (array $r): array => [$r[1], $r[2]], $rows));
+        $this->assertStringContainsString('가격 이력은 시뮬레이션 값입니다.', $html);
+    }
+
+    public function test_product_without_history_still_shows_its_flat_price(): void
+    {
+        $html = $this->body($this->get("/products/{$this->productId}"));
+
+        $this->assertMatchesRegularExpression('#aria-label="[^"]*최저 899,000원, 최고 899,000원, 지금 899,000원"#', $html);
+        $this->assertStringNotContainsString('class="price-deal"', $html);
+    }
 }

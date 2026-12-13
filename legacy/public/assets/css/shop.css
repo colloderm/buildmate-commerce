@@ -171,9 +171,10 @@ main > .list-head:first-child { margin-top: 28px; }
 .buy h1 { font-size: 26px; line-height: 1.35; margin: 4px 0 16px; letter-spacing: -0.01em; }
 .buy .price { font-size: 30px; margin: 0 0 8px; }
 .buy .price small { font-size: 18px; }
-.desc { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); padding: 24px; margin-bottom: 56px; max-width: 75ch; }
+/* 상세 아래 카드들(가격 변동·스펙·설명·리뷰)은 위 사진+구매 상자와 같은 폭 (사용자 요청 2026-12-13). 긴 글은 카드 안에서 75ch로 줄 길이만 묶는다 */
+.desc { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); padding: 24px; margin-bottom: 56px; }
 .desc h2 { margin: 0 0 8px; font-size: 18px; }
-.desc p { margin: 0; color: var(--ink-soft); }
+.desc p { margin: 0; max-width: 75ch; color: var(--ink-soft); }
 
 /* ===== 장바구니 (2단계 Task 6) ===== */
 /* 상세의 담기 영역: 가격·재고 아래 한 줄 띄우고 수량 → 버튼 순서 */
@@ -504,7 +505,7 @@ p.form-error { font-weight: 500; }
 .pins { display: inline-flex; gap: 2px; vertical-align: middle; }
 .pins span { width: 7px; height: 13px; border-radius: 1px 1px 0 0; background: var(--solder); }
 .pins span.is-on { background: var(--gold); }
-.reviews { max-width: 75ch; margin-bottom: 56px; }
+.reviews { margin-bottom: 56px; }
 .reviews-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
 .reviews-head h2 { margin: 0; font-size: 20px; }
 .reviews-head .total { color: var(--ink-soft); font-weight: 400; }
@@ -517,7 +518,7 @@ p.form-error { font-weight: 500; }
 .review:first-child { border-top: 0; }
 .review-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 8px; font-size: 13px; color: var(--ink-soft); }
 .review-score { color: var(--gold-ink); font-weight: 600; }
-.review-text { margin: 0; line-height: 1.7; }
+.review-text { margin: 0; max-width: 75ch; line-height: 1.7; }
 .review-photos { display: flex; gap: 8px; margin-top: 12px; }
 .review-photos img { display: block; width: 88px; height: 88px; object-fit: cover; border: 1px solid var(--solder); border-radius: var(--radius); background: var(--thumb-bg); }
 .reviews-note { margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
@@ -537,7 +538,7 @@ p.form-error { font-weight: 500; }
 /* ===== 상품 스펙표 (5단계 Task 5, CI4 상품 상세) =====
  * 부품 데이터시트처럼: 왼쪽 항목 이름 칸은 알루미늄 바탕(--silk)의 흐린 글자, 오른쪽 값은 진한 글자 + 숫자 자리 맞춤.
  * 상품 설명(.desc)과 같은 카드 결로 두고, 설명보다 위에 붙여 "고를 때 보는 정보"로 묶는다. 금색은 슬롯·특가 전용이라 쓰지 않는다 */
-.specs { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); padding: 24px; margin-bottom: 24px; max-width: 75ch; }
+.specs { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); padding: 24px; margin-bottom: 24px; }
 .specs h2 { margin: 0 0 12px; font-size: 18px; }
 .spec-table { width: 100%; border-collapse: collapse; border-bottom: 1px solid var(--solder); font-variant-numeric: tabular-nums; }
 .spec-table th, .spec-table td { padding: 10px 14px; border-top: 1px solid var(--solder); text-align: left; vertical-align: top; }
@@ -548,6 +549,46 @@ p.form-error { font-weight: 500; }
     .specs { padding: 20px 16px; }
     .spec-table th { width: 40%; }
     .spec-table th, .spec-table td { padding: 9px 10px; }
+}
+
+/* ===== 가격 변동 (8단계 Task 2, CI4 상품 상세) =====
+ * 스펙표와 같은 카드 결. 그래프 하나만 눈에 띄게: 판매가는 코발트 2px 계단선 하나(계열이 하나라 범례 없음),
+ * 특가 기간만 금색 접점 띠(--gold-wash 바탕 + --gold 윗선 2px)로 슬롯 단자처럼 표시한다. 금색은 슬롯·특가 전용이라 다른 데 쓰지 않는다.
+ * 눈금·격자는 흐리게(--solder, --ink-soft), 숫자는 자리 맞춤. 그래프 위 "지금/최저/최고" 세 칸 요약, 그래프는 카드 폭 전체(좁게 두면 글자가 너무 작아짐) */
+.price-history { background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); padding: 24px; margin-bottom: 24px; }
+.price-history h2 { margin: 0 0 4px; font-size: 18px; }
+.price-lead { margin: 0 0 16px; font-size: 14px; color: var(--ink-soft); }
+.price-figure { position: relative; margin: 0; }
+.price-chart { display: block; width: 100%; height: auto; font-variant-numeric: tabular-nums; touch-action: pan-y; }
+.price-deal { fill: var(--gold-wash); }
+.price-deal-edge { fill: var(--gold); }
+.price-grid { stroke: var(--solder); stroke-width: 1; stroke-dasharray: 3 3; }
+.price-base { stroke: var(--solder); stroke-width: 1; }
+.price-axis { fill: var(--ink-soft); font-size: 11px; }
+.price-line { fill: none; stroke: var(--action); stroke-width: 2; stroke-linejoin: round; }
+.price-dot { fill: var(--action); stroke: var(--surface); stroke-width: 2; }
+.price-now { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.price-cross { stroke: var(--ink-soft); stroke-width: 1; }
+.price-tip { position: absolute; padding: 6px 10px; background: var(--brand); color: var(--brand-ink); border-radius: var(--radius); font-size: 12px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.price-summary { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 12px; border-top: 1px solid var(--solder); border-bottom: 1px solid var(--solder); font-variant-numeric: tabular-nums; }
+.price-summary div { padding: 10px 12px; }
+.price-summary div + div { border-left: 1px solid var(--solder); }
+.price-summary dt { font-size: 13px; color: var(--ink-soft); }
+.price-summary dd { margin: 2px 0 0; font-weight: 700; color: var(--ink); }
+.price-summary time { display: block; font-size: 12px; font-weight: 400; color: var(--ink-soft); }
+.price-tag { display: inline-block; padding: 0 6px; border-radius: var(--radius); background: var(--gold-wash); color: var(--gold-ink); font-size: 12px; font-weight: 700; vertical-align: 1px; }
+.price-dates { margin-top: 16px; }
+.price-dates summary { cursor: pointer; color: var(--action); font-size: 14px; }
+.price-table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.price-table th, .price-table td { padding: 8px 12px; border-top: 1px solid var(--solder); text-align: left; }
+.price-table th { background: var(--silk); color: var(--ink-soft); font-weight: 500; }
+.price-note { margin: 12px 0 0; font-size: 13px; color: var(--ink-soft); }
+@media (max-width: 640px) {
+    .price-history { padding: 20px 16px; }
+    .price-summary div { padding: 8px; }
+    /* SVG 글자는 viewBox와 함께 줄어든다: 좁은 화면에서는 눈금 글자를 키우고, "지금" 글자는 위 요약 칸이 대신한다 */
+    .price-axis { font-size: 30px; }
+    .price-now { display: none; }
 }
 
 /* ===== 스펙 필터 (5단계 Task 6, CI4 /products?category=…) =====
