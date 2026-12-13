@@ -14,6 +14,7 @@ $routes->get('api/me', 'Api\Me::show');
 $routes->get('products', 'Products::index');
 $routes->get('products/(:num)', 'Products::show/$1');
 $routes->post('products/(:num)/cart', 'Products::addToCart/$1');
+$routes->post('products/(:num)/questions', 'Products::askQuestion/$1');   // 8단계 Task 3 상품 Q&A 질문
 // 상품 비교 (5단계 Task 7): 비교함은 쿠키 bm_compare, 로그인 없이. POST는 전역 CSRF 필터
 $routes->get('compare', 'Compare::index');
 $routes->post('compare/add', 'Compare::add');
@@ -101,6 +102,9 @@ $routes->group('admin', static function (RouteCollection $routes): void {
     $routes->post('reviews/(:num)/hide', 'Admin\Reviews::hide/$1', ['filter' => 'admin:reviews.manage']);
     $routes->post('reviews/(:num)/show', 'Admin\Reviews::unhide/$1', ['filter' => 'admin:reviews.manage']);
     $routes->post('reviews/(:num)/reply', 'Admin\Reviews::reply/$1', ['filter' => 'admin:reviews.manage']);
+    // 상품 Q&A (8단계 Task 3): 목록은 모든 역할(viewer는 회원 이름을 가리고 답변 칸 없음), 목록에서 바로 답변은 questions.manage
+    $routes->get('questions', 'Admin\Questions::index', ['filter' => 'admin:questions.view']);
+    $routes->post('questions/(:num)/answer', 'Admin\Questions::answer/$1', ['filter' => 'admin:questions.manage']);
     // 호환성 규칙 (5단계 Task 8): 보기는 모든 역할(viewer는 읽기 전용), 추가·수정은 rules.manage. new는 (:num)보다 먼저
     $routes->get('rules', 'Admin\Rules::index', ['filter' => 'admin:rules.view']);
     $routes->get('rules/new', 'Admin\Rules::new', ['filter' => 'admin:rules.manage']);

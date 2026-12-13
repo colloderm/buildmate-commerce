@@ -535,6 +535,25 @@ p.form-error { font-weight: 500; }
     .rating-pins label small { display: none; }   /* 좁은 화면에서는 "4점"만 (낱말은 고른 뒤 핀 색으로 충분) */
 }
 
+/* ===== 상품 Q&A (8단계 Task 3, CI4 상품 상세 리뷰 아래) =====
+ * 리뷰 목록과 같은 카드·줄(.review-list/.review)과 답변 상자(.review-reply)를 그대로 쓴다.
+ * 다른 점은 줄 첫머리의 답변 상태 하나: 답변 완료 = 답변 상자의 코발트 선과 같은 색, 답변 대기 = 회색 테두리.
+ * 질문 폼은 산 회원에게만, 그 밖에는 같은 자리에 점선 안내(.qna-gate) */
+.qna { margin-bottom: 56px; }
+.qna-notice { margin: 0 0 12px; }
+.qna-gate { margin: 0 0 12px; padding: 14px 16px; background: var(--surface); border: 1px dashed var(--solder); border-radius: var(--radius); color: var(--ink-soft); font-size: 14px; }
+.qna-gate a { margin-left: 6px; color: var(--action); font-weight: 500; }
+.qna-form { margin: 0 0 12px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.qna-form .field-label { display: block; margin: 0 0 6px; font-size: 14px; font-weight: 500; }
+.qna-form .field-label small { font-weight: 400; color: var(--ink-soft); }
+.qna-form textarea { display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--solder); border-radius: var(--radius); font: inherit; line-height: 1.6; resize: vertical; }
+.qna-form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 10px; }
+.qna-state { padding: 1px 8px; border: 1px solid var(--solder); border-radius: var(--radius); font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+.qna-state.is-answered { border-color: var(--action); color: var(--action); }
+.qna-flag { font-size: 12px; font-weight: 600; color: var(--ink); }
+.qna-flag.is-mine { color: var(--action); }
+.qna-hidden { color: var(--ink-soft); }
+
 /* ===== 상품 스펙표 (5단계 Task 5, CI4 상품 상세) =====
  * 부품 데이터시트처럼: 왼쪽 항목 이름 칸은 알루미늄 바탕(--silk)의 흐린 글자, 오른쪽 값은 진한 글자 + 숫자 자리 맞춤.
  * 상품 설명(.desc)과 같은 카드 결로 두고, 설명보다 위에 붙여 "고를 때 보는 정보"로 묶는다. 금색은 슬롯·특가 전용이라 쓰지 않는다 */

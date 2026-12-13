@@ -98,6 +98,7 @@ flowchart TD
    docker compose exec -u www-data -w /var/www/app-ci4 php php spark db:seed SpecSeeder
    docker compose exec -u www-data -w /var/www/app-ci4 php php spark db:seed RuleSeeder
    docker compose exec -u www-data -w /var/www/app-ci4 php php spark db:seed PriceHistorySeeder
+   docker compose exec -u www-data -w /var/www/app-ci4 php php spark db:seed QuestionSeeder
    docker compose exec -u www-data -w /var/www/app-ci4 php php spark db:seed DemoMemberSeeder
    ```
    체험용 계정: `demo@buildmate.local` / `demo1234!`

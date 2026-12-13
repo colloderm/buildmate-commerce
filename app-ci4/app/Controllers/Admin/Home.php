@@ -17,7 +17,7 @@ use InvalidArgumentException;
  * 오늘 할 일 (누르면 그 조건의 목록으로)
  * - 배송 대기: 결제완료·상품준비중인 주문 상품 (배송을 시작해야 하는 줄)
  * - 재고 5개 이하: 판매 중인 상품 (판매 중지 상품은 다시 들여올 대상이 아님)
- * - 답변 없는 리뷰. 설계의 "미답변 문의"는 문의 기능이 없어 없음
+ * - 답변 없는 리뷰, 답변 대기 상품 Q&A(8단계 Task 3, 설계의 "미답변 문의")
  */
 class Home extends BaseController
 {
@@ -74,6 +74,8 @@ class Home extends BaseController
             'lowStockLimit' => self::LOW_STOCK,
             // 쇼핑몰에 보이는데 아직 답변이 없는 리뷰 (Task 10). 숨긴 리뷰는 고객이 보지 않으니 할 일에서 뺀다
             'unansweredReviews' => $db->table('reviews')->where('is_hidden', 0)->where('reply', null)->countAllResults(),
+            // 답변 대기 상품 Q&A (8단계 Task 3). (answered_at, created_at) 인덱스만 읽는다
+            'waitingQuestions' => $db->table('product_questions')->where('answered_at', null)->countAllResults(),
             // 기간
             'period'      => $period,
             'periodError' => $periodError,

@@ -25,6 +25,7 @@ $menu = [
     ['/admin/deals', '특가', 'products.view'],      // Task 8
     ['/admin/members', '회원', 'members.view'],     // Task 9
     ['/admin/reviews', '리뷰', 'reviews.view'],     // Task 10
+    ['/admin/questions', 'Q&A', 'questions.view'],  // 8단계 Task 3 상품 Q&A
     ['/admin/rules', '호환성 규칙', 'rules.view'],  // 5단계 Task 8
     ['/admin/admins', '관리자 계정', 'admins.manage'],
     ['/admin/logs', '작업 로그', 'logs.view'],
