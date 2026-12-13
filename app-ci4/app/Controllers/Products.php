@@ -260,15 +260,16 @@ class Products extends BaseController
     {
         $specs  = service('productSpecs');
         $values = $specs->of([$productId])[$productId] ?? [];
-        $rows   = [];
+        // 8단계 Task 4: 필터에 쓰는 항목 = 주요 스펙, 그 밖(상세 스펙) = 보여 주기만. 값 없는 항목·빈 묶음은 뺀다
+        $groups = ['주요 스펙' => [], '상세 스펙' => []];
         foreach ($specs->definitions($categoryId) as $definition) {
             $text = ProductSpecs::text($definition, $values[$definition['code']] ?? null);
             if ($text !== null) {
-                $rows[] = [$definition['name'], $text];
+                $groups[$definition['filterable'] ? '주요 스펙' : '상세 스펙'][] = [$definition['name'], $text];
             }
         }
 
-        return $rows;
+        return array_filter($groups);
     }
 
     /** 주소의 ?cart= 이유 코드를 결과 안내로. 모르는 코드는 무시하고, 한도(max)는 1~99만 믿는다 */

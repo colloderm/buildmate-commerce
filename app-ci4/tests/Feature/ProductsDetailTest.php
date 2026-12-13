@@ -78,11 +78,11 @@ final class ProductsDetailTest extends CIUnitTestCase
         return (int) $this->database->insertID();
     }
 
-    private function attribute(string $code, string $name, string $type, int $order, ?string $unit = null, bool $multiple = false): int
+    private function attribute(string $code, string $name, string $type, int $order, ?string $unit = null, bool $multiple = false, bool $filterable = true): int
     {
         $this->database->table('spec_attributes')->insert([
             'category_id' => $this->categoryId, 'code' => $code, 'name' => $name, 'type' => $type, 'unit' => $unit,
-            'is_multiple' => (int) $multiple, 'is_filterable' => 1, 'sort_order' => $order,
+            'is_multiple' => (int) $multiple, 'is_filterable' => (int) $filterable, 'sort_order' => $order,
         ]);
 
         return (int) $this->database->insertID();
@@ -246,6 +246,37 @@ final class ProductsDetailTest extends CIUnitTestCase
         );
         $this->assertStringNotContainsString('소비전력', $body);
         $this->assertStringContainsString('RTX &lt;5070&gt;', $this->escaped($result));   // 선택지 이름도 이스케이프
+    }
+
+    public function test_spec_table_splits_main_and_detail_groups(): void
+    {
+        // 8단계 Task 4: 필터에 쓰는 항목 = 주요 스펙, 그 밖 = 상세 스펙 (각 묶음 안은 정의 순서)
+        $length = $this->attribute('gpu.length', '길이', 'number', 1, 'mm');
+        $boost  = $this->attribute('gpu.boost_clock', '부스트 클럭', 'number', 2, 'MHz', filterable: false);
+        $fans   = $this->attribute('gpu.fans', '팬 수', 'number', 3, '개', filterable: false);
+        foreach ([[$length, 281], [$boost, 2565], [$fans, 3]] as [$attributeId, $value]) {
+            $this->database->table('product_spec_numbers')->insert(['product_id' => $this->productId, 'attribute_id' => $attributeId, 'value' => $value]);
+        }
+
+        $body = $this->body($this->get("/products/{$this->productId}"));
+
+        $this->assertMatchesRegularExpression(
+            '#<caption>주요 스펙</caption>.*<th scope="row">길이</th>\s*<td>281mm</td>.*</table>.*'
+            . '<caption>상세 스펙</caption>.*<th scope="row">부스트 클럭</th>\s*<td>2,565MHz</td>.*<th scope="row">팬 수</th>\s*<td>3개</td>#s',
+            $body,
+        );
+    }
+
+    public function test_spec_table_without_detail_values_shows_only_main_group(): void
+    {
+        $length = $this->attribute('gpu.length', '길이', 'number', 1, 'mm');
+        $this->attribute('gpu.fans', '팬 수', 'number', 2, '개', filterable: false);   // 값 없음 → 상세 묶음 자체가 없음
+        $this->database->table('product_spec_numbers')->insert(['product_id' => $this->productId, 'attribute_id' => $length, 'value' => 281]);
+
+        $body = $this->body($this->get("/products/{$this->productId}"));
+
+        $this->assertStringContainsString('<caption>주요 스펙</caption>', $body);
+        $this->assertStringNotContainsString('상세 스펙', $body);
     }
 
     public function test_product_without_specs_has_no_spec_table(): void

@@ -7,7 +7,7 @@
  * 리뷰 사진은 레거시 /review_photo.php, 리뷰 쓰기는 레거시 review_write.php(주문 상세에서) 그대로다.
  *
  * 받는 값 (Controllers\Products::show): 레이아웃 값 + $product, $deal(특가|null), $maxQuantity,
- *   $reviewTotal, $reviewAverage, $reviews(최근 20건), $reviewPhotos [리뷰 번호 => 사진 번호 목록], $specs [[항목 이름, 값 글자], …]
+ *   $reviewTotal, $reviewAverage, $reviews(최근 20건), $reviewPhotos [리뷰 번호 => 사진 번호 목록], $specs [묶음 이름(주요 스펙|상세 스펙) => [[항목 이름, 값 글자], …]] (빈 묶음 없음)
  *   Task 7: $compareBox (비교함) → 아래 비교함 막대 (상세의 "비교 담기" 버튼은 8단계에서 뺌)
  *   8단계 Task 2: $priceSeries (PriceHistory::series, 가격 변동 구역 products/_price_history)
  * 변수 이름은 레이아웃($member, $categories, $category …)과 겹치지 않게 짓는다 (Task 4의 $notice 충돌 참고)
@@ -73,16 +73,22 @@ $this->section('content');
         <!-- 스펙표 (5단계 Task 5). 부품은 스펙으로 고르므로 설명보다 위에. 값이 있는 항목만 (관리자 스펙 입력, Task 2) -->
         <section class="specs" aria-labelledby="specs-title">
             <h2 id="specs-title">스펙</h2>
-            <table class="spec-table">
-                <tbody>
-                    <?php foreach ($specs as [$specName, $specValue]): ?>
-                        <tr>
-                            <th scope="row"><?= esc($specName) ?></th>
-                            <td><?= esc($specValue) ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
+            <!-- 8단계 Task 4: 주요(필터 항목)·상세 두 묶음. 넓은 화면은 나란히, 묶음이 하나면 카드 폭 전체 -->
+            <div class="spec-groups">
+                <?php foreach ($specs as $specGroup => $specRows): ?>
+                    <table class="spec-table">
+                        <caption><?= esc($specGroup) ?></caption>
+                        <tbody>
+                            <?php foreach ($specRows as [$specName, $specValue]): ?>
+                                <tr>
+                                    <th scope="row"><?= esc($specName) ?></th>
+                                    <td><?= esc($specValue) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endforeach; ?>
+            </div>
             <p class="specs-note">스펙은 시뮬레이션 값입니다. 실제 제품과 다를 수 있습니다.</p>
         </section>
     <?php endif; ?>
