@@ -149,6 +149,45 @@ final class DemoDatabaseTest extends CIUnitTestCase
         $this->assertFalse($this->databaseExists(self::NAME . '_next'));
     }
 
+    /**
+     * 사용자 요청(2026-12-13): 시연 주소에서도 대표 계정으로 로그인할 수 있게, 다시 만들 때 개발 DB의 활성 대표 계정을 복사한다.
+     * 비밀번호 해시는 그대로(같은 비밀번호), 꺼진 대표·다른 역할은 복사하지 않고, 이미 있는 이메일은 건너뛴다.
+     * 여기서는 _old를 "개발 DB" 자리로 쓴다(권한 buildmate\_demo% 안)
+     */
+    public function test_copy_owners_brings_active_owner_accounts_with_same_password_hash(): void
+    {
+        $from = self::NAME . '_old';
+        foreach ([$from, self::NAME] as $database) {
+            $this->server->query("CREATE DATABASE `{$database}`");
+            $this->server->query("CREATE TABLE `{$database}`.admins (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                email VARCHAR(190) NOT NULL UNIQUE, name VARCHAR(50) NOT NULL, password_hash VARCHAR(255) NOT NULL,
+                role VARCHAR(20) NOT NULL, is_active TINYINT(1) NOT NULL DEFAULT 1, last_login_at DATETIME NULL,
+                created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)");
+        }
+        $insert = "INSERT INTO `%s`.admins (email, name, password_hash, role, is_active, last_login_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, '2026-12-12 10:00:00', '2026-12-01 00:00:00', '2026-12-01 00:00:00')";
+        foreach ([['owner@x.test', '대표', 'hash-owner', 'owner', 1], ['off@x.test', '꺼진 대표', 'hash-off', 'owner', 0],
+            ['op@x.test', '운영자', 'hash-op', 'operator', 1], ['trial@x.test', '개발 쪽 체험', 'hash-dev', 'owner', 1]] as $row) {
+            $this->server->query(sprintf($insert, $from), $row);
+        }
+        $this->server->query(sprintf($insert, self::NAME), ['trial@x.test', '체험', 'hash-demo', 'viewer', 1]);
+
+        $this->assertSame(1, DemoDatabase::copyOwners($this->server, $from, self::NAME));
+
+        $rows = $this->server->query('SELECT email, password_hash, role, is_active, last_login_at FROM `' . self::NAME . '`.admins ORDER BY email')->getResultArray();
+        $this->assertSame([
+            ['email' => 'owner@x.test', 'password_hash' => 'hash-owner', 'role' => 'owner', 'is_active' => '1', 'last_login_at' => null],
+            ['email' => 'trial@x.test', 'password_hash' => 'hash-demo', 'role' => 'viewer', 'is_active' => '1', 'last_login_at' => '2026-12-12 10:00:00'],
+        ], $rows);
+    }
+
+    /** 복사할 곳이 개발·테스트 DB면 거부한다 (거꾸로 넣는 실수 방지) */
+    public function test_copy_owners_refuses_protected_target(): void
+    {
+        $this->expectException(RuntimeException::class);
+        DemoDatabase::copyOwners($this->server, self::NAME, (string) getenv('DB_NAME'));
+    }
+
     /** 만들다 만 _next(마이그레이션 표 없음)는 바꿔 끼우지 않는다. 지금 시연 DB는 그대로 */
     public function test_swap_refuses_unfinished_next_database(): void
     {

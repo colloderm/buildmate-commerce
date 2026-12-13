@@ -21,6 +21,7 @@ use RuntimeException;
  *
  * 다시 만드는 방법 (reset):
  * 1) {이름}_next를 새로 만든다: 마이그레이션 → 카탈로그·스펙·규칙·특가 시더 → 체험 계정 2개(데모 회원, 조회 전용 관리자)
+ *    → 개발 DB의 활성 대표 관리자 계정 복사(copyOwners, 2026-12-13 사용자 요청)
  *    → 6단계 생성기로 지난 1년 시뮬레이션 주문·이벤트(작은 규모) → 일별 집계 → 오늘 0시~지금 데이터
  * 2) 다 만든 뒤에야 RENAME TABLE 한 문장으로 {이름}의 표와 바꿔 끼운다(swap). 한 문장이라 전부 바뀌거나 하나도 안 바뀐다
  *    → 방문자는 이전 DB 아니면 새 DB만 본다. 만드는 도중 실패하면 시연 DB는 그대로
@@ -127,6 +128,7 @@ final class DemoDatabase
             foreach ([DealSeeder::class, DemoMemberSeeder::class, DemoAdminSeeder::class] as $class) {
                 $seeder->call($class);
             }
+            self::copyOwners($server, (string) getenv('DB_NAME'), $next);
             $written = (new DataGenerator($db))->run(self::SEED, date('Y-m-d 00:00:00', $now), self::COUNTS);
             // 집계는 어제까지, 오늘은 원본에서 읽는다(6단계 Task 3). 오늘 데이터는 집계 뒤에 더한다
             (new Stats($db))->rollup(new DateTimeImmutable(date('Y-m-d H:i:s', $now)));
@@ -143,6 +145,25 @@ final class DemoDatabase
         cache()->delete('stats_points_' . $name);
 
         return $written;
+    }
+
+    /**
+     * $from(개발 DB)의 활성 대표(owner) 계정을 $to에 복사한다. 돌려주는 값: 복사한 수.
+     * 사용자 요청(2026-12-13): 시연 주소에서도 개발 화면과 같은 대표 계정·비밀번호로 로그인하게. 비밀번호는 해시만 옮긴다.
+     * 이미 있는 이메일(체험 계정 등)은 건너뛴다. 마지막 로그인 시각은 시연 DB의 기록이 아니므로 비운다.
+     * 공개 주소에 대표 권한이 생기지만, 바뀌는 것은 시연 DB뿐이고 매일 다시 만든다.
+     */
+    public static function copyOwners(BaseConnection $server, string $from, string $to): int
+    {
+        self::guard($to);
+        if (preg_match('/^[a-z][a-z0-9_]*$/', $from) !== 1 || $from === $to) {
+            throw new RuntimeException("복사해 올 DB 이름이 맞지 않습니다: {$from}");
+        }
+        $server->query("INSERT IGNORE INTO `{$to}`.admins (email, name, password_hash, role, is_active, created_at, updated_at)
+            SELECT email, name, password_hash, role, is_active, created_at, updated_at FROM `{$from}`.admins
+            WHERE role = 'owner' AND is_active = 1 ORDER BY id");
+
+        return $server->affectedRows();
     }
 
     /** $name 안의 표 이름 (information_schema에서 읽은 글자도 문장에 들어가므로 모양을 확인한다) */
