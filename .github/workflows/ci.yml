@@ -1,0 +1,116 @@
+# 자동 검사 (7단계 Task 4): PR과 main 푸시마다 GitHub 서버에서 테스트·검증 스크립트를 돌린다.
+#
+# 환경은 로컬과 같은 docker compose(mysql·php·nginx)를 그대로 띄운다. PHP를 따로 설치하면
+# 우리 Dockerfile(zip 확장, php.ini, nginx 문 셋, DB 권한 SQL)과 따로 놀기 때문.
+# .env는 실행마다 임시 비밀번호로 새로 만든다 (진짜 비밀번호·Tailscale 키는 GitHub에 두지 않음).
+# 시연용 tailscale과 정기 작업(scheduler)은 켜지 않는다.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 같은 PR(브랜치)에 새로 푸시하면 앞의 실행은 취소한다
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 임시 .env와 쓰기 폴더
+        run: |
+          pw() { openssl rand -hex 16; }
+          ROOT_PW=$(pw); DB_PW=$(pw)
+          echo "::add-mask::$ROOT_PW"; echo "::add-mask::$DB_PW"
+          cat > .env <<EOF
+          MYSQL_ROOT_PASSWORD=$ROOT_PW
+          DB_NAME=buildmate
+          DB_TEST_NAME=buildmate_test
+          DB_USER=buildmate
+          DB_PASSWORD=$DB_PW
+          COOKIE_SECURE=0
+          APP_URL=http://localhost:8080
+          COMPOSE_PROFILES=
+          TS_AUTHKEY=
+          DEMO_URL=http://nginx:8081
+          EOF
+          # 저장소는 러너 사용자 소유라 컨테이너의 www-data가 못 쓴다 → 쓰는 폴더만 모두 쓰기 가능하게
+          mkdir -p app-ci4/build/logs legacy/storage/review-photos
+          chmod -R a+rwX app-ci4/writable app-ci4/build legacy/storage
+
+      - name: 컨테이너 시작
+        run: docker compose up -d --build mysql php nginx
+
+      - name: 패키지 설치
+        run: docker compose exec -T -e COMPOSER_ALLOW_SUPERUSER=1 -w /var/www/app-ci4 php composer install --no-interaction --no-progress
+
+      # MySQL은 처음 켤 때 초기화 SQL(테스트·측정·시연 DB 권한)을 다 돌린 뒤에야 TCP 접속을 받는다
+      - name: DB 준비 기다리기
+        run: |
+          for i in $(seq 1 60); do
+            docker compose exec -T php php -r 'new mysqli("mysql", getenv("DB_USER"), getenv("DB_PASSWORD"), getenv("DB_NAME"));' 2>/dev/null && exit 0
+            sleep 2
+          done
+          docker compose logs mysql | tail -30; exit 1
+
+      - name: phpunit
+        run: docker compose exec -T -u www-data -w /var/www/app-ci4 php vendor/bin/phpunit
+
+      - name: 테스트 결과 첨부 (testdox.html)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: testdox
+          path: app-ci4/build/logs/testdox.html
+          if-no-files-found: ignore
+
+      # 검증 스크립트용 개발 DB: README "실행 방법" 4·5번과 같은 순서 + 특가
+      - name: 개발 DB 준비 (마이그레이션·시더)
+        id: seed
+        if: ${{ !cancelled() }}
+        run: |
+          spark() { docker compose exec -T -u www-data -w /var/www/app-ci4 php php spark "$@"; }
+          spark migrate
+          for s in CatalogSeeder SpecSeeder RuleSeeder DealSeeder DemoMemberSeeder DemoAdminSeeder; do spark db:seed "$s"; done
+
+      # 스크립트는 하나가 실패해도 나머지를 돌려 어디가 깨졌는지 한 번에 보이게 한다
+      - name: check-shared-login
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: docker compose exec -T php bash /var/www/scripts/check-shared-login.sh
+      - name: check-legacy-shop
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: docker compose exec -T php bash /var/www/scripts/check-legacy-shop.sh
+      - name: check-checkout
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: docker compose exec -T php bash /var/www/scripts/check-checkout.sh
+      - name: check-admin
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: docker compose exec -T php bash /var/www/scripts/check-admin.sh
+      - name: check-builder
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: docker compose exec -T php bash /var/www/scripts/check-builder.sh
+
+      # 공개 점검은 시연 문(8081, 운영 모드)에 대고 한다. 시연 DB를 먼저 만든다
+      - name: check-public (시연 문)
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: |
+          docker compose exec -T -u www-data -w /var/www/app-ci4 php php spark demo:refresh --reset
+          docker compose exec -T -e PUBLIC_URL=http://nginx:8081 php bash /var/www/scripts/check-public.sh
+
+      # 이관 비교(compare-migration.sh)는 여기서 돌리지 않는다: 기준 파일이 로컬 개발 DB의 재고 값으로 기록되어
+      # 빈 DB에서는 재고 표시("5개 남음" ↔ "재고 있음")가 다르다 (2026-12-13 첫 실행에서 확인). 로컬 확인으로 남긴다
+
+      - name: 실패하면 로그
+        if: ${{ failure() }}
+        run: |
+          docker compose ps
+          tail -n 80 app-ci4/writable/logs/log-*.php 2>/dev/null || true

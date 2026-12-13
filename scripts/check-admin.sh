@@ -9,7 +9,7 @@
 #   - (Task 2) viewer의 계정 만들기 POST → 403, owner가 만든 계정·끈 계정이 작업 로그에 남음, 꺼진 계정의 열린 세션이 끊김,
 #     자기 계정 끄기 → 422
 #   - (Task 3) owner 주문 목록·엑셀(진짜 xlsx, 파일 종류·이름·캐시 금지 머리글, 작업 로그), viewer는 이메일 가림·엑셀 403
-#     (개발 DB의 기존 주문을 읽기만 한다)
+#     (검증 고객의 주문 1건을 넣고 읽는다, 끝나면 지움)
 #   - (Task 5) viewer 상품 등록 POST → 403, owner가 등록한 상품이 레거시 쇼핑몰 상세에 200으로 보이고,
 #     숨김으로 바꾸면 상세 404·검색 목록에서 빠짐 (CI4 관리자와 레거시 쇼핑몰이 같은 products 줄을 쓰는지)
 #   - (Task 6) 재고 증감: viewer 403, +10, "-3" 동시 10번 → 정확히 3번만 성공(음수 없음), 초과 감소 422
@@ -277,10 +277,21 @@ req POST "/admin/admins/${OWNER_ID}" --data-urlencode "csrf_test_name=$(csrf)" -
 pass "작업 로그: '역할: 운영자 → 조회 전용', '상태: 사용 중 → 꺼짐' / 자기 계정 끄기 → 422"
 
 # ----- Task 3: 주문 조회와 엑셀 -----
-# 개발 DB에 이미 있는 주문(데모 회원 결제 등)을 읽기만 한다. 최근 1년 안 주문이 하나는 있어야 한다
+# 검증 고객의 결제완료 주문 1건을 DB에 직접 넣고 읽는다 (끝날 때 cleanup이 이 고객 주문을 지움).
+# 예전에는 개발 DB에 이미 있는 주문을 읽었는데, 빈 DB(GitHub Actions, 7단계 Task 4)에서는 주문이 없어 실패했다
 SINCE=$(date -d '-1 year' +%Y-%m-%d)
-ORDER_EMAIL=$(sql_one "SELECT m.email FROM orders o JOIN members m ON m.id = o.member_id WHERE o.created_at >= ? ORDER BY o.id DESC LIMIT 1" "${SINCE} 00:00:00")
-[ -n "$ORDER_EMAIL" ] || { STEP=17; fail "개발 DB에 최근 1년 주문이 없음 (브라우저로 주문 1건을 만든 뒤 다시 실행)"; }
+php -r 'require "/var/www/shared/src/Db.php";
+    $pdo = BuildMate\Shared\Db::connect(getenv("DB_NAME")); $now = date("Y-m-d H:i:s");
+    $member = $pdo->prepare("SELECT id FROM members WHERE email = ?"); $member->execute([$argv[1]]);
+    $productId = $pdo->query("SELECT MIN(id) FROM products")->fetchColumn();
+    $pdo->prepare("INSERT INTO orders (order_no, member_id, order_key, items_total, points_used, paid_total, receiver_name, receiver_phone, address, created_at, updated_at)
+                   VALUES (?, ?, ?, 10000, 0, 10000, ?, ?, ?, ?, ?)")
+        ->execute(["CHK" . bin2hex(random_bytes(6)), $member->fetchColumn(), bin2hex(random_bytes(32)), "검증고객", "010-0000-0000", "시뮬레이션", $now, $now]);
+    $pdo->prepare("INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, line_total, points_used, paid_amount, status, created_at, updated_at)
+                   VALUES (?, ?, ?, 10000, 1, 10000, 0, 10000, ?, ?, ?)")
+        ->execute([$pdo->lastInsertId(), $productId, "검증 상품", "paid", $now, $now]);' -- "$CUSTOMER_EMAIL" \
+    || { STEP=17; fail "검증 주문을 넣지 못함"; }
+ORDER_EMAIL=$CUSTOMER_EMAIL
 
 # 17. owner 목록: 회원 이메일이 그대로 보이고 엑셀 링크가 있다
 next; req GET "/admin/orders?from=${SINCE}"

@@ -1,5 +1,9 @@
 # buildmate-commerce
+[![CI](https://github.com/colloderm/buildmate-commerce/actions/workflows/ci.yml/badge.svg)](https://github.com/colloderm/buildmate-commerce/actions/workflows/ci.yml)
+
 PHP 쇼핑몰 포트폴리오
+
+PR과 `main` 푸시마다 GitHub Actions가 로컬과 같은 Docker 환경을 빈 DB로 띄워 phpunit 전체와 검증 스크립트 6개를 돌립니다(약 6분, [`.github/workflows/ci.yml`](.github/workflows/ci.yml)). 테스트 결과 화면(testdox.html)은 실행 기록의 첨부 파일에 있습니다.
 
 ## 실행 방법
 1. `.env.example`을 복사해 `.env`를 만들고 비밀번호 두 개(`MYSQL_ROOT_PASSWORD`, `DB_PASSWORD`)를 채웁니다.
