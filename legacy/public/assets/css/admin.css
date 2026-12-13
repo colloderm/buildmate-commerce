@@ -516,6 +516,22 @@ body.admin { font-size: 14px; }
 .reply-form textarea[aria-invalid="true"] { border-color: var(--red); }
 .review-side .stock-form .btn.ghost { width: 100%; }
 
+/* ===== 상품 Q&A (8단계 Task 3) =====
+   한 장의 목록에 줄마다 [상태·상품·쓴 사람] → 질문 전문 → 답변 칸. 표 대신 줄 목록인 이유: 질문 전문과 답변 칸이 칸 폭에 갇히지 않게.
+   답변 상태 표시(.qna-state)와 답변 상자(.review-reply)는 쇼핑몰 shop.css 것을 그대로 쓴다 */
+.qna-admin { list-style: none; margin: 0 0 16px; padding: 0; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }
+.qna-admin-item { padding: 16px 18px; border-top: 1px solid var(--solder); }
+.qna-admin-item:first-child { border-top: 0; }
+.qna-admin-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 6px; font-size: 13px; }
+.qna-admin-product { color: var(--ink); font-weight: 600; }
+.qna-admin-product:hover { color: var(--action); }
+.qna-admin-text { max-width: 75ch; margin: 0; line-height: 1.7; }
+.qna-answer { max-width: 75ch; margin-top: 12px; }
+.qna-answer label { display: block; font-size: 13px; font-weight: 500; }
+.qna-answer label .muted { margin-left: 8px; font-weight: 400; }
+.qna-answer .field-error { display: block; margin-top: 4px; }
+.qna-answer .btn { margin-top: 8px; }
+
 /* ===== 호환성 규칙 (5단계 Task 8) =====
  * 화면의 중심은 "비교 식" 한 줄: [앞 항목] 기호 [뒤 항목]. 기호 칸은 두 부품을 잇는 소켓처럼 그린다:
  * 테두리 상자 + 위쪽 금색 접점 줄(관리자 메뉴·특가 기간 막대와 같은 금도금 단자 무늬) + 코발트 기호.

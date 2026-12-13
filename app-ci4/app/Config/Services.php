@@ -22,6 +22,7 @@ use App\Services\PriceHistory;
 use App\Services\ProductCatalog;
 use App\Services\ProductImport;
 use App\Services\ProductSearch;
+use App\Services\ProductQuestions;
 use App\Services\ProductSpecs;
 use App\Services\ReviewModeration;
 use App\Services\StockAdjustment;
@@ -221,6 +222,16 @@ class Services extends BaseService
         }
 
         return new ReviewModeration(db_connect(), static::adminActivity());
+    }
+
+    /** 상품 Q&A: 질문 자격·남기기·상세 목록·관리자 답변 (8단계 Task 3). 사용: service('productQuestions') */
+    public static function productQuestions(bool $getShared = true): ProductQuestions
+    {
+        if ($getShared) {
+            return static::getSharedInstance('productQuestions');
+        }
+
+        return new ProductQuestions(db_connect(), static::adminActivity());
     }
 
     /** 상품 스펙 정의·값 읽기·검사·저장 (5단계 Task 1). 사용: service('productSpecs') */

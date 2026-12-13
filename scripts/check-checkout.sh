@@ -65,6 +65,7 @@ cleanup() {
         "DELETE e FROM point_entries e JOIN members m ON m.id = e.member_id WHERE m.email = ? AND e.earn_entry_id IS NOT NULL" \
         "DELETE e FROM point_entries e JOIN members m ON m.id = e.member_id WHERE m.email = ?" \
         "DELETE r FROM reviews r JOIN members m ON m.id = r.member_id WHERE m.email = ?" \
+        "DELETE q FROM product_questions q JOIN members m ON m.id = q.member_id WHERE m.email = ?" \
         "DELETE l FROM order_item_status_logs l JOIN order_items i ON i.id = l.order_item_id JOIN orders o ON o.id = i.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
         "DELETE i FROM order_items i JOIN orders o ON o.id = i.order_id JOIN members m ON m.id = o.member_id WHERE m.email = ?" \
         "DELETE r FROM stock_reservations r JOIN members m ON m.id = r.member_id WHERE m.email = ?" \
@@ -509,5 +510,41 @@ grep -qF '리뷰를 썼습니다' "$BODY" && ! grep -qF "/review_write.php?item=
 review_form "$ITEM2"
 [ "$STATUS" = 422 ] && grep -qF '이미 리뷰를 쓴 상품입니다' "$BODY" || fail "두 번째 리뷰 쓰기는 422 + 이유여야 함: ${STATUS}"
 pass "리뷰 쓴 뒤 → 주문 상세 \"리뷰를 썼습니다\", 다시 쓰기 422"
+
+# ===== 8단계 Task 3: 상품 Q&A =====
+# 33까지 이 회원은 DDR5(PID)를 구매 확정했다 = 질문할 수 있는 회원. 21의 임시 운영자(ADMIN_JAR)가 답한다
+QNA_TEXT="검증용 비공개 질문 $$: 방열판 높이가 몇 mm인가요"
+QNA_ANSWER="검증용 답변 $$: 방열판 높이는 34mm입니다"
+
+# 34. 산 회원이 상세에서 비공개 질문 → 303으로 상세 Q&A 구역(?qna=asked#qna), 1줄. 토큰 없으면 403.
+#     쓴 사람에게는 내용과 "내 질문", 비로그인에게는 내용 대신 "비공개 질문입니다"
+next; jreq GET "/products/${PID}"
+grep -qF "action=\"/products/${PID}/questions\"" "$BODY" || fail "산 회원에게 질문 폼이 없음"
+jreq POST "/products/${PID}/questions" --data-urlencode "content=${QNA_TEXT}" --data-urlencode "private=1"
+[ "$STATUS" = 403 ] || fail "토큰 없는 질문은 403이어야 함: ${STATUS}"
+jreq GET "/products/${PID}"
+jreq POST "/products/${PID}/questions" --data-urlencode "csrf_test_name=$(jar_csrf)" --data-urlencode "content=${QNA_TEXT}" --data-urlencode "private=1"
+[ "$STATUS" = 303 ] && [[ "$(location)" == */products/${PID}\?qna=asked#qna ]] || fail "질문 뒤 303으로 Q&A 구역에 가야 함: ${STATUS} $(location)"
+QID=$(sql_one "SELECT q.id FROM product_questions q JOIN members m ON m.id = q.member_id WHERE m.email = ? AND q.is_private = 1" "$TEST_EMAIL")
+[ -n "$QID" ] || fail "비공개 질문 1줄이 저장되지 않음"
+jreq GET "/products/${PID}?qna=asked"
+grep -qF '질문을 남겼습니다' "$BODY" && grep -qF "$QNA_TEXT" "$BODY" && grep -qF '내 질문' "$BODY" || fail "쓴 사람에게 안내·내 비공개 질문이 보여야 함"
+STATUS=$(curl -s -o "$BODY" -w '%{http_code}' "${BASE}/products/${PID}")   # 쿠키 없이 = 비로그인
+[ "$STATUS" = 200 ] && ! grep -qF "$QNA_TEXT" "$BODY" && grep -qF '비공개 질문입니다' "$BODY" || fail "비로그인에게 비공개 질문 내용이 보이면 안 됨"
+pass "산 회원 비공개 질문 → 303 Q&A 구역(토큰 없음 403), 쓴 사람에게만 내용, 비로그인은 \"비공개 질문입니다\""
+
+# 35. 운영자가 관리자 Q&A 목록에서 바로 답변 → 303으로 같은 목록, 작업 로그 1줄. 쓴 회원 상세에 답변, 비로그인에는 답변도 가림
+next; areq GET "/admin/questions?days=0"
+grep -qF "data-question=\"${QID}\"" "$BODY" || fail "관리자 Q&A 목록(답변 대기)에 질문이 없음"
+areq POST "/admin/questions/${QID}/answer" --data-urlencode "csrf_test_name=$(field csrf_test_name)" \
+    --data-urlencode "answer=${QNA_ANSWER}" --data-urlencode "return=/admin/questions?days=0"
+[ "$STATUS" = 303 ] && [[ "$(location)" == */admin/questions\?days=0 ]] || fail "답변 뒤 303으로 같은 목록에 가야 함: ${STATUS} $(location)"
+QNA_LOGS=$(sql_one "SELECT COUNT(*) FROM admin_action_logs l JOIN admins a ON a.id = l.admin_id WHERE a.email = ? AND l.action = 'question.answer'" "$ADMIN_EMAIL")
+[ "$QNA_LOGS" = 1 ] || fail "작업 로그 '상품 Q&A 답변'은 1줄이어야 함: ${QNA_LOGS}"
+jreq GET "/products/${PID}"
+grep -qF "$QNA_ANSWER" "$BODY" || fail "쓴 회원에게 답변이 보여야 함"
+curl -s -o "$BODY" "${BASE}/products/${PID}"
+! grep -qF "$QNA_ANSWER" "$BODY" || fail "비로그인에게 비공개 질문의 답변이 보이면 안 됨"
+pass "관리자 목록에서 답변 → 303 같은 목록, 로그 1줄, 쓴 회원에게만 답변"
 
 echo "ALL CHECKS PASSED"

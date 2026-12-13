@@ -140,6 +140,7 @@ $this->section('content');
         <?php endif; ?>
         <p class="reviews-note">구매를 확정한 고객만 리뷰를 쓸 수 있습니다.</p>
     </section>
+    <?= $this->include('products/_questions') /* 8단계 Task 3: 상품 Q&A (리뷰 아래, 사용자 요청) */ ?>
     <?= view('compare/_bar', ['compareBox' => $compareBox]) /* 비교함 막대 (Task 7, 비교함이 비면 없음) */ ?>
 </main>
 <?php $this->endSection(); ?>

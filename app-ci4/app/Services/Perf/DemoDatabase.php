@@ -7,6 +7,7 @@ use App\Database\Seeds\DealSeeder;
 use App\Database\Seeds\DemoAdminSeeder;
 use App\Database\Seeds\DemoMemberSeeder;
 use App\Database\Seeds\PriceHistorySeeder;
+use App\Database\Seeds\QuestionSeeder;
 use App\Services\Stats;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Seeder;
@@ -132,6 +133,7 @@ final class DemoDatabase
             self::copyOwners($server, (string) getenv('DB_NAME'), $next);
             $written = (new DataGenerator($db))->run(self::SEED, date('Y-m-d 00:00:00', $now), self::COUNTS);
             $seeder->call(PriceHistorySeeder::class);   // 8단계 Task 2: 생성 상품까지 시뮬레이션 가격 이력 (상세 가격 그래프)
+            $seeder->call(QuestionSeeder::class);       // 8단계 Task 3: 생성 주문의 구매자 이름으로 시뮬레이션 상품 Q&A (답변자 = 위에서 복사한 대표)
             // 집계는 어제까지, 오늘은 원본에서 읽는다(6단계 Task 3). 오늘 데이터는 집계 뒤에 더한다
             (new Stats($db))->rollup(new DateTimeImmutable(date('Y-m-d H:i:s', $now)));
             foreach ((new DataGenerator($db))->today(self::SEED, $now) as $table => $count) {

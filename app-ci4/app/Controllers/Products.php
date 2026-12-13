@@ -3,6 +3,8 @@
 namespace App\Controllers;
 
 use App\Libraries\Pagination;
+use App\Services\ProductQuestions;
+use App\Services\QuestionRejected;
 use App\Services\ProductSearch;
 use App\Services\ProductSpecs;
 use BuildMate\Shared\Cart;
@@ -16,6 +18,7 @@ use CodeIgniter\HTTP\ResponseInterface;
  * 검색 규칙은 App\Services\ProductSearch, 담기 규칙은 레거시와 같은 BuildMate\Shared\Cart가 맡는다.
  * 비로그인도 보는 화면이라 member 필터를 붙이지 않는다. 담기 POST는 전역 CSRF 필터가 먼저 검사한다.
  * Task 7: 목록·상세에 "비교 담기"와 비교함 막대 (비교함 규칙은 App\Services\CompareList, 담기 POST는 Controllers\Compare)
+ * 8단계 Task 3: 상세 리뷰 아래 상품 Q&A 목록과 질문 남기기 (규칙은 App\Services\ProductQuestions)
  */
 class Products extends BaseController
 {
@@ -97,7 +100,8 @@ class Products extends BaseController
     public function show(string $id): string|ResponseInterface
     {
         helper('member');
-        $layout    = $this->shopLayoutData(current_member());
+        $member    = current_member();
+        $layout    = $this->shopLayoutData($member);
         $productId = self::productId($id);
         $db        = db_connect();
 
@@ -152,6 +156,12 @@ class Products extends BaseController
             'specs'           => $this->specRows((int) $product['category_id'], $productId),
             // 8단계 Task 2: 최근 1년 실제 판매가(정가 이력 + 특가). 쿼리 2번, 둘 다 (상품, 시각) 인덱스
             'priceSeries'     => service('priceHistory')->series($productId, date('Y-m-d H:i:s', strtotime('-1 year')), date('Y-m-d H:i:s')),
+            // 8단계 Task 3: Q&A. 비공개 질문은 쓴 사람에게만 내용이 간다. canAsk: 비로그인 null(로그인 안내), 회원은 산 적 있나(폼 또는 안내)
+            'qna'             => service('productQuestions')->forProduct($productId, $member === null ? null : (int) $member['id']),
+            'canAsk'          => $member === null ? null : service('productQuestions')->canAsk((int) $member['id'], $productId),
+            // 질문 결과 안내 (?qna=코드, 모르는 코드는 null = 안내 없음). asked만 성공 색
+            'qnaNotice'       => ProductQuestions::message($this->getString('qna')),
+            'qnaAsked'        => $this->getString('qna') === 'asked',
         ]);
     }
 
@@ -190,6 +200,35 @@ class Products extends BaseController
         }
 
         return $response;
+    }
+
+    /**
+     * 질문 남기기 (POST /products/{id}/questions: content, private). 8단계 Task 3.
+     * 결과는 담기처럼 주소 코드로 상세의 Q&A 구역에 돌려준다(?qna=asked|content|buyer#qna, 고객 화면 CI4에는 세션이 없다).
+     * 비로그인은 로그인 화면으로(돌아오면 그 상세), 판매 중이 아닌 상품은 상세와 같은 404. CSRF는 전역 필터가 먼저 본다
+     */
+    public function askQuestion(string $id): string|ResponseInterface
+    {
+        $productId = self::productId($id);
+        helper('member');
+        $member = current_member();
+        if ($member === null) {
+            return redirect()->to('/login.php?return=' . rawurlencode("/products/{$productId}"), 303);
+        }
+        $onSale = $productId > 0 && db_connect()->table('products')->where(['id' => $productId, 'status' => 'on_sale'])->countAllResults() > 0;
+        if (! $onSale) {
+            return $this->shopNotFound('찾는 상품이 없습니다.', $this->shopLayoutData($member));
+        }
+
+        try {
+            service('productQuestions')->ask((int) $member['id'], $productId, self::text($this->request->getPost('content')), $this->request->getPost('private') === '1');
+            $code = 'asked';
+        } catch (QuestionRejected $e) {
+            // shortcut: 거부되면 쓴 글은 다시 채워 주지 않는다. 폼의 minlength·maxlength·required가 대부분 막고, 산 회원에게만 폼이 보인다
+            $code = $e->reason;
+        }
+
+        return redirect()->to("/products/{$productId}?qna={$code}#qna", 303);
     }
 
     /**

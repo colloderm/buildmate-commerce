@@ -80,7 +80,7 @@ jobs:
         run: |
           spark() { docker compose exec -T -u www-data -w /var/www/app-ci4 php php spark "$@"; }
           spark migrate
-          for s in CatalogSeeder SpecSeeder RuleSeeder DealSeeder PriceHistorySeeder DemoMemberSeeder DemoAdminSeeder; do spark db:seed "$s"; done
+          for s in CatalogSeeder SpecSeeder RuleSeeder DealSeeder PriceHistorySeeder QuestionSeeder DemoMemberSeeder DemoAdminSeeder; do spark db:seed "$s"; done
 
       # 스크립트는 하나가 실패해도 나머지를 돌려 어디가 깨졌는지 한 번에 보이게 한다
       - name: check-shared-login

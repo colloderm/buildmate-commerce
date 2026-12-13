@@ -22,6 +22,7 @@ final class ResetTables
         'builds',               // 회원을 가리킴 (5단계 Task 10)
         'review_photos',        // 리뷰를 가리킴 (3단계 Task 8)
         'reviews',              // 주문 상품·회원·상품을 가리킴 (3단계 Task 8)
+        'product_questions',    // 상품·회원·관리자를 가리킴 (8단계 Task 3)
         'payment_cancels',      // 결제를 가리킴 (3단계 Task 5)
         'payments',             // 주문을 가리킴 (3단계 Task 5)
         'point_usages',         // 주문·적립 건을 가리킴 (3단계 Task 3)

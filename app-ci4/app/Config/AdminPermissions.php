@@ -30,12 +30,14 @@ final class AdminPermissions
         'members.view'    => ['owner', 'operator', 'viewer'],
         'reviews.view'    => ['owner', 'operator', 'viewer'],
         'rules.view'      => ['owner', 'operator', 'viewer'],   // 호환성 규칙 보기 (5단계 Task 8)
+        'questions.view'  => ['owner', 'operator', 'viewer'],   // 상품 Q&A 보기 (8단계 Task 3)
         'orders.manage'   => ['owner', 'operator'],   // 주문 상태 변경·취소·환불
         'orders.export'   => ['owner', 'operator'],   // 개인정보가 든 주문 엑셀
         'products.manage' => ['owner', 'operator'],   // 상품 등록·수정·재고·엑셀 등록·특가
         'points.manage'   => ['owner', 'operator'],   // 적립금 수동 지급·회수
         'reviews.manage'  => ['owner', 'operator'],   // 리뷰 숨김·답변
         'rules.manage'    => ['owner', 'operator'],   // 호환성 규칙 추가·수정 (5단계 Task 8)
+        'questions.manage' => ['owner', 'operator'],  // 상품 Q&A 답변 (8단계 Task 3)
         'admins.manage'   => ['owner'],               // 관리자 계정 관리
         'logs.view'       => ['owner'],               // 작업 로그 조회
     ];

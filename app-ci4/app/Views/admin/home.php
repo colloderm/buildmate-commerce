@@ -23,6 +23,8 @@ $work = [
         '/admin/orders?status=awaiting&from=' . date('Y-m-d', strtotime('-1 year'))],
     ['low-stock', "재고 {$lowStockLimit}개 이하 상품", '판매 중인 상품만', $lowStock, '/admin/products?stock=low'],   // 상품 목록 (Task 5)
     ['unanswered-reviews', '답변 없는 리뷰', '쇼핑몰에 보이는 리뷰만', $unansweredReviews, '/admin/reviews?state=shown&reply=none'],   // 리뷰 목록 (Task 10)
+    // 숫자는 기간 없이 전부라 목록도 기간 "전체"(days=0)로 연다 (8단계 Task 3)
+    ['waiting-questions', '답변 대기 Q&A', '공개·비공개 모두', $waitingQuestions, '/admin/questions?days=0'],
 ];
 
 $won     = static fn (int $amount): string => number_format($amount) . '원';
