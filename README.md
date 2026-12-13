@@ -135,6 +135,21 @@ docker compose exec -e PUBLIC_URL=http://nginx:8081 php bash /var/www/scripts/ch
 docker compose exec php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-products.txt list   # 이관 전후 비교(로컬 개발 DB 기준)
 ```
 
+## 남은 한계
+
+알고 있지만 이번 범위에서 하지 않은 것과 그 이유입니다.
+
+| 한계 | 이유 · 바꾸려면 |
+|---|---|
+| 시연 주소는 제 PC가 켜져 있을 때만 열림 | 비용 0원을 고른 결과(ADR 008). 닫혀 있을 때는 위 GIF로 보완. compose 파일 그대로 클라우드 서버 한 대로 옮길 수 있음 |
+| 결제는 모의 결제, 메일은 파일 보관함 | 실제 PG·메일 발송은 범위 밖(설계 2.2). 결제는 `PaymentGateway`, 메일은 `Mailer` 인터페이스 뒤에 있어 구현만 바꾸면 됨 |
+| 상품 검색은 `LIKE` | 측정 DB에서 목록·검색이 0.12~0.20초라 전문 검색(FULLTEXT·검색 엔진)은 미룸. 형태소 검색이 필요해지면 바꿀 곳 |
+| 서버 한 대, 무중단 배포 없음 | 시연 규모에는 충분. 세션은 파일, 캐시는 로컬이라 서버를 늘리려면 둘 다 공유 저장소로 옮겨야 함 |
+| CI4 화면이 레거시보다 느림 (약 0.1초 vs 0.02초) | 프레임워크 자체 비용. OPcache 파일 확인을 꺼도 10~13%만 줄어듦([이관 기록](docs/migration.md)) |
+| 이관 비교 스크립트는 GitHub Actions에서 빠짐 | 비교 기준이 개발 DB의 재고 값으로 기록되어 빈 DB에서는 달라짐. 로컬에서 확인 |
+| 성능 숫자는 로컬 측정 DB(주문 100만) 기준 | 시연 DB는 주문 2만 건짜리 작은 데이터. 측정 DB는 측정이 끝나고 지움 |
+| 시연 GIF 일부 장면은 글자가 조금 흐림 | 좁은 창에서 찍은 화면을 키워 맞춤 |
+
 ## 더 읽을 곳
 - [설계 문서](docs/design.md) · [로드맵](docs/plans/2026-10-20-roadmap.md) · [단계별 상세 계획서](docs/plans/) (각 Task의 "실제로 달라진 점" 포함)
 - 결정 기록: [001 로그인 공유](docs/decisions/001-shared-login.md) · [002 주문 경계](docs/decisions/002-checkout-boundary.md) · [003 관리자 로그인](docs/decisions/003-admin-auth.md) ·
