@@ -52,7 +52,7 @@ PC 부품·IT·가전을 직접 판매하는 전문몰과 관리자 페이지입
 ## 구조
 
 ```mermaid
-flowchart LR
+flowchart TD
     B["브라우저"] --> N{"nginx<br/>경로로 나눔"}
     N -- "/admin /checkout /orders<br/>/builder /compare /api /products" --> C["CodeIgniter 4<br/>새로 만든 기능 + 옮긴 화면"]
     N -- "그 밖의 주소<br/>메인·로그인·장바구니·마이페이지·리뷰" --> L["레거시 PHP<br/>절차형"]
