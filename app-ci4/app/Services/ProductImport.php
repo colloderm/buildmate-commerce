@@ -48,6 +48,7 @@ final class ProductImport
         private readonly BaseConnection $db,
         private readonly ProductCatalog $catalog,
         private readonly AdminActivity $activity,
+        private readonly PriceHistory $prices,
     ) {
     }
 
@@ -116,6 +117,7 @@ final class ProductImport
                 // 한 줄씩 넣고 번호를 모은다: 여러 줄 INSERT는 번호가 연속이라는 보장에 기대야 해서 피한다 (1,000줄도 1초 안쪽)
                 $this->db->table('products')->insert($row + ['created_at' => $now, 'updated_at' => $now]);
                 $ids[] = (int) $this->db->insertID();
+                $this->prices->record(end($ids), $row['price'], $now);   // 첫 정가 (8단계 Task 1)
             }
             $this->activity->record($adminId, 'product.import', 'product', null, null, [
                 'file' => $fileName, 'rows' => count($ids), 'product_ids' => $ids,

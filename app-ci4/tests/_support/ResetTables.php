@@ -42,6 +42,7 @@ final class ResetTables
         'product_spec_numbers', // 상품·항목을 가리킴 (5단계 Task 1)
         'spec_options',         // 항목을 가리킴 (5단계 Task 1)
         'spec_attributes',      // 카테고리를 가리킴 (5단계 Task 1) → categories보다 먼저
+        'product_price_history', // 상품을 가리킴 (8단계 Task 1, CASCADE지만 순서를 맞춰 둔다)
         'products',
         'categories',
     ];

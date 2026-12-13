@@ -37,6 +37,7 @@ final class ProductCatalog
         private readonly BaseConnection $db,
         private readonly AdminActivity $activity,
         private readonly ProductSpecs $specs,
+        private readonly PriceHistory $prices,
     ) {
     }
 
@@ -109,6 +110,7 @@ final class ProductCatalog
             $id = (int) $this->db->insertID();
 
             $this->activity->record($adminId, 'product.create', 'product', $id, null, $this->forLog($data));
+            $this->prices->record($id, $data['price'], $now);   // 첫 정가 (8단계 Task 1)
 
             return $id;
         });
@@ -129,7 +131,7 @@ final class ProductCatalog
         return $this->transaction(function () use ($adminId, $productId, $data): bool {
             // 줄을 잠근다: 두 관리자가 동시에 고치면 둘째는 첫째가 끝난 값을 보고 "바뀐 칸"을 다시 계산한다 (로그 전후 값이 맞게)
             $row = $this->db->query(
-                'SELECT category_id, name, brand, price, status, description FROM products WHERE id = ? FOR UPDATE',
+                'SELECT category_id, name, brand, price, status, description, created_at FROM products WHERE id = ? FOR UPDATE',
                 [$productId],
             )->getRowArray();
             if ($row === null) {
@@ -155,8 +157,13 @@ final class ProductCatalog
                 $this->rejectPriceUnderDeal($productId, $after['price']);
             }
 
-            $this->db->table('products')->where('id', $productId)->update($after + ['updated_at' => date('Y-m-d H:i:s')]);
+            $now = date('Y-m-d H:i:s');
+            $this->db->table('products')->where('id', $productId)->update($after + ['updated_at' => $now]);
             $this->activity->record($adminId, 'product.update', 'product', $productId, $this->forLog($before), $this->forLog($after));
+            if (isset($after['price'])) {
+                // 정가가 실제로 바뀐 때만 이력 한 줄 (8단계 Task 1). 이력이 없던 상품이면 옛 정가 줄을 등록 시각으로 먼저 남긴다
+                $this->prices->recordChange($productId, $current['price'], $row['created_at'], $after['price'], $now);
+            }
             if (isset($after['category_id'])) {
                 // 빈 입력으로 저장하면 save()가 "지금 카테고리에 없는 항목"의 값만 지운다 (방금 바꾼 카테고리를 같은 트랜잭션에서 읽음)
                 $this->recordSpecs($adminId, $productId, $this->specs->save($productId, []));
