@@ -30,7 +30,7 @@ class Deals extends BaseController
     /** GET /admin/deals?state=active|upcoming|ended&product=번호&page=N (늦게 시작하는 것부터) */
     public function index(): string
     {
-        $state     = (string) $this->request->getGet('state');
+        $state     = self::text($this->request->getGet('state'));
         $state     = isset(DealCatalog::STATES[$state]) ? $state : '';
         $productId = max(0, (int) $this->request->getGet('product'));
         $page      = Pagination::page($this->request->getGet('page'));

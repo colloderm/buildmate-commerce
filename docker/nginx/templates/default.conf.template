@@ -27,6 +27,8 @@ server {
     set $bm_https         on;                   # 방문자는 HTTPS로 들어온다 (CI4가 Secure 쿠키를 쓸 수 있게)
     set $bm_db_name       buildmate_demo;       # 시연 전용 DB (7단계 Task 2): 매일 새벽 4시 기준으로 다시 만듦(spark demo:refresh). 방문자가 바꾼 것이 개발 DB에 남지 않게
     set $bm_php_value     "display_errors=Off"; # 레거시 에러 메시지에 서버 안 파일 경로·SQL이 보이지 않게
+    # 검색 엔진에 올리지 않는다 (7단계 Task 3): 시뮬레이션 쇼핑몰이 진짜 가게처럼 검색되지 않게. 공통 보안 머리글은 routes.conf
+    add_header X-Robots-Tag "noindex, nofollow" always;
     include /etc/nginx/buildmate/routes.conf;
 }
 

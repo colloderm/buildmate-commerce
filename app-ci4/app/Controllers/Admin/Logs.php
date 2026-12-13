@@ -68,10 +68,10 @@ class Logs extends BaseController
     public function index(): string
     {
         $today   = new DateTimeImmutable('today');
-        $from    = self::date((string) $this->request->getGet('from')) ?? $today->modify('-' . self::DEFAULT_DAYS . ' days');
-        $to      = self::date((string) $this->request->getGet('to')) ?? $today;
+        $from    = self::date(self::text($this->request->getGet('from'))) ?? $today->modify('-' . self::DEFAULT_DAYS . ' days');
+        $to      = self::date(self::text($this->request->getGet('to'))) ?? $today;
         $adminId = (int) $this->request->getGet('admin');
-        $action  = (string) $this->request->getGet('action');
+        $action  = self::text($this->request->getGet('action'));
         $action  = isset(self::ACTIONS[$action]) ? $action : '';
         $page    = Pagination::page($this->request->getGet('page'));
 

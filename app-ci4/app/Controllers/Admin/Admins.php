@@ -25,14 +25,14 @@ class Admins extends BaseController
     public function create(): RedirectResponse|string
     {
         $old = [
-            'email' => trim((string) $this->request->getPost('email')),
-            'name'  => trim((string) $this->request->getPost('name')),
-            'role'  => (string) $this->request->getPost('role'),
+            'email' => trim(self::text($this->request->getPost('email'))),
+            'name'  => trim(self::text($this->request->getPost('name'))),
+            'role'  => self::text($this->request->getPost('role')),
         ];
 
         try {
             $id = service('adminAccounts')->create(
-                $this->actorId(), $old['email'], $old['name'], $old['role'], (string) $this->request->getPost('password'),
+                $this->actorId(), $old['email'], $old['name'], $old['role'], self::text($this->request->getPost('password')),
             );
         } catch (AdminActionRejected $e) {
             // 입력한 값은 남겨 두되 비밀번호는 다시 보내지 않는다
@@ -57,7 +57,7 @@ class Admins extends BaseController
 
         try {
             service('adminAccounts')->update(
-                $this->actorId(), $id, (string) $this->request->getPost('role'), $this->request->getPost('is_active') === '1',
+                $this->actorId(), $id, self::text($this->request->getPost('role')), $this->request->getPost('is_active') === '1',
             );
         } catch (AdminActionRejected $e) {
             $this->response->setStatusCode(422);

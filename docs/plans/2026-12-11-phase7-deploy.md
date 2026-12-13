@@ -127,9 +127,19 @@ README.md                             # 완성
 
 **Files:** `scripts/check-public.sh`, 필요하면 nginx 보안 머리글(`X-Content-Type-Options`, `Referrer-Policy`, 프레임 막기), 고친 곳의 테스트
 
-- [ ] **Step 1:** 점검 스크립트 먼저: 없는 주소·서버 오류 화면에 경로·SQL 없음, 숨길 주소 404, 보안 머리글, 체험 관리자 POST 전부 403, 쿠키 Secure·HttpOnly
-- [ ] **Step 2:** 실패한 항목만 고침 → 시연 주소로 스크립트 통과
+- [x] **Step 1:** 점검 스크립트 먼저: 없는 주소·서버 오류 화면에 경로·SQL 없음, 숨길 주소 404, 보안 머리글, 체험 관리자 POST 전부 403, 쿠키 Secure·HttpOnly
+- [x] **Step 2:** 실패한 항목만 고침 → 시연 주소로 스크립트 통과
 - [ ] **Step 3:** 작업 보고 → 커밋·PR (`chore: 공개 시연 전 보안 점검`)
+
+**실제로 달라진 점 (2026-12-11):**
+- 점검 스크립트 `scripts/check-public.sh` 6단계: 공개 주소(GET만) 숨길 파일 27개·이상한 입력 24가지·보안 머리글·쿠키 → 개발 문에서 임시 viewer로 관리자 POST 전부. 관리자 POST 목록은 `spark routes`에서 읽어 새 기능도 자동으로 검사됨. 체험 관리자 대신 실행마다 만드는 임시 viewer로 로그인(공개 주소에 비밀번호를 넣지 않으려고, 권한 코드는 같음)
+- 스크립트가 찾은 것과 고친 것:
+  - **관리자 화면·견적 화면 500**: 값 자리에 배열(`/admin/login?return[]=x`)이 오면 `(string)` 변환이 오류 → 운영 화면 500. 컨트롤러 13곳·41군데가 같은 원인 → `BaseController::text()` 하나로 바꿈. 테스트: 관리자 값 이름 전부를 배열로 보내 GET 16·POST 7개(+로그인) 500 없음, 견적 `save[]`
+  - 보안 머리글 없음 → nginx `routes.conf`에 nosniff·`X-Frame-Options DENY`·`Referrer-Policy`(오류 응답에도 `always`), 시연 문만 `X-Robots-Tag: noindex`(계획에 없던 것: 시뮬레이션 쇼핑몰이 검색되지 않게)
+  - nginx 버전 노출(400·404 화면 포함) → `server_tokens off`
+  - CI4 쿠키(CSRF·관리자 세션)에 시연에서도 Secure 없음 → `Config/Cookie`가 `COOKIE_SECURE=1`을 읽게
+- `../`로 루트 위를 가리키는 주소는 nginx가 404보다 먼저 400으로 거절 → 둘 다 통과로 봄
+- 진짜 서버 오류(500) 화면은 공개 주소에서 일부러 못 만듦 → 이상한 입력 24가지로 대신 확인
 
 ### Task 4: GitHub Actions 자동 검사
 

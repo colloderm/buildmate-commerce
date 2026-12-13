@@ -35,7 +35,7 @@ class Reviews extends BaseController
 
     public function index(): string
     {
-        $get     = fn (string $key): string => trim((string) $this->request->getGet($key));
+        $get     = fn (string $key): string => trim(self::text($this->request->getGet($key)));
         $filters = [
             'state'  => in_array($get('state'), ['shown', 'hidden'], true) ? $get('state') : '',
             'reply'  => in_array($get('reply'), ['none', 'done'], true) ? $get('reply') : '',
@@ -135,7 +135,7 @@ class Reviews extends BaseController
     /** 숨김·다시 보이기·답변 공통: 성공이면 303 + 안내, 거부면 422로 그 폼에 이유 */
     private function act(int $id, string $action): RedirectResponse|string
     {
-        $value   = (string) $this->request->getPost($action === 'reply' ? 'reply' : 'reason');
+        $value   = self::text($this->request->getPost($action === 'reply' ? 'reply' : 'reason'));
         $adminId = service('adminAuth')->current()['id'];
         $reviews = service('reviewModeration');
 

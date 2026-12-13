@@ -32,11 +32,11 @@ class Products extends BaseController
     public function index(): string
     {
         $category = (int) $this->request->getGet('category');
-        $status   = (string) $this->request->getGet('status');
+        $status   = self::text($this->request->getGet('status'));
         $filters  = [
             'category' => $category > 0 ? (string) $category : '',
             'status'   => isset(ProductCatalog::STATUSES[$status]) ? $status : '',
-            'q'        => trim((string) $this->request->getGet('q')),
+            'q'        => trim(self::text($this->request->getGet('q'))),
             'stock'    => $this->request->getGet('stock') === 'low' ? 'low' : '',
         ];
         $page = Pagination::page($this->request->getGet('page'));
@@ -136,8 +136,8 @@ class Products extends BaseController
     public function stock(int $id): RedirectResponse|string
     {
         $this->findOr404($id);
-        $delta  = (string) $this->request->getPost('delta');
-        $reason = (string) $this->request->getPost('reason');
+        $delta  = self::text($this->request->getPost('delta'));
+        $reason = self::text($this->request->getPost('reason'));
 
         try {
             $after = service('stockAdjustment')->adjust($this->adminId(), $id, $delta, $reason);
@@ -242,7 +242,7 @@ class Products extends BaseController
     {
         $values = [];
         foreach (self::FIELDS as $field) {
-            $values[$field] = (string) $this->request->getPost($field);
+            $values[$field] = self::text($this->request->getPost($field));
         }
 
         return $values;

@@ -59,7 +59,7 @@ class Builder extends BaseController
             return $response;
         }
 
-        $saveError = Builds::message((string) $this->request->getGet('save'));
+        $saveError = Builds::message(self::text($this->request->getGet('save')));
 
         // 6단계 Task 1: 화면에 보이는 호환성 문제마다 한 줄 (규칙 + 걸린 부품들, 같은 내용은 하루 1번)
         foreach ($review['problems'] as $problem) {

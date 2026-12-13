@@ -18,18 +18,18 @@ class Auth extends BaseController
         return view('admin/login', [
             'pageTitle' => '관리자 로그인',
             'email'     => '',
-            'return'    => $this->safeReturn((string) $this->request->getGet('return')),
+            'return'    => $this->safeReturn(self::text($this->request->getGet('return'))),
             'error'     => null,
         ]);
     }
 
     public function login(): RedirectResponse|string
     {
-        $email  = trim((string) $this->request->getPost('email'));
-        $return = $this->safeReturn((string) $this->request->getPost('return'));
+        $email  = trim(self::text($this->request->getPost('email')));
+        $return = $this->safeReturn(self::text($this->request->getPost('return')));
         $auth   = service('adminAuth');
 
-        if ($auth->attempt($email, (string) $this->request->getPost('password')) !== null) {
+        if ($auth->attempt($email, self::text($this->request->getPost('password'))) !== null) {
             return redirect()->to($return, 303);
         }
 

@@ -105,7 +105,7 @@ class ProductImports extends BaseController
     public function confirm(): RedirectResponse|string
     {
         $pending = session(self::SESSION_KEY);
-        $token   = (string) $this->request->getPost('token');
+        $token   = self::text($this->request->getPost('token'));
         $usable  = is_array($pending) && time() - (int) $pending['at'] <= self::PENDING_TTL
             && is_file(ProductImport::UPLOAD_DIR . basename($pending['file']));
         if (! $usable || ! hash_equals($pending['token'], $token)) {

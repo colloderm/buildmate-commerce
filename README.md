@@ -71,6 +71,11 @@ nginx에 문이 셋 있습니다(`docker/nginx/templates/default.conf.template`)
   - 새 DB(`buildmate_demo_next`)를 다 만든 뒤 `RENAME TABLE` 한 문장으로 바꿔 끼우므로, 방문자에게 반쯤 만든 DB가 보이지 않습니다. 다시 만들면 시연 방문자는 로그아웃되고 장바구니가 비워집니다
   - 지금 바로 다시 만들기: `docker compose exec -u www-data -w /var/www/app-ci4 php php spark demo:refresh --reset`
 - 데이터는 모두 시뮬레이션입니다.
+- 공개 전 보안 점검(7단계 Task 3): 숨길 파일 404, 오류 화면에 내부 정보 없음, 보안 머리글, 쿠키 Secure·HttpOnly, 조회 전용 관리자의 관리자 POST 전부 403을 한 번에 확인합니다.
+  ```bash
+  docker compose exec -e PUBLIC_URL=https://buildmate.<tailnet 이름> php bash /var/www/scripts/check-public.sh
+  ```
+  시연 주소는 검색 엔진에 올라가지 않게 `X-Robots-Tag: noindex`를 보냅니다.
 - Tailscale 기기 키는 기본 180일마다 만료됩니다. 관리 화면 Machines에서 `buildmate`의 "Disable key expiry"를 켜 두면 다시 로그인하지 않아도 됩니다.
 - 체험 계정은 비밀번호를 5번 틀리면 10분 잠깁니다(로그인 보호 규칙).
 

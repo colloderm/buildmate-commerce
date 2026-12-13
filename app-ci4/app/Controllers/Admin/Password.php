@@ -21,14 +21,14 @@ class Password extends BaseController
 
     public function change(): RedirectResponse|string
     {
-        $new = (string) $this->request->getPost('password');
+        $new = self::text($this->request->getPost('password'));
 
         try {
-            if ($new !== (string) $this->request->getPost('password_confirm')) {
+            if ($new !== self::text($this->request->getPost('password_confirm'))) {
                 throw new AdminActionRejected('새 비밀번호를 두 번 똑같이 적어 주세요.');
             }
             service('adminAccounts')->changePassword(
-                service('adminAuth')->current()['id'], (string) $this->request->getPost('current'), $new,
+                service('adminAuth')->current()['id'], self::text($this->request->getPost('current')), $new,
             );
         } catch (AdminActionRejected $e) {
             $this->response->setStatusCode(422);
