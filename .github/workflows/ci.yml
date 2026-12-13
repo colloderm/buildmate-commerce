@@ -106,13 +106,8 @@ jobs:
           docker compose exec -T -u www-data -w /var/www/app-ci4 php php spark demo:refresh --reset
           docker compose exec -T -e PUBLIC_URL=http://nginx:8081 php bash /var/www/scripts/check-public.sh
 
-      # TEMP 확인용: 빈 DB에서 이관 비교 기준과 같은지 본다. 결과를 보고 넣을지 뺄지 정한다
-      - name: compare-migration (확인용)
-        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
-        continue-on-error: true
-        run: |
-          docker compose exec -T php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-products.txt list
-          docker compose exec -T php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-product-detail.txt detail
+      # 이관 비교(compare-migration.sh)는 여기서 돌리지 않는다: 기준 파일이 로컬 개발 DB의 재고 값으로 기록되어
+      # 빈 DB에서는 재고 표시("5개 남음" ↔ "재고 있음")가 다르다 (2026-12-13 첫 실행에서 확인). 로컬 확인으로 남긴다
 
       - name: 실패하면 로그
         if: ${{ failure() }}

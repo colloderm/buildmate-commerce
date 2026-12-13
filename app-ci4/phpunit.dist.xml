@@ -11,14 +11,8 @@
     failOnWarning="true"
     cacheDirectory="build/.phpunit.cache"
 >
-    <coverage pathCoverage="false" ignoreDeprecatedCodeUnits="true">
-        <report>
-            <clover outputFile="build/logs/clover.xml"/>
-            <html outputDirectory="build/logs/html"/>
-            <php outputFile="build/logs/coverage.serialized"/>
-            <text outputFile="php://stdout" showUncoveredFiles="false"/>
-        </report>
-    </coverage>
+    <!-- 커버리지 보고 설정(CI4 기본값)은 뺐다 (7단계 Task 4): PHP 이미지에 커버리지 도구(xdebug·pcov)가 없어
+         매번 "No code coverage driver" 경고가 나고, failOnWarning 때문에 테스트가 다 통과해도 종료 코드가 1이었다 -->
 
     <testsuites>
         <testsuite name="App">
