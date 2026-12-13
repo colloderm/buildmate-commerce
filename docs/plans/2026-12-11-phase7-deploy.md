@@ -148,9 +148,17 @@ README.md                             # 완성
 
 **Files:** `.github/workflows/ci.yml`, README 배지
 
-- [ ] **Step 1:** phpunit 작업(MySQL 8.4 서비스, PHP 8.4, composer 캐시) → 시간 측정
-- [ ] **Step 2:** 검증 스크립트 작업(`docker compose up`) → 시간을 보고 PR마다 / `main`만 결정 → 일부러 깨진 PR로 실패가 보이는지 확인
+- [x] **Step 1:** phpunit 작업(MySQL 8.4 서비스, PHP 8.4, composer 캐시) → 시간 측정
+- [x] **Step 2:** 검증 스크립트 작업(`docker compose up`) → 시간을 보고 PR마다 / `main`만 결정 → 일부러 깨진 PR로 실패가 보이는지 확인
 - [ ] **Step 3:** 작업 보고 → 커밋·PR (`ci: PR마다 테스트 자동 실행`)
+
+**실제로 달라진 점 (2026-12-13):**
+- PHP·MySQL을 따로 설치하지 않고 로컬과 같은 `docker compose up -d --build mysql php nginx` 하나로 띄움(Dockerfile·php.ini·nginx 문 셋·DB 권한 SQL과 따로 놀지 않게). `.env`는 실행마다 임시 비밀번호로 생성, tailscale·scheduler는 안 켬. composer 캐시는 안 씀(설치 3초)
+- 걸린 시간 약 6분 30초(이미지 빌드 1분 30초·phpunit 3분 50초·스크립트 1분) → 스크립트도 PR마다. 같은 PR 새 푸시는 앞 실행 취소
+- 검증 스크립트 6개(`check-public.sh`는 시연 DB를 만든 뒤 시연 문 8081에) 모두 빈 DB에서 통과. 깨진 곳 하나: `check-admin.sh` 17단계가 개발 DB의 기존 주문을 읽었음 → 검증 고객 주문을 직접 넣고 끝나면 지움
+- 이관 비교 2개는 CI에서 뺌: 기준 파일이 로컬 개발 DB 재고 값이라 빈 DB에서는 재고 표시가 다름 → 로컬 확인으로 남김
+- `phpunit.dist.xml`의 커버리지 보고 설정 삭제: 커버리지 도구가 없어 매번 경고가 났고 `failOnWarning` 때문에 다 통과해도 종료 코드 1이었음(로컬도 같았는데 출력만 보고 몰랐음)
+- 검사 통과를 머지 조건으로 거는 설정(branch protection)은 하지 않음(저장소 설정, 사용자 결정 사항)
 
 ### Task 5: README 완성과 이관 기록 보완
 

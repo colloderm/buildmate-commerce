@@ -9,7 +9,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, phase7/ci]   # TEMP: phase7/ci는 만드는 동안 확인용, PR 전에 지운다
+    branches: [main]
 
 # 같은 PR(브랜치)에 새로 푸시하면 앞의 실행은 취소한다
 concurrency:
