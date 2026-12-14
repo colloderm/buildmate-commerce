@@ -20,7 +20,7 @@ final class ProductQuestions
     public const MIN_CONTENT = 5;
     public const MAX_CONTENT = 1000;
     public const MAX_ANSWER  = 1000;
-    public const LIST_LIMIT  = 20;   // 상세에 보이는 수 (리뷰와 같다)
+    public const LIST_LIMIT  = 20;   // 상세 한 쪽에 보이는 수 (리뷰와 같다)
 
     /** "산 사람"으로 세는 주문 상품 상태 = 결제 완료부터 구매확정까지 */
     public const BUYER_STATUSES = [
@@ -81,22 +81,29 @@ final class ProductQuestions
     }
 
     /**
-     * 상세 화면 목록. $viewerId = 보는 회원(비로그인 null): 비공개 질문은 쓴 사람에게만 내용과 답변을 준다
+     * 상세 화면 목록 한 쪽 (9단계 Task 3에서 쪽 나누기). $viewerId = 보는 회원(비로그인 null): 비공개 질문은 쓴 사람에게만 내용과 답변을 준다
+     * $page는 Pagination::page로 거른 값. 마지막 쪽보다 크면 마지막 쪽을 준다 (없는 쪽에 빈 목록 대신).
+     * 번호 먼저 찾기: (product_id, id) 인덱스만으로 그 쪽 번호 20개를 찾고, 그 20개만 회원 이름과 함께 읽는다 → 뒤쪽도 느려지지 않는다
      *
-     * @return array{total: int, questions: list<array{id: int, initial: string, created_at: string, private: bool, mine: bool,
+     * @return array{total: int, page: int, pages: int, questions: list<array{id: int, initial: string, created_at: string, private: bool, mine: bool,
      *               content: string|null, answered: bool, answer: string|null, answered_at: string|null}>}
      */
-    public function forProduct(int $productId, ?int $viewerId): array
+    public function forProduct(int $productId, ?int $viewerId, int $page = 1): array
     {
         $total = $this->db->table('product_questions')->where('product_id', $productId)->countAllResults();
-        // shortcut: 최근 20건만(쪽 나누기 없음, 리뷰와 같다). 질문이 많은 상품이 생기면 page를 붙인다
-        $rows = $total === 0 ? [] : $this->db->table('product_questions q')
+        $pages = max(1, (int) ceil($total / self::LIST_LIMIT));
+        $page  = min(max(1, $page), $pages);
+
+        $ids = $total === 0 ? [] : array_column($this->db->table('product_questions')->select('id')
+            ->where('product_id', $productId)
+            ->orderBy('id', 'DESC')->limit(self::LIST_LIMIT, ($page - 1) * self::LIST_LIMIT)->get()->getResultArray(), 'id');
+        $rows = $ids === [] ? [] : $this->db->table('product_questions q')
             ->select('q.id, q.member_id, q.content, q.is_private, q.answer, q.answered_at, q.created_at, m.name')
             ->join('members m', 'm.id = q.member_id')
-            ->where('q.product_id', $productId)
-            ->orderBy('q.id', 'DESC')->limit(self::LIST_LIMIT)->get()->getResultArray();
+            ->whereIn('q.id', $ids)
+            ->orderBy('q.id', 'DESC')->get()->getResultArray();
 
-        return ['total' => $total, 'questions' => array_map(static function (array $row) use ($viewerId): array {
+        return ['total' => $total, 'page' => $page, 'pages' => $pages, 'questions' => array_map(static function (array $row) use ($viewerId): array {
             $private = (int) $row['is_private'] === 1;
             $mine    = $viewerId !== null && (int) $row['member_id'] === $viewerId;
             $visible = ! $private || $mine;

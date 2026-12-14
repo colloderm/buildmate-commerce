@@ -158,6 +158,22 @@ final class ProductQuestionsTest extends CIUnitTestCase
         $this->assertSame('질문 20번입니다', $list['questions'][19]['content']);
     }
 
+    /** 9단계 Task 3: 쪽 나누기. 2쪽에 나머지, 쪽 수, 너무 큰 쪽은 마지막 쪽 */
+    public function test_second_page_has_the_rest_and_too_big_pages_clamp_to_the_last(): void
+    {
+        $author = $this->purchase($this->database, $this->productId, 'author@test.local');
+        for ($i = 22; $i >= 1; $i--) {
+            $this->question($this->database, $this->productId, $author, "질문 {$i}번입니다");
+        }
+
+        $second = $this->questions->forProduct($this->productId, null, 2);
+        $this->assertSame([2, 2], [$second['page'], $second['pages']]);
+        $this->assertSame(['질문 21번입니다', '질문 22번입니다'], array_column($second['questions'], 'content'));
+
+        $this->assertSame(2, $this->questions->forProduct($this->productId, null, 999)['page'], '없는 쪽은 마지막 쪽');
+        $this->assertSame([1, 1], array_values(array_intersect_key($this->questions->forProduct($this->reviewProduct($this->database, '빌드메이트랩', '질문 없는 상품'), null, 5), ['page' => 0, 'pages' => 0])), '질문이 없으면 1쪽/1쪽');
+    }
+
     // ----- 답변 -----
 
     public function test_answer_saves_with_a_log_and_the_same_text_changes_nothing(): void

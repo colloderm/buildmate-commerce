@@ -156,4 +156,64 @@ final class ProductQuestionsPageTest extends CIUnitTestCase
         $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt; 되나요?', $body);
         $this->assertStringContainsString('&lt;b&gt;됩니다&lt;/b&gt;', $body);
     }
+
+    // ===== 9단계 Task 3: 리뷰·Q&A 쪽 번호 (구현보다 먼저 썼다) =====
+
+    /** 리뷰 21개·질문 21개(가장 오래된 질문은 비공개). 오래된 것부터 넣어 1번이 가장 오래된 글 */
+    private function seedPages(): void
+    {
+        $author = $this->purchase($this->database, $this->productId, 'author@test.local');
+        for ($i = 1; $i <= 21; $i++) {
+            $this->review($this->database, $this->productId, "r{$i}@test.local", "회원{$i}", 5, "리뷰 {$i}번 내용", [
+                'created_at' => date('Y-m-d H:i:s', strtotime('2026-12-01') + $i * 60),
+            ]);
+            $this->question($this->database, $this->productId, $author, "질문 {$i}번 내용", $i === 1);
+        }
+    }
+
+    public function test_reviews_and_questions_page_separately_and_keep_each_others_page(): void
+    {
+        $this->seedPages();
+        $id = $this->productId;
+
+        $first = $this->body($this->get("/products/{$id}"));
+        $this->assertSame(40, substr_count($first, '<li class="review'), '1쪽은 리뷰 20 + 질문 20');
+        $this->assertStringContainsString("href=\"/products/{$id}?review_page=2#reviews\"", $first);
+        $this->assertStringContainsString("href=\"/products/{$id}?qna_page=2#qna\"", $first);
+
+        $both = $this->body($this->get("/products/{$id}?review_page=2&qna_page=2"));
+        $this->assertStringContainsString('리뷰 1번 내용', $both);
+        $this->assertStringNotContainsString('리뷰 2번 내용', $both);
+        $this->assertStringContainsString('비공개 질문입니다.', $both, '2쪽에서도 비공개 질문은 가려진다');
+        $this->assertStringNotContainsString('질문 1번 내용', $both);
+        $this->assertStringNotContainsString('질문 2번 내용', $both);
+        // 리뷰 1쪽으로 가는 링크는 Q&A 2쪽을, Q&A 1쪽으로 가는 링크는 리뷰 2쪽을 그대로 둔다
+        $this->assertStringContainsString("href=\"/products/{$id}?qna_page=2#reviews\"", $both);
+        $this->assertStringContainsString("href=\"/products/{$id}?review_page=2#qna\"", $both);
+    }
+
+    public function test_odd_page_numbers_fall_back_safely(): void
+    {
+        $this->seedPages();
+        $id = $this->productId;
+
+        $odd = $this->body($this->get("/products/{$id}?review_page=abc&qna_page[]=2"));
+        $this->assertStringContainsString('리뷰 21번 내용', $odd, '글자·배열 쪽 번호는 1쪽');
+        $this->assertStringContainsString('질문 21번 내용', $odd);
+
+        $big = $this->body($this->get("/products/{$id}?review_page=999999999999&qna_page=50"));
+        $this->assertStringContainsString('리뷰 1번 내용', $big, '없는 쪽은 마지막 쪽');
+        $this->assertStringNotContainsString('리뷰 21번 내용', $big);
+        $this->assertStringContainsString('비공개 질문입니다.', $big);
+    }
+
+    public function test_twenty_or_fewer_shows_no_pager(): void
+    {
+        $author = $this->purchase($this->database, $this->productId, 'author@test.local');
+        $this->question($this->database, $this->productId, $author, '질문 하나입니다');
+
+        $body = $this->body($this->get("/products/{$this->productId}"));
+        $this->assertStringNotContainsString('qna_page=', $body);
+        $this->assertStringNotContainsString('review_page=', $body);
+    }
 }

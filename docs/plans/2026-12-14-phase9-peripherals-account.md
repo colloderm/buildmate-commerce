@@ -95,9 +95,17 @@
 
 **Files:** `Controllers/Products::show`(쪽 번호, `Pagination::page` 공용), `ProductQuestions::forProduct`(쪽), `Views/products/show.php`·`_questions.php`, shop.css, 테스트
 
-- [ ] **Step 1:** 테스트 먼저: 21번째 리뷰·질문이 2쪽에, 비공개 가림은 2쪽도 같음, 이상한 쪽 번호는 1쪽, 리뷰·Q&A 쪽은 서로 안 섞임
-- [ ] **Step 2:** `frontend-design` 스킬 → 구현 → 대량 데이터에서도 번호 먼저 찾기(EXPLAIN) → 상세 비교 차이 0 확인
+- [x] **Step 1:** 테스트 먼저: 21번째 리뷰·질문이 2쪽에, 비공개 가림은 2쪽도 같음, 이상한 쪽 번호는 1쪽, 리뷰·Q&A 쪽은 서로 안 섞임
+- [x] **Step 2:** `frontend-design` 스킬 → 구현 → 대량 데이터에서도 번호 먼저 찾기(EXPLAIN) → 상세 비교 차이 0 확인
 - [ ] **Step 3:** 작업 보고 → 커밋·PR (`feat: 상세 리뷰·Q&A 더 보기`)
+
+**실제로 달라진 점 (Task 3):**
+- "더 보기" 링크 대신 **공용 쪽 번호**(`_pager.php`, 10개 묶음): 목록·관리자 화면과 같은 모양·동작, JS 없음. 한 쪽뿐이면 안 보인다.
+- 주소는 `?review_page=N#reviews`, `?qna_page=N#qna` (계획서의 `?reviews=`·`?qna=` 대신: `qna`는 이미 질문 결과 안내 코드). 한 구역의 쪽 링크는 다른 구역의 쪽을 유지한다 (`Products::sectionPageUrl`).
+- 이상한 쪽 번호(글자·배열)는 1쪽, 마지막보다 크면 마지막 쪽(`Pagination::page` + 마지막 쪽으로 자름).
+- 번호 먼저 찾기: 리뷰 (product_id, is_hidden, created_at), 질문 (product_id, id) 인덱스만으로 20개 번호 → EXPLAIN 둘 다 `Using index`(Backward index scan).
+- `ProductQuestions::forProduct(상품, 보는 회원, 쪽)`이 page·pages를 함께 돌려준다. Q&A 아래 "최근 20개까지 보입니다" 문구는 뺐다.
+- 상세 이관 비교 차이 0 (샘플 상품은 20개를 넘지 않음). 브라우저 확인은 개발 DB 상품 4에 시뮬레이션 리뷰·질문 25개씩 넣었다가 지웠다.
 
 ### Task 4: 마이페이지 내 질문과 답변 메일
 
