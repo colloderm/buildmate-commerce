@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\Mail\Mailer;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use Throwable;
@@ -14,6 +15,8 @@ use Throwable;
  * - 상세 목록: 최근 20건 + 전체 수. 비공개 질문은 쓴 사람에게만 내용·답변, 다른 사람에게는 가린다(답변 여부·날짜·이름 첫 글자는 보인다)
  * - 답변(관리자): 1 ~ 1,000자, 고치면 덮어쓴다. 질문 줄을 잠그고 → 바뀐 때만 저장 + 작업 로그를 같은 트랜잭션으로
  *   (리뷰 답변 ReviewModeration::reply와 같은 규칙)
+ * - 답변 메일(9단계 Task 4): 처음 답변할 때만 커밋 뒤 질문한 회원에게(시뮬레이션 파일 보관함). 고친 답변은 안 보낸다.
+ *   메일은 남에게 보일 수 있고 비공개 질문일 수도 있어 질문·답변 내용은 넣지 않고 주소만. 실패해도 답변은 남고 로그만 남긴다
  */
 final class ProductQuestions
 {
@@ -37,6 +40,7 @@ final class ProductQuestions
     public function __construct(
         private readonly BaseConnection $db,
         private readonly AdminActivity $activity,
+        private readonly Mailer $mailer,
     ) {
     }
 
@@ -140,7 +144,7 @@ final class ProductQuestions
         $this->db->transBegin();
         try {
             // 잠그는 이유: 두 관리자가 동시에 답하면 둘 다 옛 답변을 읽고 로그 before가 어긋난다. 잠그면 뒤 사람은 앞 사람 답변을 본다
-            $row = $this->db->query('SELECT answer FROM product_questions WHERE id = ? FOR UPDATE', [$questionId])->getRowArray();
+            $row = $this->db->query('SELECT answer, member_id, product_id FROM product_questions WHERE id = ? FOR UPDATE', [$questionId])->getRowArray();
             if ($row === null) {
                 throw PageNotFoundException::forPageNotFound('없는 질문입니다.');
             }
@@ -154,11 +158,36 @@ final class ProductQuestions
                 ->update(['answer' => $answer, 'answered_at' => $now, 'answered_by' => $adminId, 'updated_at' => $now]);
             $this->activity->record($adminId, 'question.answer', 'question', $questionId, ['answer' => $row['answer']], ['answer' => $answer]);
             $this->db->transCommit();
-
-            return true;
         } catch (Throwable $e) {
             $this->db->transRollback();
             throw $e;
+        }
+
+        // 커밋 뒤에 보낸다: 메일이 실패해도 답변을 되돌리지 않고, 커밋 전에 보냈다가 롤백되는 일도 없다
+        if ($row['answer'] === null) {
+            $this->mailAnswered((int) $row['member_id'], (int) $row['product_id'], $questionId);
+        }
+
+        return true;
+    }
+
+    /** 처음 답변 안내 메일. 실패는 답변에 영향을 주지 않고 로그만 남긴다 (적립금 소멸 안내와 같은 방식) */
+    private function mailAnswered(int $memberId, int $productId, int $questionId): void
+    {
+        try {
+            $member  = $this->db->table('members')->select('email, name')->where('id', $memberId)->get()->getRowArray();
+            $product = $this->db->table('products')->select('name')->where('id', $productId)->get()->getRowArray();
+            $this->mailer->send($member['email'], '[BuildMate] 상품 Q&A에 답변이 달렸습니다', implode("\n", [
+                "{$member['name']}님, 남기신 상품 질문에 BuildMate 답변이 달렸습니다.",
+                '',
+                "상품: {$product['name']}",
+                '답변 보기: ' . rtrim((string) getenv('APP_URL'), '/') . "/products/{$productId}#qna",
+                '',
+                '질문과 답변 내용은 로그인한 뒤 상품 화면에서 볼 수 있습니다.',
+                '(BuildMate 포트폴리오의 시뮬레이션 메일입니다)',
+            ]));
+        } catch (Throwable $e) {
+            log_message('error', "상품 Q&A 답변 메일 실패 (질문 {$questionId}): {$e->getMessage()}");
         }
     }
 }

@@ -536,6 +536,7 @@ pass "산 회원 비공개 질문 → 303 Q&A 구역(토큰 없음 403), 쓴 사
 # 35. 운영자가 관리자 Q&A 목록에서 바로 답변 → 303으로 같은 목록, 작업 로그 1줄. 쓴 회원 상세에 답변, 비로그인에는 답변도 가림
 next; areq GET "/admin/questions?days=0"
 grep -qF "data-question=\"${QID}\"" "$BODY" || fail "관리자 Q&A 목록(답변 대기)에 질문이 없음"
+MAILS_BEFORE=$(mails)   # 9단계 Task 4: 처음 답변하면 질문한 회원에게 안내 메일 1통
 areq POST "/admin/questions/${QID}/answer" --data-urlencode "csrf_test_name=$(field csrf_test_name)" \
     --data-urlencode "answer=${QNA_ANSWER}" --data-urlencode "return=/admin/questions?days=0"
 [ "$STATUS" = 303 ] && [[ "$(location)" == */admin/questions\?days=0 ]] || fail "답변 뒤 303으로 같은 목록에 가야 함: ${STATUS} $(location)"
@@ -546,5 +547,19 @@ grep -qF "$QNA_ANSWER" "$BODY" || fail "쓴 회원에게 답변이 보여야 함
 curl -s -o "$BODY" "${BASE}/products/${PID}"
 ! grep -qF "$QNA_ANSWER" "$BODY" || fail "비로그인에게 비공개 질문의 답변이 보이면 안 됨"
 pass "관리자 목록에서 답변 → 303 같은 목록, 로그 1줄, 쓴 회원에게만 답변"
+
+# 36. (9단계 Task 4) 처음 답변 → 질문한 회원에게 메일 1통(상품 주소만, 질문·답변 내용 없음). 답변을 고치면 메일이 늘지 않는다.
+#     마이페이지 "내 질문"에 그 상품이 "답변 완료"로 보인다
+next; [ "$(mails)" = $((MAILS_BEFORE + 1)) ] || fail "처음 답변 뒤 메일이 1통 늘어야 함: ${MAILS_BEFORE} → $(mails)"
+QNA_MAIL=$(grep -l -F "To: ${TEST_EMAIL}" "$MAIL_DIR"/*.txt | xargs grep -l -F '상품 Q&A에 답변이 달렸습니다' | head -n 1)
+[ -n "$QNA_MAIL" ] && grep -qF "/products/${PID}#qna" "$QNA_MAIL" || fail "답변 안내 메일에 상품 Q&A 주소가 없음"
+! grep -qF "$QNA_TEXT" "$QNA_MAIL" && ! grep -qF "$QNA_ANSWER" "$QNA_MAIL" || fail "답변 안내 메일에 질문·답변 내용이 들어가면 안 됨"
+areq GET "/admin/questions?days=0&state=all"
+areq POST "/admin/questions/${QID}/answer" --data-urlencode "csrf_test_name=$(field csrf_test_name)" \
+    --data-urlencode "answer=${QNA_ANSWER} (고침)" --data-urlencode "return=/admin/questions?days=0&state=all"
+[ "$STATUS" = 303 ] && [ "$(mails)" = $((MAILS_BEFORE + 1)) ] || fail "답변을 고치면 메일이 늘지 않아야 함: ${STATUS} $(mails)"
+jreq GET /mypage.php
+grep -qF "/products/${PID}#qna" "$BODY" && grep -qF '답변 완료' "$BODY" || fail "마이페이지 내 질문에 상품 링크·답변 완료가 없음"
+pass "처음 답변 메일 1통(주소만, 내용 없음), 고친 답변은 메일 없음, 마이페이지 내 질문 답변 완료"
 
 echo "ALL CHECKS PASSED"

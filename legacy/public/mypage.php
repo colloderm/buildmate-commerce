@@ -6,6 +6,7 @@
  * - 장바구니 요약: 담긴 상품 종류 수
  * - 최근 주문 3건과 적립금 잔액 (3단계 Task 7). 주문 내역 전체·취소·구매 확정은 CI4 화면(/orders)으로 보낸다
  * - 저장한 견적 최근 3개 (5단계 Task 10). 읽기만 한다: 저장·삭제는 CI4 화면(/builder, /builder/saved)에서
+ * - 내 질문 최근 5개 (9단계 Task 4). 질문·답변 내용은 상품 화면 Q&A에서 본다(여기는 상품·답변 상태·날짜만)
  */
 require_once __DIR__ . '/../inc/bootstrap.php';
 
@@ -51,6 +52,22 @@ $recent_builds = $stmt->fetchAll();
 $stmt = db()->prepare('SELECT COUNT(*) FROM builds WHERE member_id = ?');
 $stmt->execute([$member['id']]);
 $build_count = (int) $stmt->fetchColumn();
+
+// 내 질문 최근 5개와 전체 수 (9단계 Task 4). 표는 CI4 마이그레이션 product_questions. member_id 인덱스(외래 키)로 찾는다
+// 판매 중지 상품은 상세가 404라 링크를 빼고 이름만 보여 준다
+$stmt = db()->prepare(
+    'SELECT q.product_id, q.answer IS NOT NULL AS answered, q.created_at, p.name, p.status
+       FROM product_questions q
+       JOIN products p ON p.id = q.product_id
+      WHERE q.member_id = ?
+      ORDER BY q.id DESC
+      LIMIT 5'
+);
+$stmt->execute([$member['id']]);
+$recent_questions = $stmt->fetchAll();
+$stmt = db()->prepare('SELECT COUNT(*) FROM product_questions WHERE member_id = ?');
+$stmt->execute([$member['id']]);
+$question_count = (int) $stmt->fetchColumn();
 
 $page_title = '마이페이지';
 require __DIR__ . '/../inc/layout_header.php';
@@ -123,6 +140,31 @@ require __DIR__ . '/../inc/layout_header.php';
                     <?php endforeach; ?>
                 </ul>
                 <a class="btn ghost" href="/builder/saved">전체 보기 (<?= $build_count ?>개)</a>
+            <?php endif; ?>
+        </section>
+
+        <section class="panel">
+            <h2>내 질문</h2>
+            <?php if ($recent_questions === []): ?>
+                <p class="panel-figure">남긴 질문이 없습니다.</p>
+                <p>산 상품의 상세 화면 아래 "상품 Q&amp;A"에서 질문할 수 있습니다. 답변이 달리면 메일로 알려 드립니다.</p>
+            <?php else: ?>
+                <ul class="mini-orders">
+                    <?php foreach ($recent_questions as $question): ?>
+                        <li>
+                            <?php if ($question['status'] === 'on_sale'): ?>
+                                <a href="/products/<?= (int) $question['product_id'] ?>#qna"><?= e($question['name']) ?></a>
+                            <?php else: ?>
+                                <span><?= e($question['name']) ?></span>
+                            <?php endif; ?>
+                            <span><?= (int) $question['answered'] === 1 ? '답변 완료' : '답변 대기' ?></span>
+                            <span class="amount"><?= e(date('Y.m.d', strtotime($question['created_at']))) ?></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php if ($question_count > count($recent_questions)): ?>
+                    <p>최근 <?= count($recent_questions) ?>개만 보입니다 (전체 <?= $question_count ?>개).</p>
+                <?php endif; ?>
             <?php endif; ?>
         </section>
     </div>

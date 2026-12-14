@@ -42,10 +42,19 @@ final class AdminQuestionsTest extends CIUnitTestCase
         $this->database  = db_connect();
         $this->productId = $this->reviewProduct($this->database, '빌드메이트랩', '시뮬레이션 그래픽카드');
         $this->buyerId   = $this->purchase($this->database, $this->productId, 'kim.buyer@test.local', 'paid', '김구매');
+        // 9단계 Task 4: 처음 답변하면 메일이 나간다. 테스트에서 진짜 보관함(writable/mail)에 파일이 쌓이지 않게 아무것도 안 하는 메일러로
+        \Config\Services::injectMock('mailer', new class () implements \App\Services\Mail\Mailer {
+            public function send(string $to, string $subject, string $body): void
+            {
+            }
+        });
+        \Config\Services::resetSingle('productQuestions');
     }
 
     protected function tearDown(): void
     {
+        \Config\Services::resetSingle('mailer');
+        \Config\Services::resetSingle('productQuestions');
         ResetTables::clear(Db::connect(getenv('DB_TEST_NAME')));
         parent::tearDown();
     }

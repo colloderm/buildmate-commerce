@@ -3,6 +3,7 @@
 namespace Tests\Services;
 
 use App\Services\AdminActionRejected;
+use App\Services\Mail\Mailer;
 use App\Services\ProductQuestions;
 use App\Services\QuestionRejected;
 use BuildMate\Shared\Db;
@@ -21,6 +22,7 @@ use Tests\Support\ReviewFixture;
  * - 내용: 앞뒤 공백을 뺀 5 ~ 1,000자. 거부되면 아무것도 저장되지 않는다
  * - 상세 목록: 최근 20건 + 전체 수. 비공개 질문은 쓴 사람에게만 내용·답변이 보이고, 다른 사람(비로그인 포함)에게는 가린다
  * - 답변: 1 ~ 1,000자, 고치면 덮어쓴다. 바뀐 때만 저장 + 작업 로그(question.answer)를 같은 트랜잭션으로
+ * - 답변 메일(9단계 Task 4): 처음 답변할 때만 커밋 뒤 질문한 회원에게. 내용은 넣지 않고 주소만. 메일이 실패해도 답변은 남는다
  */
 final class ProductQuestionsTest extends CIUnitTestCase
 {
@@ -33,6 +35,8 @@ final class ProductQuestionsTest extends CIUnitTestCase
 
     private BaseConnection $database;
     private ProductQuestions $questions;
+    /** 보낸 메일 [받는 사람, 제목, 본문] (가짜 메일러가 쌓는다) */
+    private array $sent = [];
     private int $productId;
 
     protected function setUp(): void
@@ -41,7 +45,18 @@ final class ProductQuestionsTest extends CIUnitTestCase
 
         ResetTables::clear(Db::connect(getenv('DB_TEST_NAME')));
         $this->database  = db_connect();
-        $this->questions = Services::productQuestions(false);
+        $this->sent      = [];
+        $sent            = &$this->sent;
+        $this->questions = new ProductQuestions($this->database, Services::adminActivity(false), new class ($sent) implements Mailer {
+            public function __construct(private array &$sent)
+            {
+            }
+
+            public function send(string $to, string $subject, string $body): void
+            {
+                $this->sent[] = [$to, $subject, $body];
+            }
+        });
         $this->productId = $this->reviewProduct($this->database, '빌드메이트랩', '시뮬레이션 그래픽카드');
     }
 
@@ -198,6 +213,44 @@ final class ProductQuestionsTest extends CIUnitTestCase
         $this->assertSame(['answer' => null], json_decode($logs[0]['before_data'], true));
         $this->assertSame(['answer' => '3년으로 늘어납니다.'], json_decode($logs[0]['after_data'], true));
         $this->assertSame(['answer' => '3년으로 늘어납니다.'], json_decode($logs[1]['before_data'], true));
+    }
+
+    // ----- 답변 메일 (9단계 Task 4) -----
+
+    public function test_first_answer_mails_the_asker_once_without_the_texts(): void
+    {
+        $adminId    = Services::adminAccounts(false)->create(null, 'op@test.local', '운영자', 'operator', 'admin-pass-1234');
+        $author     = $this->purchase($this->database, $this->productId, 'author@test.local', 'paid', '김질문');
+        $questionId = $this->question($this->database, $this->productId, $author, '비공개로 묻는 배송 주소 질문입니다', true);
+
+        $this->questions->answer($adminId, $questionId, '내일 출고됩니다.');
+        $this->questions->answer($adminId, $questionId, '내일 오전에 출고됩니다.');   // 고친 답변은 메일 없음
+
+        $this->assertCount(1, $this->sent);
+        [$to, $subject, $body] = $this->sent[0];
+        $this->assertSame('author@test.local', $to);
+        $this->assertStringContainsString('답변', $subject);
+        $this->assertStringContainsString("/products/{$this->productId}#qna", $body);
+        $this->assertStringContainsString('시뮬레이션 그래픽카드', $body);
+        $this->assertStringNotContainsString('배송 주소', $body, '질문 내용은 메일에 넣지 않는다');
+        $this->assertStringNotContainsString('출고', $body, '답변 내용도 넣지 않는다');
+    }
+
+    public function test_answer_is_kept_even_if_the_mail_fails(): void
+    {
+        $adminId    = Services::adminAccounts(false)->create(null, 'op@test.local', '운영자', 'operator', 'admin-pass-1234');
+        $author     = $this->purchase($this->database, $this->productId, 'author@test.local');
+        $questionId = $this->question($this->database, $this->productId, $author, '메일 실패 확인 질문입니다');
+        $failing    = new ProductQuestions($this->database, Services::adminActivity(false), new class () implements Mailer {
+            public function send(string $to, string $subject, string $body): void
+            {
+                throw new \RuntimeException('메일 보관함에 쓸 수 없음');
+            }
+        });
+
+        $this->assertTrue($failing->answer($adminId, $questionId, '답변은 남아야 합니다.'));
+        $this->assertSame('답변은 남아야 합니다.', $this->database->table('product_questions')->where('id', $questionId)->get()->getRow()->answer);
+        $this->assertSame(1, $this->database->table('admin_action_logs')->where('action', 'question.answer')->countAllResults());
     }
 
     public function test_answer_must_be_1_to_1000_characters(): void
