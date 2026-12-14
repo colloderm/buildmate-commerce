@@ -98,14 +98,14 @@ next; get /
 grep -q 'class="site-head"' "$BODY" && grep -q 'class="site-foot"' "$BODY" || fail "메인에 공통 머리글·바닥글이 없음"
 pass "메인 200, 공통 머리글·바닥글"
 
-# 2. 카테고리 7개가 메뉴 순서대로 슬롯에 나온다
+# 2. 카테고리 8개가 메뉴 순서대로 슬롯에 나온다 (9단계 Task 1: 주변장치 추가)
 next; NAMES=$(pick '<span class="name">[^<]+' 's/.*>//')
-[ "$NAMES" = "CPU,메인보드,메모리,그래픽카드,저장장치,파워,케이스" ] || fail "슬롯 카테고리 순서가 다름: $NAMES"
-pass "슬롯 카테고리 7개 순서"
+[ "$NAMES" = "CPU,메인보드,메모리,그래픽카드,저장장치,파워,케이스,주변장치" ] || fail "슬롯 카테고리 순서가 다름: $NAMES"
+pass "슬롯 카테고리 8개 순서"
 
-# 3. 슬롯의 상품 수는 판매 중 상품만 센다 (파워 5개 중 1개는 숨김 → 4)
+# 3. 슬롯의 상품 수는 판매 중 상품만 센다 (파워 5개 중 1개, 주변장치 10개 중 1개는 숨김)
 next; COUNTS=$(pick '<span class="count">상품 [0-9]+개' 's/[^0-9]//g')
-[ "$COUNTS" = "6,6,5,6,6,4,5" ] || fail "슬롯 상품 수가 다름: $COUNTS"
+[ "$COUNTS" = "6,6,5,6,6,4,5,9" ] || fail "슬롯 상품 수가 다름: $COUNTS"
 pass "슬롯 상품 수 (숨김 제외): $COUNTS"
 
 # 4. 신상품 8개, 가장 최근 상품이 먼저 나온다
@@ -146,18 +146,20 @@ pass "로그인 화면 레이아웃·폼"
 
 # ===== Task 3: 상품 목록·검색 (/products) =====
 
-# 11. 전체 상품: 판매 중 38개, 한 페이지 20개
+# 11. 전체 상품: 판매 중 47개(9단계 주변장치 9개 포함), 한 페이지 20개
 next; get /products
 [ "$STATUS" = 200 ] || fail "/products가 200이어야 함"
-[ "$(total)" = 38 ] && [ "$(rows)" -eq 20 ] || fail "전체 38개·1페이지 20줄이어야 함: total=$(total) rows=$(rows)"
-pass "전체 상품 38개, 1페이지 20줄"
+[ "$(total)" = 47 ] && [ "$(rows)" -eq 20 ] || fail "전체 47개·1페이지 20줄이어야 함: total=$(total) rows=$(rows)"
+pass "전체 상품 47개, 1페이지 20줄"
 
-# 12. 2페이지에는 나머지 18개, 페이지 링크는 정렬을 유지한다
+# 12. 2페이지 20개·3페이지 나머지 7개, 페이지 링크는 정렬을 유지한다
 next; get '/products?page=2'
-[ "$(rows)" -eq 18 ] || fail "2페이지는 18줄이어야 함: $(rows)"
+[ "$(rows)" -eq 20 ] || fail "2페이지는 20줄이어야 함: $(rows)"
+get '/products?page=3'
+[ "$(rows)" -eq 7 ] || fail "3페이지는 7줄이어야 함: $(rows)"
 getq /products sort=price_desc
 grep -q 'href="/products?sort=price_desc&amp;page=2"' "$BODY" || fail "페이지 링크가 정렬(price_desc)을 유지하지 않음"
-pass "2페이지 18줄, 페이지 링크가 정렬 유지"
+pass "2페이지 20줄·3페이지 7줄, 페이지 링크가 정렬 유지"
 
 # 13. 카테고리 필터: 그래픽카드 6개, 메뉴에서 강조, 신상품순 첫 줄
 next; get '/products?category=gpu'
@@ -185,7 +187,7 @@ pass "정렬 (낮은 가격순, 높은 가격순, 이름순)"
 # 16. 허용 목록에 없는 정렬 값은 SQL에 들어가지 않고 기본(신상품순)이 된다
 next; getq /products category=gpu 'sort=id;DROP TABLE products'
 [ "$STATUS" = 200 ] && [ "$(first_row)" = "지포스 RTX 4070 SUPER 벤투스 2X OC D6X 12GB" ] || fail "잘못된 정렬 값이 기본 정렬로 처리되지 않음"
-get /products; [ "$(total)" = 38 ] || fail "상품이 그대로 38개여야 함"
+get /products; [ "$(total)" = 47 ] || fail "상품이 그대로 47개여야 함"
 pass "정렬 값 주입 → 기본 정렬, 상품 테이블 그대로"
 
 # 17. 없는 카테고리는 404

@@ -16,6 +16,8 @@ use RuntimeException;
  *
  * 항목은 설계 5.1의 호환성 규칙 5개(소켓, 메모리 규격, 파워 용량, 폼팩터, 그래픽카드 길이)를 검사할 수 있는 최소한이다.
  * 8단계 Task 4: 카테고리마다 상세 스펙 3~5개(필터 아님, 보여 주기만)를 기존 항목 뒤에 더했다. 숫자는 정수만 저장하므로 클럭은 MHz, 속도는 MB/s.
+ * 9단계 Task 1: 주변장치는 키보드·마우스가 한 카테고리다. "종류"로 나누고, 종류별 항목(스위치·배열·키 수 / DPI·무게·버튼·센서)은
+ * 다른 종류 상품에 값을 넣지 않는다 → 필터는 값 없는 상품을 그 필터에서 빼므로(5단계 Task 6) "적축"을 고르면 마우스가 빠진다.
  * 샘플 안에 이미 호환성 확인용 조합이 있다: AM5 CPU + B650 보드(맞음), DDR4 메모리 + DDR5 보드(안 맞음),
  * 코어 울트라5 245K(LGA1851, 맞는 보드 없음), 앱코 G30(그래픽카드 300mm까지) + RTX 4070 Ti SUPER(307mm, 안 맞음).
  */
@@ -88,6 +90,19 @@ class SpecSeeder extends Seeder
             ['case.fans', '기본 팬', 'number', '개', false, false, null, []],
             ['case.side_panel', '측면 패널', 'option', null, false, false, null, ['강화유리', '메시', '일반']],
         ],
+        'peripheral' => [
+            ['peripheral.kind', '종류', 'option', null, false, true, null, ['키보드', '마우스']],
+            ['peripheral.connection', '연결 방식', 'option', null, false, true, null, ['유선', '무선', '유·무선']],
+            ['peripheral.switch', '스위치', 'option', null, false, true, null, ['적축', '갈축', '청축', '무접점']],
+            ['peripheral.layout', '배열', 'option', null, false, true, null, ['풀배열', '텐키리스', '미니']],
+            ['peripheral.dpi', '최대 DPI', 'number', 'DPI', false, true, ['op' => 'min', 'values' => [16000, 26000]], []],
+            ['peripheral.weight', '무게', 'number', 'g', false, true, ['op' => 'max', 'values' => [60, 80]], []],
+            ['peripheral.keys', '키 수', 'number', '개', false, false, null, []],
+            ['peripheral.lighting', '조명', 'option', null, false, false, null, ['RGB', '단색', '없음']],
+            ['peripheral.buttons', '버튼 수', 'number', '개', false, false, null, []],
+            ['peripheral.sensor', '센서', 'option', null, false, false, null, ['HERO 2', 'Focus Pro 30K', 'PAW3395', '광학']],
+            ['peripheral.battery', '배터리', 'option', null, false, false, null, ['내장 충전식', '없음(유선)']],
+        ],
     ];
 
     /** [브랜드, 이름, [항목 코드 => 선택지 이름 | 선택지 이름 목록 | 숫자]] (시뮬레이션 값) */
@@ -138,6 +153,18 @@ class SpecSeeder extends Seeder
         ['NZXT', 'H5 Flow 블랙', ['case.form_factor' => ['ATX', 'Micro-ATX', 'Mini-ITX'], 'case.gpu_max' => 365, 'case.size' => '미들타워', 'case.cooler_max' => 165, 'case.fans' => 2, 'case.side_panel' => '강화유리']],
         ['앱코', 'G30 트루포스 미들타워 블랙', ['case.form_factor' => ['ATX', 'Micro-ATX', 'Mini-ITX'], 'case.gpu_max' => 300, 'case.size' => '미들타워', 'case.cooler_max' => 160, 'case.fans' => 4, 'case.side_panel' => '강화유리']],
         ['쿨러마스터', 'MasterBox Q300L', ['case.form_factor' => ['Micro-ATX', 'Mini-ITX'], 'case.gpu_max' => 360, 'case.size' => '미니타워', 'case.cooler_max' => 157, 'case.fans' => 1, 'case.side_panel' => '메시']],
+        // 주변장치: 키보드
+        ['로지텍', 'G PRO X TKL 무선 게이밍 키보드', ['peripheral.kind' => '키보드', 'peripheral.connection' => '유·무선', 'peripheral.switch' => '갈축', 'peripheral.layout' => '텐키리스', 'peripheral.keys' => 87, 'peripheral.lighting' => 'RGB', 'peripheral.battery' => '내장 충전식']],
+        ['앱코', 'K660 청축 게이밍 키보드', ['peripheral.kind' => '키보드', 'peripheral.connection' => '유선', 'peripheral.switch' => '청축', 'peripheral.layout' => '풀배열', 'peripheral.keys' => 104, 'peripheral.lighting' => 'RGB', 'peripheral.battery' => '없음(유선)']],
+        ['레오폴드', 'FC900R PD 그레이 갈축', ['peripheral.kind' => '키보드', 'peripheral.connection' => '유선', 'peripheral.switch' => '갈축', 'peripheral.layout' => '풀배열', 'peripheral.keys' => 104, 'peripheral.lighting' => '없음', 'peripheral.battery' => '없음(유선)']],
+        ['한성컴퓨터', 'GK898B PRO 무접점 텐키리스', ['peripheral.kind' => '키보드', 'peripheral.connection' => '유·무선', 'peripheral.switch' => '무접점', 'peripheral.layout' => '텐키리스', 'peripheral.keys' => 87, 'peripheral.lighting' => '단색', 'peripheral.battery' => '내장 충전식']],
+        ['커세어', 'K70 RGB PRO 적축', ['peripheral.kind' => '키보드', 'peripheral.connection' => '유선', 'peripheral.switch' => '적축', 'peripheral.layout' => '풀배열', 'peripheral.keys' => 104, 'peripheral.lighting' => 'RGB', 'peripheral.battery' => '없음(유선)']],
+        // 주변장치: 마우스
+        ['로지텍', 'G PRO X SUPERLIGHT 2 무선', ['peripheral.kind' => '마우스', 'peripheral.connection' => '무선', 'peripheral.dpi' => 32000, 'peripheral.weight' => 60, 'peripheral.buttons' => 5, 'peripheral.sensor' => 'HERO 2', 'peripheral.lighting' => '없음', 'peripheral.battery' => '내장 충전식']],
+        ['레이저', 'DeathAdder V3', ['peripheral.kind' => '마우스', 'peripheral.connection' => '유선', 'peripheral.dpi' => 30000, 'peripheral.weight' => 59, 'peripheral.buttons' => 6, 'peripheral.sensor' => 'Focus Pro 30K', 'peripheral.lighting' => '없음', 'peripheral.battery' => '없음(유선)']],
+        ['로지텍', 'G102 2세대 LIGHTSYNC', ['peripheral.kind' => '마우스', 'peripheral.connection' => '유선', 'peripheral.dpi' => 8000, 'peripheral.weight' => 85, 'peripheral.buttons' => 6, 'peripheral.sensor' => '광학', 'peripheral.lighting' => 'RGB', 'peripheral.battery' => '없음(유선)']],
+        ['조위', 'EC2-CW 무선', ['peripheral.kind' => '마우스', 'peripheral.connection' => '무선', 'peripheral.dpi' => 26000, 'peripheral.weight' => 77, 'peripheral.buttons' => 5, 'peripheral.sensor' => 'PAW3395', 'peripheral.lighting' => '없음', 'peripheral.battery' => '내장 충전식']],
+        ['앱코', 'A660 유선 게이밍 마우스', ['peripheral.kind' => '마우스', 'peripheral.connection' => '유선', 'peripheral.dpi' => 12400, 'peripheral.weight' => 82, 'peripheral.buttons' => 7, 'peripheral.sensor' => '광학', 'peripheral.lighting' => 'RGB', 'peripheral.battery' => '없음(유선)']],
     ];
 
     public function run()

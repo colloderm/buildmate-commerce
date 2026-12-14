@@ -67,7 +67,7 @@ final class DataGenerator
     private const HOURS = [2, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 6, 7, 6, 6, 6, 7, 8, 9, 10, 12, 13, 11, 7];
 
     /** 일반 주문에서 카테고리를 고르는 가중치 (견적 주문은 칸마다 하나씩) */
-    private const CATEGORY_WEIGHTS = ['cpu' => 10, 'mainboard' => 10, 'memory' => 15, 'gpu' => 10, 'storage' => 15, 'psu' => 8, 'case' => 8];
+    private const CATEGORY_WEIGHTS = ['cpu' => 10, 'mainboard' => 10, 'memory' => 15, 'gpu' => 10, 'storage' => 15, 'psu' => 8, 'case' => 8, 'peripheral' => 6];   // 주변장치는 9단계 Task 1
 
     private const SURNAMES = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '류', '홍'];
     private const SYLLABLES = ['민', '서', '지', '현', '우', '준', '도', '윤', '하', '은', '수', '영', '진', '호', '연', '예', '주', '성', '태', '유'];
