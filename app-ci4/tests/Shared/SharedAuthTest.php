@@ -112,4 +112,69 @@ final class SharedAuthTest extends CIUnitTestCase
 
         $this->assertNull($this->auth->memberFromToken($token));
     }
+
+    // ===== 9단계 Task 2: 비밀번호 변경 (구현보다 먼저 썼다) =====
+
+    /** 다른 회원 한 명과 그 회원의 로그인 토큰 */
+    private function otherMemberToken(): string
+    {
+        $now = date('Y-m-d H:i:s');
+        $this->pdo->prepare('INSERT INTO members (email, password_hash, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+            ->execute(['b@test.local', password_hash('other1234!', PASSWORD_DEFAULT), '다른회원', $now, $now]);
+
+        return $this->auth->attempt('b@test.local', 'other1234!');
+    }
+
+    /** 지금 비밀번호가 틀리면 아무것도 바뀌지 않는다 (비밀번호도, 다른 기기 로그인도) */
+    public function test_changePassword_with_wrong_current_changes_nothing(): void
+    {
+        $here  = $this->auth->attempt('a@test.local', 'pass1234!');
+        $there = $this->auth->attempt('a@test.local', 'pass1234!');
+
+        $this->assertSame('wrong', $this->auth->changePassword($this->memberId, $here, 'nope', 'newpass5678!'));
+
+        $this->assertNotNull($this->auth->memberFromToken($there));
+        $this->assertNotNull($this->auth->attempt('a@test.local', 'pass1234!'));
+    }
+
+    /** 성공하면 새 비밀번호로만 로그인되고, 지금 기기만 로그인이 남는다. 다른 회원 로그인은 그대로 */
+    public function test_changePassword_keeps_only_current_token_and_switches_password(): void
+    {
+        $here  = $this->auth->attempt('a@test.local', 'pass1234!');
+        $there = $this->auth->attempt('a@test.local', 'pass1234!');
+        $other = $this->otherMemberToken();
+
+        $this->assertSame('changed', $this->auth->changePassword($this->memberId, $here, 'pass1234!', 'newpass5678!'));
+
+        $this->assertNotNull($this->auth->memberFromToken($here), '지금 기기는 로그인 유지');
+        $this->assertNull($this->auth->memberFromToken($there), '다른 기기는 로그인 풀림');
+        $this->assertNotNull($this->auth->memberFromToken($other), '다른 회원은 그대로');
+        $this->assertNull($this->auth->attempt('a@test.local', 'pass1234!'), '옛 비밀번호는 안 됨');
+        $this->assertNotNull($this->auth->attempt('a@test.local', 'newpass5678!'), '새 비밀번호로 로그인');
+    }
+
+    /** 지금 비밀번호를 5번 틀리면 로그인과 같은 규칙으로 잠긴다 (몰래 쓰는 화면에서 맞혀 보기 방지) */
+    public function test_changePassword_counts_wrong_current_toward_lock(): void
+    {
+        $here = $this->auth->attempt('a@test.local', 'pass1234!');
+        for ($i = 0; $i < 5; $i++) {
+            $this->auth->changePassword($this->memberId, $here, 'nope' . $i, 'newpass5678!');
+        }
+
+        $this->assertSame('locked', $this->auth->changePassword($this->memberId, $here, 'pass1234!', 'newpass5678!'));
+        $this->assertTrue($this->auth->isLocked('a@test.local'));
+    }
+
+    /** 데모 회원(시연 사이트 공개 계정)은 비밀번호를 바꿀 수 없다: 바뀌면 다음 초기화까지 다른 방문자가 못 들어온다 */
+    public function test_changePassword_refuses_demo_member(): void
+    {
+        $now = date('Y-m-d H:i:s');
+        $this->pdo->prepare('INSERT INTO members (email, password_hash, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+            ->execute([SharedAuth::DEMO_EMAIL, password_hash('demo1234!', PASSWORD_DEFAULT), '데모회원', $now, $now]);
+        $demoId = (int) $this->pdo->lastInsertId();
+        $token  = $this->auth->attempt(SharedAuth::DEMO_EMAIL, 'demo1234!');
+
+        $this->assertSame('demo', $this->auth->changePassword($demoId, $token, 'demo1234!', 'newpass5678!'));
+        $this->assertNotNull($this->auth->attempt(SharedAuth::DEMO_EMAIL, 'demo1234!'));
+    }
 }

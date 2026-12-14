@@ -78,9 +78,16 @@
 
 **Files:** `legacy/public/password.php`(마이페이지에서 링크, POST + CSRF `_csrf`), `shared/src/SharedAuth`(지금 토큰만 남기고 그 회원의 다른 토큰 삭제), 회원가입과 같은 비밀번호 규칙, `check-shared-login.sh` 또는 `check-legacy-shop.sh` 단계, 테스트
 
-- [ ] **Step 1:** 테스트 먼저(SharedAuth: 다른 토큰만 지움) + 검증 스크립트 단계(지금 비밀번호 틀림 거부, 규칙 미달 거부, 성공 후 새 비밀번호로만 로그인, 다른 세션 쿠키는 로그인 풀림)
-- [ ] **Step 2:** 구현(`password_hash`/`password_verify`, 입력은 `post_string`) → 앱 안 브라우저로 확인
+- [x] **Step 1:** 테스트 먼저(SharedAuth: 다른 토큰만 지움) + 검증 스크립트 단계(지금 비밀번호 틀림 거부, 규칙 미달 거부, 성공 후 새 비밀번호로만 로그인, 다른 세션 쿠키는 로그인 풀림)
+- [x] **Step 2:** 구현(`password_hash`/`password_verify`, 입력은 `post_string`) → 앱 안 브라우저로 확인
 - [ ] **Step 3:** 작업 보고 → 커밋·PR (`feat: 회원 비밀번호 변경`)
+
+**실제로 달라진 점 (Task 2):**
+- `SharedAuth::changePassword(회원, 지금 토큰, 지금 비밀번호, 새 비밀번호)` → `changed|wrong|locked|demo`. 해시 저장과 "지금 토큰만 남기고 다른 토큰 삭제"를 한 트랜잭션으로.
+- **지금 비밀번호 틀림은 로그인과 같은 실패 제한(10분 5번)에 센다** (계획서에 없던 것: 로그인된 화면을 남이 쓰더라도 맞혀 볼 수 없게). 잠기면 그동안 로그인도 막힌다.
+- **데모 회원(`SharedAuth::DEMO_EMAIL`)은 변경 거부** (사용자 승인 2026-12-14): 시연 사이트에서 바뀌면 다음 초기화까지 다른 방문자가 못 들어온다.
+- 새 비밀번호가 지금과 같으면 거부. 규칙은 회원가입과 같다(레거시답게 register.php 검사를 같은 방식으로 한 번 더).
+- 검증은 `check-legacy-shop.sh` 58·59단계(두 번째 테스트 회원, 기기 A·B): 기기 B는 레거시 마이페이지와 CI4 주문 목록 모두 로그인 풀림.
 
 ### Task 3: 리뷰·Q&A 더 보기
 
