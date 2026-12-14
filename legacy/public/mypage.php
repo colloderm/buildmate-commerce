@@ -71,6 +71,8 @@ require __DIR__ . '/../inc/layout_header.php';
                 <dt>가입일</dt>
                 <dd><?= e(date('Y년 n월 j일', strtotime($profile['created_at']))) ?></dd>
             </dl>
+            <!-- 9단계 Task 2: 비밀번호 변경 (바꾸면 다른 기기의 로그인이 풀린다) -->
+            <a class="btn ghost panel-link" href="/password.php">비밀번호 변경</a>
         </section>
 
         <section class="panel">

@@ -642,4 +642,45 @@ ROWS=$(sql_one "SELECT COUNT(*) FROM cart_items ci JOIN members m ON m.id = ci.m
 [ "$ROWS" = 1 ] && [ "$(cart_qty "$TEST_EMAIL2" "$PID")" = 3 ] || fail "동시 담기 뒤 1줄·수량 3이어야 함 (줄 ${ROWS}, 수량 $(cart_qty "$TEST_EMAIL2" "$PID"))"
 pass "동시 담기 10번(재고 3) → 모두 303, 장바구니 1줄·수량 3"
 
+# ===== 9단계 Task 2: 회원 비밀번호 변경 (레거시 /password.php, SharedAuth::changePassword) =====
+# 두 번째 테스트 회원으로 두 기기(A, B)에서 로그인한 뒤 A에서 바꾼다. 비밀번호는 끝까지 다시 채워지지 않는다.
+NEW_PW='check-newpass-5678'
+JAR_A="$(mktemp)"; JAR_B="$(mktemp)"; MAIN_JAR="$JAR"
+JAR="$JAR_B"; new_session; jreq GET /login.php; CSRF=$(extract_csrf); login_try "$TEST_EMAIL2" "$TEST_PW"
+[ "$STATUS" = 302 ] || fail "기기 B 로그인이 안 됨"
+JAR="$JAR_A"; new_session; jreq GET /login.php; CSRF=$(extract_csrf); login_try "$TEST_EMAIL2" "$TEST_PW"
+[ "$STATUS" = 302 ] || fail "기기 A 로그인이 안 됨"
+change_pw() {   # 사용: change_pw 지금 새 확인  (현재 세션의 $CSRF 사용)
+    jreq POST /password.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "current_password=$1" --data-urlencode "password=$2" --data-urlencode "password_confirm=$3"
+}
+
+# 58. 거부: 비로그인은 로그인 화면으로, CSRF 없음 400, 지금 비밀번호 틀림·규칙 미달·지금과 같음·확인 다름은 422 + 칸별 안내
+next; STATUS=$(curl -s -o /dev/null -D "$HDR" -w '%{http_code}' "${BASE}/password.php")
+[ "$STATUS" = 302 ] && [[ "$(location)" == /login.php\?return=%2Fpassword.php* ]] || fail "비로그인 비밀번호 변경은 로그인 화면으로: $STATUS $(location)"
+jreq GET /password.php; CSRF=$(extract_csrf)
+[ "$STATUS" = 200 ] && grep -q 'name="current_password"' "$BODY" || fail "비밀번호 변경 화면이 열리지 않음: $STATUS"
+jreq POST /password.php --data-urlencode "current_password=${TEST_PW}" --data-urlencode "password=${NEW_PW}" --data-urlencode "password_confirm=${NEW_PW}"
+[ "$STATUS" = 400 ] || fail "CSRF 없는 변경은 400이어야 함: $STATUS"
+change_pw 'wrong-pass-0000' "$NEW_PW" "$NEW_PW"; [ "$STATUS" = 422 ] && grep -qF '지금 비밀번호가 맞지 않습니다.' "$BODY" || fail "지금 비밀번호 틀림은 422 + 안내: $STATUS"
+! grep -qF "$NEW_PW" "$BODY" || fail "오류 화면에 입력한 비밀번호가 다시 채워짐"
+change_pw "$TEST_PW" 'short' 'short';     [ "$STATUS" = 422 ] && grep -qF '8자 이상이어야 합니다.' "$BODY" || fail "8자 미만은 422: $STATUS"
+change_pw "$TEST_PW" "$TEST_PW" "$TEST_PW"; [ "$STATUS" = 422 ] && grep -qF '지금 비밀번호와 다른 비밀번호' "$BODY" || fail "지금과 같은 비밀번호는 422: $STATUS"
+change_pw "$TEST_PW" "$NEW_PW" 'different-9999'; [ "$STATUS" = 422 ] && grep -qF '새 비밀번호가 서로 다릅니다.' "$BODY" || fail "확인 다름은 422: $STATUS"
+pass "비밀번호 변경 거부 (비로그인 → 로그인, CSRF 400, 틀림·짧음·같음·확인 다름 422, 비밀번호 다시 안 채움)"
+
+# 59. 성공: A는 303 → 마이페이지(안내, 로그인 유지), B는 레거시·CI4 모두 로그인 풀림, 옛 비밀번호 실패·새 비밀번호 성공
+next; change_pw "$TEST_PW" "$NEW_PW" "$NEW_PW"
+[ "$STATUS" = 303 ] && [ "$(location)" = /mypage.php ] || fail "변경 성공은 303 → /mypage.php: $STATUS $(location)"
+jreq GET /mypage.php
+[ "$STATUS" = 200 ] && grep -qF '비밀번호를 바꿨습니다.' "$BODY" || fail "기기 A는 로그인 유지 + 안내가 있어야 함: $STATUS"
+JAR="$JAR_B"; jreq GET /mypage.php
+[ "$STATUS" = 302 ] && [[ "$(location)" == /login.php* ]] || fail "기기 B는 레거시 마이페이지에서 로그인 풀림: $STATUS $(location)"
+jreq GET /orders
+[[ "$STATUS" == 30[23] ]] && [[ "$(location)" == */login.php* ]] || fail "기기 B는 CI4 주문 목록에서도 로그인 풀림: $STATUS $(location)"
+new_session; jreq GET /login.php; CSRF=$(extract_csrf); login_try "$TEST_EMAIL2" "$TEST_PW"
+[ "$STATUS" != 302 ] || fail "옛 비밀번호로 로그인되면 안 됨"
+login_try "$TEST_EMAIL2" "$NEW_PW"; [ "$STATUS" = 302 ] || fail "새 비밀번호로 로그인되어야 함: $STATUS"
+JAR="$MAIN_JAR"; rm -f "$JAR_A" "$JAR_B"
+pass "비밀번호 변경 성공 (기기 A 유지·안내, 기기 B 레거시·CI4 로그아웃, 새 비밀번호로만 로그인)"
+
 echo "ALL CHECKS PASSED"

@@ -29,6 +29,12 @@ final class SharedAuth
      */
     public const DUMMY_HASH = '$2y$12$SNHU2N8hQVSKLq/rrz8lvuqM7ARJmMdLxdM7S7rWAWUHpLZ196YXW';
 
+    /**
+     * 시연 사이트에 공개한 데모 회원 (README·로그인 화면 안내). 비밀번호를 바꾸면 다음 새벽 초기화까지
+     * 다른 방문자가 못 들어오므로 변경을 막는다 (9단계 Task 2, 체험 관리자 계정과 같은 이유).
+     */
+    public const DEMO_EMAIL = 'demo@buildmate.local';
+
     /** 로그인 실패 제한 (10분 안에 5번 → 잠금). 규칙은 LoginThrottle에 있고, 고객 기록은 scope 'member'로 센다 */
     private readonly LoginThrottle $throttle;
 
@@ -140,6 +146,53 @@ final class SharedAuth
     {
         $stmt = $this->pdo->prepare('DELETE FROM auth_tokens WHERE token_hash = :token_hash');
         $stmt->execute(['token_hash' => hash('sha256', $rawToken)]);
+    }
+
+    /**
+     * 비밀번호를 바꾼다 (9단계 Task 2, 레거시 password.php). 새 비밀번호 규칙 검사는 부르는 쪽(가입과 같은 규칙)에서 한다.
+     *
+     * - 지금 비밀번호가 맞아야 한다. 틀리면 로그인과 같은 실패 제한(10분 5번)에 센다: 로그인된 화면을 남이 쓰더라도 맞혀 볼 수 없게
+     * - 성공하면 새 해시 저장과 "지금 토큰만 남기고 그 회원의 다른 토큰 삭제"를 한 트랜잭션으로 한다.
+     *   비밀번호를 바꾸는 흔한 이유가 "누가 내 계정을 쓰는 것 같아서"라 다른 기기(레거시·CI4 모두)의 로그인을 끊는다
+     *
+     * @param string $keepRawToken 지금 요청의 쿠키 토큰 (이 기기는 로그인 유지)
+     * @return 'changed'|'wrong'|'locked'|'demo'
+     */
+    public function changePassword(int $memberId, string $keepRawToken, string $currentPassword, string $newPassword): string
+    {
+        $stmt = $this->pdo->prepare('SELECT email, password_hash FROM members WHERE id = :id');
+        $stmt->execute(['id' => $memberId]);
+        $member = $stmt->fetch();
+        if ($member === false) {
+            return 'wrong';
+        }
+        if (strcasecmp($member['email'], self::DEMO_EMAIL) === 0) {
+            return 'demo';
+        }
+        if ($this->isLocked($member['email'])) {
+            return 'locked';
+        }
+        if (! password_verify($currentPassword, $member['password_hash'])) {
+            $this->throttle->recordFailure($member['email']);
+
+            return 'wrong';
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare('UPDATE members SET password_hash = :hash, updated_at = :now WHERE id = :id')
+                ->execute(['hash' => password_hash($newPassword, PASSWORD_DEFAULT), 'now' => date('Y-m-d H:i:s'), 'id' => $memberId]);
+            $this->pdo->prepare('DELETE FROM auth_tokens WHERE member_id = :id AND token_hash <> :keep')
+                ->execute(['id' => $memberId, 'keep' => hash('sha256', $keepRawToken)]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+
+            throw $e;
+        }
+        $this->throttle->clear($member['email']);
+
+        return 'changed';
     }
 
     /**
