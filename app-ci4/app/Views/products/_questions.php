@@ -1,7 +1,7 @@
 <?php
 /**
  * 상품 상세의 "상품 Q&A" 구역 (8단계 Task 3). products/show.php가 리뷰 아래에서 include한다(뷰 값 공유).
- * 받는 값: $product, $qna (ProductQuestions::forProduct: total, questions[]), $canAsk (비로그인 null | 산 적 있나),
+ * 받는 값: $product, $qna (ProductQuestions::forProduct: total, page, pages, questions[]), $pageUrls['qna'](9단계 Task 3 쪽 주소), $canAsk (비로그인 null | 산 적 있나),
  *          $qnaNotice (질문 결과 안내 | null), $qnaAsked (성공이면 true)
  *
  * 리뷰 구역과 같은 결(제목 + 개수, 한 장의 목록, "BuildMate 답변" 상자)로 두고, 줄 첫머리의 답변 상태만 구분한다:
@@ -72,5 +72,6 @@ $productId = (int) $product['id'];
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
-    <p class="reviews-note">최근 <?= ProductQuestions::LIST_LIMIT ?>개까지 보입니다. 주문·배송·연락처가 담긴 문의는 비공개로 남겨 주세요.</p>
+    <?= view('_pager', ['page' => $qna['page'], 'pages' => $qna['pages'], 'url' => static fn (int $n): string => $pageUrls['qna']($n), 'label' => '상품 Q&A 페이지']) ?>
+    <p class="reviews-note">주문·배송·연락처가 담긴 문의는 비공개로 남겨 주세요.</p>
 </section>

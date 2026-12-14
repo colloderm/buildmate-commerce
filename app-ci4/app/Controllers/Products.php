@@ -122,16 +122,22 @@ class Products extends BaseController
         // 특가 중이면 특가 가격, 수량은 1개까지 (진짜 검사는 담기(Cart)와 주문서가 한다)
         $deal = service('specialDeals')->active([$productId])[$productId] ?? null;
 
-        // 리뷰: 숨기지 않은 리뷰의 수·평균과 최근 20건, 그 사진들, 관리자 답변 (레거시와 같은 규칙)
+        // 리뷰: 숨기지 않은 리뷰의 수·평균과 한 쪽(20건, 최근 순), 그 사진들, 관리자 답변 (레거시와 같은 규칙)
         $stats   = $db->table('reviews')->select('COUNT(*) AS total, AVG(rating) AS average')
             ->where(['product_id' => $productId, 'is_hidden' => 0])->get()->getRowArray();
-        // shortcut: 최근 20건만 보여 준다(쪽 나누기 없음). 리뷰가 많은 상품이 생기면 목록 화면처럼 page를 붙인다
-        $reviews = $db->table('reviews r')
+        // 9단계 Task 3: 쪽 나누기 (?review_page=N, 이상한 값은 1쪽, 마지막보다 크면 마지막 쪽)
+        $reviewPages = max(1, (int) ceil((int) $stats['total'] / ProductQuestions::LIST_LIMIT));
+        $reviewPage  = min(Pagination::page($this->request->getGet('review_page')), $reviewPages);
+        // 번호 먼저 찾기: (product_id, is_hidden, created_at) 인덱스만으로 그 쪽 번호 20개 → 그 20개만 회원 이름과 함께 읽는다
+        $reviewIds = array_column($db->table('reviews')->select('id')
+            ->where(['product_id' => $productId, 'is_hidden' => 0])
+            ->orderBy('created_at', 'DESC')->orderBy('id', 'DESC')
+            ->limit(ProductQuestions::LIST_LIMIT, ($reviewPage - 1) * ProductQuestions::LIST_LIMIT)->get()->getResultArray(), 'id');
+        $reviews = $reviewIds === [] ? [] : $db->table('reviews r')
             ->select('r.id, r.rating, r.content, r.created_at, r.reply, r.replied_at, m.name')
             ->join('members m', 'm.id = r.member_id')
-            ->where(['r.product_id' => $productId, 'r.is_hidden' => 0])
-            ->orderBy('r.created_at', 'DESC')->orderBy('r.id', 'DESC')
-            ->limit(20)->get()->getResultArray();
+            ->whereIn('r.id', $reviewIds)
+            ->orderBy('r.created_at', 'DESC')->orderBy('r.id', 'DESC')->get()->getResultArray();
         $photos = [];   // 리뷰 번호 → 사진 번호 목록
         if ($reviews !== []) {
             $rows = $db->table('review_photos')->select('id, review_id')->whereIn('review_id', array_column($reviews, 'id'))
@@ -140,6 +146,9 @@ class Products extends BaseController
                 $photos[(int) $photo['review_id']][] = (int) $photo['id'];
             }
         }
+
+        // 8단계 Task 3: Q&A 한 쪽 (9단계 Task 3에서 ?qna_page=N)
+        $qna = service('productQuestions')->forProduct($productId, $member === null ? null : (int) $member['id'], Pagination::page($this->request->getGet('qna_page')));
 
         return view('products/show', $layout + [
             'pageTitle'       => $product['name'],
@@ -152,17 +161,34 @@ class Products extends BaseController
             'reviewTotal'     => (int) $stats['total'],
             'reviewAverage'   => (float) $stats['average'],
             'reviews'         => $reviews,
+            'reviewPage'      => $reviewPage,
+            'reviewPages'     => $reviewPages,
             'reviewPhotos'    => $photos,
             'specs'           => $this->specRows((int) $product['category_id'], $productId),
             // 8단계 Task 2: 최근 1년 실제 판매가(정가 이력 + 특가). 쿼리 2번, 둘 다 (상품, 시각) 인덱스
             'priceSeries'     => service('priceHistory')->series($productId, date('Y-m-d H:i:s', strtotime('-1 year')), date('Y-m-d H:i:s')),
             // 8단계 Task 3: Q&A. 비공개 질문은 쓴 사람에게만 내용이 간다. canAsk: 비로그인 null(로그인 안내), 회원은 산 적 있나(폼 또는 안내)
-            'qna'             => service('productQuestions')->forProduct($productId, $member === null ? null : (int) $member['id']),
+            'qna'             => $qna,
+            'pageUrls'        => [
+                'reviews' => static fn (int $n): string => self::sectionPageUrl($productId, $n, $qna['page'], 'reviews'),
+                'qna'     => static fn (int $n): string => self::sectionPageUrl($productId, $reviewPage, $n, 'qna'),
+            ],
             'canAsk'          => $member === null ? null : service('productQuestions')->canAsk((int) $member['id'], $productId),
             // 질문 결과 안내 (?qna=코드, 모르는 코드는 null = 안내 없음). asked만 성공 색
             'qnaNotice'       => ProductQuestions::message($this->getString('qna')),
             'qnaAsked'        => $this->getString('qna') === 'asked',
         ]);
+    }
+
+    /**
+     * 상세의 리뷰·Q&A 쪽 주소 (9단계 Task 3). 한 구역의 쪽을 넘겨도 다른 구역은 보던 쪽 그대로 두고, 1쪽은 주소에서 뺀다.
+     * #reviews·#qna로 그 구역 위치로 바로 간다.
+     */
+    private static function sectionPageUrl(int $productId, int $reviewPage, int $qnaPage, string $anchor): string
+    {
+        $query = http_build_query(array_filter(['review_page' => $reviewPage, 'qna_page' => $qnaPage], static fn (int $n): bool => $n > 1));
+
+        return "/products/{$productId}" . ($query === '' ? '' : '?' . $query) . '#' . $anchor;
     }
 
     /**

@@ -7,7 +7,7 @@
  * 리뷰 사진은 레거시 /review_photo.php, 리뷰 쓰기는 레거시 review_write.php(주문 상세에서) 그대로다.
  *
  * 받는 값 (Controllers\Products::show): 레이아웃 값 + $product, $deal(특가|null), $maxQuantity,
- *   $reviewTotal, $reviewAverage, $reviews(최근 20건), $reviewPhotos [리뷰 번호 => 사진 번호 목록], $specs [묶음 이름(주요 스펙|상세 스펙) => [[항목 이름, 값 글자], …]] (빈 묶음 없음)
+ *   $reviewTotal, $reviewAverage, $reviews(한 쪽 20건), $reviewPage, $reviewPages, $pageUrls [구역 => fn(쪽): 주소] (9단계 Task 3), $reviewPhotos [리뷰 번호 => 사진 번호 목록], $specs [묶음 이름(주요 스펙|상세 스펙) => [[항목 이름, 값 글자], …]] (빈 묶음 없음)
  *   Task 7: $compareBox (비교함) → 아래 비교함 막대 (상세의 "비교 담기" 버튼은 8단계에서 뺌)
  *   8단계 Task 2: $priceSeries (PriceHistory::series, 가격 변동 구역 products/_price_history)
  * 변수 이름은 레이아웃($member, $categories, $category …)과 겹치지 않게 짓는다 (Task 4의 $notice 충돌 참고)
@@ -144,6 +144,7 @@ $this->section('content');
                 <?php endforeach; ?>
             </ul>
         <?php endif; ?>
+        <?= view('_pager', ['page' => $reviewPage, 'pages' => $reviewPages, 'url' => static fn (int $n): string => $pageUrls['reviews']($n), 'label' => '리뷰 페이지']) ?>
         <p class="reviews-note">구매를 확정한 고객만 리뷰를 쓸 수 있습니다.</p>
     </section>
     <?= $this->include('products/_questions') /* 8단계 Task 3: 상품 Q&A (리뷰 아래, 사용자 요청) */ ?>
