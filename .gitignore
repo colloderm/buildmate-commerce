@@ -30,3 +30,6 @@ application/logs/*
 .vscode/
 Thumbs.db
 .DS_Store
+
+# Git Bash가 비정상 종료될 때 남기는 오류 기록 (9단계 Task 5)
+*.stackdump
