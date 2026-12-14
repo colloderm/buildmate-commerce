@@ -122,7 +122,7 @@ final class PerfGeneratorTest extends CIUnitTestCase
 
         $this->assertSame(self::COUNTS['orders'], $first['orders']);
         $this->assertSame(self::COUNTS['members'], $first['members']);
-        $this->assertSame(39 + self::COUNTS['products'], $first['products']);   // 시더 샘플 39개 + 생성
+        $this->assertSame(49 + self::COUNTS['products'], $first['products']);   // 시더 샘플 49개(9단계 주변장치 10개 포함) + 생성
         $this->assertSame(self::COUNTS['builds'], $first['builds']);
         $this->assertGreaterThan(0, $first['revenue']);
         $this->assertSame($first['orders'], $result['orders']);                  // 돌려준 건수가 DB와 같음

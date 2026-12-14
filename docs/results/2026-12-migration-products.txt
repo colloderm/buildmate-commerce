@@ -3,7 +3,7 @@ status: 200
 title: 전체 상품 - BuildMate
 category: -
 search: 
-h1: 전체 상품 상품 38개
+h1: 전체 상품 상품 47개
 sort: 신상품순 /products [현재]
 sort: 낮은 가격순 /products?sort=price_asc
 sort: 높은 가격순 /products?sort=price_desc
@@ -30,6 +30,7 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
+page: 3 /products?page=3
 == /products|category=cpu
 status: 200
 title: CPU - BuildMate
@@ -223,37 +224,40 @@ status: 200
 title: 전체 상품 - BuildMate
 category: -
 search: 
-h1: 전체 상품 상품 38개
+h1: 전체 상품 상품 47개
 sort: 신상품순 /products [현재]
 sort: 낮은 가격순 /products?sort=price_asc
 sort: 높은 가격순 /products?sort=price_desc
 sort: 이름순 /products?sort=name
 row: /products/21 | NZXT | H5 Flow 블랙 | 재고 있음 | 119,000원 | 담기 → /products?page=2
+row: /products/201 | 로지텍 | G PRO X TKL 무선 게이밍 키보드 | 재고 있음 | 289,000원 | 담기 → /products?page=2
 row: /products/22 | 인텔 | 코어 i5-14400F 정품 | 재고 있음 | 219,000원 | 담기 → /products?page=2
+row: /products/202 | 앱코 | K660 청축 게이밍 키보드 | 품절 | 49,000원 | 품절
 row: /products/23 | ASRock | B760M Pro RS D5 | 재고 있음 | 159,000원 | 담기 → /products?page=2
+row: /products/203 | 레오폴드 | FC900R PD 그레이 갈축 | 재고 있음 | 139,000원 | 담기 → /products?page=2
 row: /products/24 | G.SKILL | DDR5-6000 CL30 TRIDENT Z5 RGB 32GB (16GB×2) | 5개 남음 | 189,000원 | 담기 → /products?page=2
+row: /products/204 | 한성컴퓨터 | GK898B PRO 무접점 텐키리스 | 재고 있음 | 119,000원 | 담기 → /products?page=2
 row: /products/25 | ZOTAC | 지포스 RTX 4070 Ti SUPER Trinity Black 16GB | 품절 | 1,189,000원 | 품절
+row: /products/205 | 커세어 | K70 RGB PRO 적축 | 4개 남음 | 199,000원 | 담기 → /products?page=2
 row: /products/26 | WD | WD_BLACK SN850X M.2 NVMe 1TB | 재고 있음 | 139,000원 | 담기 → /products?page=2
+row: /products/206 | 로지텍 | G PRO X SUPERLIGHT 2 무선 | 재고 있음 | 189,000원 | 담기 → /products?page=2
 row: /products/27 | 슈퍼플라워 | LEADEX III GOLD 750W | 재고 있음 | 139,000원 | 담기 → /products?page=2
+row: /products/207 | 레이저 | DeathAdder V3 | 재고 있음 | 109,000원 | 담기 → /products?page=2
 row: /products/28 | 앱코 | G30 트루포스 미들타워 블랙 | 재고 있음 | 59,000원 | 담기 → /products?page=2
+row: /products/208 | 로지텍 | G102 2세대 LIGHTSYNC | 재고 있음 | 25,000원 | 담기 → /products?page=2
 row: /products/29 | 인텔 | 코어 i7-14700K 정품 | 4개 남음 | 539,000원 | 담기 → /products?page=2
+row: /products/209 | 조위 | EC2-CW 무선 | 3개 남음 | 159,000원 | 담기 → /products?page=2
 row: /products/30 | ASUS | PRIME Z790-P D5 | 3개 남음 | 289,000원 | 담기 → /products?page=2
 row: /products/31 | TeamGroup | DDR4-3200 T-FORCE VULCAN Z 16GB (8GB×2) | 재고 있음 | 49,000원 | 담기 → /products?page=2
-row: /products/32 | ASUS | DUAL 지포스 RTX 4060 OC 8GB | 재고 있음 | 419,000원 | 담기 → /products?page=2
-row: /products/33 | 마이크론 | Crucial P3 Plus M.2 NVMe 1TB | 재고 있음 | 89,000원 | 담기 → /products?page=2
-row: /products/35 | 쿨러마스터 | MasterBox Q300L | 4개 남음 | 69,000원 | 담기 → /products?page=2
-row: /products/36 | 인텔 | 코어 울트라5 245K 정품 | 재고 있음 | 389,000원 | 담기 → /products?page=2
-row: /products/37 | MSI | PRO B760M-A WIFI DDR5 | 재고 있음 | 199,000원 | 담기 → /products?page=2
-row: /products/38 | PowerColor | 라데온 RX 7600 Fighter 8GB | 재고 있음 | 정가 339,000원 11%특가 299,000원특가12월 31일 23:59까지남음 | 담기 → /products?page=2
-row: /products/39 | 씨게이트 | 바라쿠다 HDD 2TB (ST2000DM008) | 재고 있음 | 85,000원 | 담기 → /products?page=2
 page: 1 /products
 page: 2 /products?page=2 [현재]
+page: 3 /products?page=3
 == /products|page=0
 status: 200
 title: 전체 상품 - BuildMate
 category: -
 search: 
-h1: 전체 상품 상품 38개
+h1: 전체 상품 상품 47개
 sort: 신상품순 /products [현재]
 sort: 낮은 가격순 /products?sort=price_asc
 sort: 높은 가격순 /products?sort=price_desc
@@ -280,12 +284,13 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
+page: 3 /products?page=3
 == /products|page=abc
 status: 200
 title: 전체 상품 - BuildMate
 category: -
 search: 
-h1: 전체 상품 상품 38개
+h1: 전체 상품 상품 47개
 sort: 신상품순 /products [현재]
 sort: 낮은 가격순 /products?sort=price_asc
 sort: 높은 가격순 /products?sort=price_desc
@@ -312,12 +317,13 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
+page: 3 /products?page=3
 == /products|page=999
 status: 200
 title: 전체 상품 - BuildMate
 category: -
 search: 
-h1: 전체 상품 상품 38개
+h1: 전체 상품 상품 47개
 sort: 신상품순 /products [현재]
 sort: 낮은 가격순 /products?sort=price_asc
 sort: 높은 가격순 /products?sort=price_desc
@@ -326,12 +332,13 @@ empty: 이 페이지에는 상품이 없습니다. 첫 페이지로
 empty-link: /products
 page: 1 /products
 page: 2 /products?page=2
+page: 3 /products?page=3
 == /products|page[]=1
 status: 200
 title: 전체 상품 - BuildMate
 category: -
 search: 
-h1: 전체 상품 상품 38개
+h1: 전체 상품 상품 47개
 sort: 신상품순 /products [현재]
 sort: 낮은 가격순 /products?sort=price_asc
 sort: 높은 가격순 /products?sort=price_desc
@@ -358,6 +365,7 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
+page: 3 /products?page=3
 == /products|q=삼성 990
 status: 200
 title: 검색 결과 - BuildMate
@@ -538,7 +546,7 @@ status: 200
 title: 전체 상품 - BuildMate
 category: -
 search: 
-h1: 전체 상품 상품 38개
+h1: 전체 상품 상품 47개
 sort: 신상품순 /products [현재]
 sort: 낮은 가격순 /products?sort=price_asc
 sort: 높은 가격순 /products?sort=price_desc
@@ -565,12 +573,13 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
+page: 3 /products?page=3
 == /products|q[]=RTX
 status: 200
 title: 전체 상품 - BuildMate
 category: -
 search: 
-h1: 전체 상품 상품 38개
+h1: 전체 상품 상품 47개
 sort: 신상품순 /products [현재]
 sort: 낮은 가격순 /products?sort=price_asc
 sort: 높은 가격순 /products?sort=price_desc
@@ -597,6 +606,7 @@ row: /products/19 | SK하이닉스 | Platinum P41 M.2 NVMe 1TB | 재고 있음 |
 row: /products/20 | 시소닉 | VERTEX GX-1000 GOLD ATX 3.0 | 재고 있음 | 289,000원 | 담기 → /products
 page: 1 /products [현재]
 page: 2 /products?page=2
+page: 3 /products?page=3
 == /products|category=psu|q=없는상품이름
 status: 200
 title: 파워 - BuildMate

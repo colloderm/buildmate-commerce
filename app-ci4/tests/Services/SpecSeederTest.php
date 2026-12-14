@@ -54,9 +54,9 @@ final class SpecSeederTest extends CIUnitTestCase
         $this->seed(SpecSeeder::class);
 
         $this->assertSame($first, $this->counts());
-        $this->assertSame(47, $first[0], '스펙 항목 47개 (카테고리 7개, 8단계 Task 4에서 상세 26개 추가)');
+        $this->assertSame(58, $first[0], '스펙 항목 58개 (8단계까지 47개 + 9단계 주변장치 11개)');
         $filterable = db_connect()->table('spec_attributes')->where('is_filterable', 1)->countAllResults();
-        $this->assertSame(18, $filterable, '필터 항목은 그대로 18개: 상세 스펙은 보여 주기만');
+        $this->assertSame(24, $filterable, '필터 항목 24개 (18개 + 주변장치 6개): 상세 스펙은 보여 주기만');
 
         $db       = db_connect();
         $products = $db->table('products')->countAllResults();
@@ -64,8 +64,10 @@ final class SpecSeederTest extends CIUnitTestCase
         $this->assertSame($products, (int) $withSpec, '샘플 상품 전부에 스펙이 있어야 함');
 
         // 8단계 Task 4: 샘플 상품은 자기 카테고리의 모든 항목(주요 + 상세)에 값이 있다 = 빠뜨린 값이 없다
-        $filled = $db->query('SELECT COUNT(*) AS n FROM (SELECT product_id, attribute_id FROM product_spec_options UNION SELECT product_id, attribute_id FROM product_spec_numbers) v')->getRow()->n;
-        $wanted = $db->query('SELECT COUNT(*) AS n FROM products p JOIN spec_attributes a ON a.category_id = p.category_id')->getRow()->n;
+        // 주변장치는 키보드·마우스가 한 카테고리라 종류별 항목이 비는 게 맞다 → 아래 테스트에서 따로 본다
+        $values = '(SELECT product_id, attribute_id FROM product_spec_options UNION SELECT product_id, attribute_id FROM product_spec_numbers)';
+        $filled = $db->query("SELECT COUNT(*) AS n FROM {$values} v JOIN products p ON p.id = v.product_id JOIN categories c ON c.id = p.category_id WHERE c.slug <> 'peripheral'")->getRow()->n;
+        $wanted = $db->query("SELECT COUNT(*) AS n FROM products p JOIN spec_attributes a ON a.category_id = p.category_id JOIN categories c ON c.id = p.category_id WHERE c.slug <> 'peripheral'")->getRow()->n;
         $this->assertSame((int) $wanted, (int) $filled, '샘플 상품마다 카테고리 항목 전부에 값');
     }
 
@@ -97,5 +99,31 @@ final class SpecSeederTest extends CIUnitTestCase
         $this->assertSame(96, $cpu['cpu.l3']);
         $this->assertSame(['있음'], $names((int) $cpuRow->category_id, 'cpu.igpu', $cpu['cpu.igpu']));
         $this->assertSame(['메시'], $names((int) $caseRow->category_id, 'case.side_panel', $case['case.side_panel']));
+    }
+
+    public function testPeripheralsHaveOnlyTheirKindsSpecs(): void
+    {
+        $this->seed(CatalogSeeder::class);
+        $this->seed(SpecSeeder::class);
+
+        $db    = db_connect();
+        $specs = Services::productSpecs(false);
+        $rows  = $db->table('products p')->select('p.id, p.name')->join('categories c', 'c.id = p.category_id')->where('c.slug', 'peripheral')->get()->getResultArray();
+        $this->assertCount(10, $rows);
+
+        $kindOptions = array_column($specs->definitions((int) $db->table('categories')->select('id')->where('slug', 'peripheral')->get()->getRow()->id), 'options', 'code')['peripheral.kind'];
+        foreach ($specs->of(array_map('intval', array_column($rows, 'id'))) as $values) {
+            $kind = $kindOptions[$values['peripheral.kind']];
+            // 키보드: 스위치·배열·키 수가 있고 DPI·무게·버튼이 없다. 마우스는 반대
+            $mine   = $kind === '키보드' ? ['peripheral.switch', 'peripheral.layout', 'peripheral.keys'] : ['peripheral.dpi', 'peripheral.weight', 'peripheral.buttons', 'peripheral.sensor'];
+            $others = $kind === '키보드' ? ['peripheral.dpi', 'peripheral.weight', 'peripheral.buttons', 'peripheral.sensor'] : ['peripheral.switch', 'peripheral.layout', 'peripheral.keys'];
+            foreach ($mine as $code) {
+                $this->assertArrayHasKey($code, $values, "{$kind}에 {$code} 값이 있어야 함");
+            }
+            foreach ($others as $code) {
+                $this->assertArrayNotHasKey($code, $values, "{$kind}에 {$code} 값이 없어야 함");
+            }
+            $this->assertArrayHasKey('peripheral.connection', $values);
+        }
     }
 }

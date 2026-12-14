@@ -5,7 +5,7 @@ namespace App\Database\Seeds;
 use CodeIgniter\Database\Seeder;
 
 /**
- * 카테고리 7개와 샘플 상품을 넣는다 (2단계 Task 1).
+ * 카테고리 8개와 샘플 상품을 넣는다 (2단계 Task 1, 9단계 Task 1에서 주변장치 추가).
  *
  * 실행: php spark db:seed CatalogSeeder
  * - 상품명은 실제와 비슷하게, 가격·재고·설명은 샘플이다 (화면 바닥글에 "샘플 데이터"로 표시).
@@ -23,7 +23,14 @@ class CatalogSeeder extends Seeder
         ['storage', '저장장치', '데스크톱용 저장장치입니다.'],
         ['psu', '파워', '데스크톱용 파워서플라이입니다.'],
         ['case', '케이스', '데스크톱용 PC 케이스입니다.'],
+        ['peripheral', '주변장치', 'PC와 함께 쓰는 키보드·마우스입니다.'],
     ];
+
+    /**
+     * 나중 단계에 더한 카테고리: 기존 샘플을 번갈아 넣은 뒤에 이어서 넣는다.
+     * 번갈아 넣기에 끼우면 빈 DB(테스트·CI·시연)에서 기존 상품 번호가 밀려, 번호를 쓰는 테스트·이관 비교 기준이 깨진다.
+     */
+    private const APPENDED = ['peripheral'];
 
     /**
      * 카테고리별 샘플 상품 [브랜드, 이름, 가격(원), 재고, 상태]
@@ -82,6 +89,19 @@ class CatalogSeeder extends Seeder
             ['NZXT', 'H5 Flow 블랙', 119000, 12, 'on_sale'],
             ['앱코', 'G30 트루포스 미들타워 블랙', 59000, 30, 'on_sale'],
             ['쿨러마스터', 'MasterBox Q300L', 69000, 4, 'on_sale'],
+        ],
+        // 9단계 Task 1: 키보드 5 + 마우스 5. 품절 키보드 1개, 판매 중지 마우스 1개 (가격·재고는 샘플)
+        'peripheral' => [
+            ['로지텍', 'G PRO X TKL 무선 게이밍 키보드', 289000, 9, 'on_sale'],
+            ['앱코', 'K660 청축 게이밍 키보드', 49000, 0, 'on_sale'],
+            ['레오폴드', 'FC900R PD 그레이 갈축', 139000, 14, 'on_sale'],
+            ['한성컴퓨터', 'GK898B PRO 무접점 텐키리스', 119000, 6, 'on_sale'],
+            ['커세어', 'K70 RGB PRO 적축', 199000, 4, 'on_sale'],
+            ['로지텍', 'G PRO X SUPERLIGHT 2 무선', 189000, 18, 'on_sale'],
+            ['레이저', 'DeathAdder V3', 109000, 11, 'on_sale'],
+            ['로지텍', 'G102 2세대 LIGHTSYNC', 25000, 60, 'on_sale'],
+            ['조위', 'EC2-CW 무선', 159000, 3, 'on_sale'],
+            ['앱코', 'A660 유선 게이밍 마우스', 19000, 20, 'hidden'],
         ],
     ];
 
@@ -176,20 +196,28 @@ class CatalogSeeder extends Seeder
     }
 
     /**
-     * 카테고리마다 하나씩 번갈아 꺼낸 [slug, 상품] 목록 (cpu1, mainboard1, …, case1, cpu2, …)
+     * 카테고리마다 하나씩 번갈아 꺼낸 [slug, 상품] 목록 (cpu1, mainboard1, …, case1, cpu2, …).
+     * APPENDED 카테고리는 그 뒤에 차례로 붙인다 (기존 번호 유지).
      *
      * @return list<array{0: string, 1: array}>
      */
     private function roundRobin(): array
     {
-        $result = [];
-        $max    = max(array_map('count', self::PRODUCTS));
+        $result   = [];
+        $original = array_diff_key(self::PRODUCTS, array_flip(self::APPENDED));
+        $max      = max(array_map('count', $original));
 
         for ($i = 0; $i < $max; $i++) {
-            foreach (self::PRODUCTS as $slug => $products) {
+            foreach ($original as $slug => $products) {
                 if (isset($products[$i])) {
                     $result[] = [$slug, $products[$i]];
                 }
+            }
+        }
+
+        foreach (self::APPENDED as $slug) {
+            foreach (self::PRODUCTS[$slug] as $product) {
+                $result[] = [$slug, $product];
             }
         }
 
