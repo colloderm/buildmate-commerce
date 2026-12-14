@@ -22,6 +22,8 @@ use App\Services\PriceHistory;
 use App\Services\ProductCatalog;
 use App\Services\ProductImport;
 use App\Services\ProductSearch;
+use App\Services\Mail\FileMailer;
+use App\Services\Mail\Mailer;
 use App\Services\ProductQuestions;
 use App\Services\ProductSpecs;
 use App\Services\ReviewModeration;
@@ -231,7 +233,20 @@ class Services extends BaseService
             return static::getSharedInstance('productQuestions');
         }
 
-        return new ProductQuestions(db_connect(), static::adminActivity());
+        return new ProductQuestions(db_connect(), static::adminActivity(), static::mailer());
+    }
+
+    /**
+     * 안내 메일 (9단계 Task 4에서 서비스로). 실제 메일 서버가 없어 파일 보관함(writable/mail, 시뮬레이션)에 남긴다.
+     * 테스트는 Services::injectMock('mailer', 가짜)로 바꿔 끼운다. 사용: service('mailer')
+     */
+    public static function mailer(bool $getShared = true): Mailer
+    {
+        if ($getShared) {
+            return static::getSharedInstance('mailer');
+        }
+
+        return new FileMailer(WRITEPATH . 'mail');
     }
 
     /** 상품 스펙 정의·값 읽기·검사·저장 (5단계 Task 1). 사용: service('productSpecs') */
