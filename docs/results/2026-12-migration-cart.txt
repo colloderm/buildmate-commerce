@@ -1,0 +1,109 @@
+== GET /cart.php (비로그인)
+status: 302
+location: /login.php?return=%2Fcart.php
+== GET /cart.php (빈 장바구니)
+status: 200
+title: 장바구니 - BuildMate
+category: -
+search: 
+h1: 장바구니 상품 0종
+empty: 장바구니가 비어 있습니다. 상품을 둘러보고 담아 보세요. 상품 보러 가기
+empty-link: /products
+badge: 없음
+== GET /cart.php (7종: 일반·특가·특가 두 개·이미 산 특가·품절·재고 부족·판매 중지)
+status: 200
+title: 장바구니 - BuildMate
+category: -
+search: 
+h1: 장바구니 상품 7종
+badge: 7
+cart-row: 막힘 | #i-gpu | 이관비교랩 | 이관 비교 판매 중지 | 링크 없음 | 80,000원 | 판매 중지된 상품입니다. 장바구니에서 빼 주세요. | 수량 1 (1~5) | 80,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 막힘 | #i-gpu | 이관비교랩 | 이관 비교 재고 부족 | /products/{상품6} | 70,000원 | 재고가 2개 남았습니다. 수량을 줄여 주세요. | 수량 3 (1~2) | 210,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 막힘 | #i-gpu | 이관비교랩 | 이관 비교 품절 상품 | /products/{상품5} | 60,000원 | 품절된 상품입니다. | 수량 1 (1~1) | 60,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 막힘 | #i-gpu | 이관비교랩 | 이관 비교 이미 산 특가 | /products/{상품4} | 정가 50,000원 20%특가 40,000원특가12월 31일 23:59까지남음 | 이미 구매한 특가 상품입니다 (1인 1개). 장바구니에서 빼 주세요. | 수량 1 (1~1) | 40,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 막힘 | #i-gpu | 이관비교랩 | 이관 비교 특가 두 개 | /products/{상품3} | 정가 300,000원 20%특가 240,000원특가12월 31일 23:59까지남음 | 특가 상품은 1인 1개만 살 수 있습니다. 수량을 1개로 바꿔 주세요. | 수량 2 (1~1) | 480,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 주문 가능 | #i-gpu | 이관비교랩 | 이관 비교 특가 상품 | /products/{상품2} | 정가 200,000원 25%특가 150,000원특가12월 31일 23:59까지남음 |  | 수량 1 (1~1) | 150,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 주문 가능 | #i-gpu | 이관비교랩 | 이관 비교 일반 상품 | /products/{상품1} | 100,000원 |  | 수량 2 (1~10) | 200,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+summary: p 주문할 수 있는 상품 2종
+summary: p 합계 350,000원
+summary: a /checkout 주문하기
+summary: p 주문서를 열면 담은 상품의 재고를 30분 동안 잡아 둡니다.
+== POST /cart.php (수량 변경 성공: 일반 2 → 3)
+result: 이동 /cart.php
+flash: flash flash-success | 수량을 바꿨습니다.
+qty: 3
+== POST /cart.php (수량 0)
+result: 이동 /cart.php
+flash: flash flash-error | 수량은 1~10개로 입력해 주세요.
+qty: 3
+== POST /cart.php (수량이 한도(재고 10)보다 많음)
+result: 이동 /cart.php
+flash: flash flash-error | 수량은 1~10개로 입력해 주세요.
+qty: 3
+== POST /cart.php (수량이 숫자가 아님)
+result: 이동 /cart.php
+flash: flash flash-error | 수량은 1~10개로 입력해 주세요.
+qty: 3
+== POST /cart.php (특가 상품 2개로)
+result: 이동 /cart.php
+flash: flash flash-error | 수량은 1~1개로 입력해 주세요.
+qty: 1
+== POST /cart.php (품절 상품 수량 변경)
+result: 이동 /cart.php
+flash: flash flash-error | 판매 중지되었거나 품절된 상품은 수량을 바꿀 수 없습니다. 장바구니에서 빼 주세요.
+qty: 1
+== POST /cart.php (판매 중지 상품 수량 변경)
+result: 이동 /cart.php
+flash: flash flash-error | 판매 중지되었거나 품절된 상품은 수량을 바꿀 수 없습니다. 장바구니에서 빼 주세요.
+qty: 1
+== POST /cart.php (남의 항목(회원 B) 수량 변경)
+result: 이동 /cart.php
+flash: flash flash-error | 장바구니 항목을 찾을 수 없습니다. 장바구니를 다시 확인해 주세요.
+qty: 1
+== POST /cart.php (남의 항목(회원 B) 빼기)
+result: 이동 /cart.php
+flash: flash flash-error | 장바구니 항목을 찾을 수 없습니다. 장바구니를 다시 확인해 주세요.
+qty: 1
+== POST /cart.php (없는 항목 번호)
+result: 이동 /cart.php
+flash: flash flash-error | 장바구니 항목을 찾을 수 없습니다. 장바구니를 다시 확인해 주세요.
+qty: 3
+== POST /cart.php (알 수 없는 요청)
+result: 이동 /cart.php
+flash: flash flash-error | 알 수 없는 요청입니다.
+qty: 3
+== POST /cart.php (CSRF 칸 없이 빼기)
+result: 거부됨
+qty: 3
+== POST /cart.php (빼기: 재고 부족 상품)
+result: 이동 /cart.php
+flash: flash flash-success | 장바구니에서 뺐습니다.
+qty: 없음
+== GET /cart.php (변경·빼기 뒤)
+status: 200
+title: 장바구니 - BuildMate
+category: -
+search: 
+h1: 장바구니 상품 6종
+badge: 6
+cart-row: 막힘 | #i-gpu | 이관비교랩 | 이관 비교 판매 중지 | 링크 없음 | 80,000원 | 판매 중지된 상품입니다. 장바구니에서 빼 주세요. | 수량 1 (1~5) | 80,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 막힘 | #i-gpu | 이관비교랩 | 이관 비교 품절 상품 | /products/{상품5} | 60,000원 | 품절된 상품입니다. | 수량 1 (1~1) | 60,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 막힘 | #i-gpu | 이관비교랩 | 이관 비교 이미 산 특가 | /products/{상품4} | 정가 50,000원 20%특가 40,000원특가12월 31일 23:59까지남음 | 이미 구매한 특가 상품입니다 (1인 1개). 장바구니에서 빼 주세요. | 수량 1 (1~1) | 40,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 막힘 | #i-gpu | 이관비교랩 | 이관 비교 특가 두 개 | /products/{상품3} | 정가 300,000원 20%특가 240,000원특가12월 31일 23:59까지남음 | 특가 상품은 1인 1개만 살 수 있습니다. 수량을 1개로 바꿔 주세요. | 수량 2 (1~1) | 480,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 주문 가능 | #i-gpu | 이관비교랩 | 이관 비교 특가 상품 | /products/{상품2} | 정가 200,000원 25%특가 150,000원특가12월 31일 23:59까지남음 |  | 수량 1 (1~1) | 150,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+cart-row: 주문 가능 | #i-gpu | 이관비교랩 | 이관 비교 일반 상품 | /products/{상품1} | 100,000원 |  | 수량 3 (1~10) | 300,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+summary: p 주문할 수 있는 상품 2종
+summary: p 합계 450,000원
+summary: a /checkout 주문하기
+summary: p 주문서를 열면 담은 상품의 재고를 30분 동안 잡아 둡니다.
+== GET /cart.php (회원 B: 주문할 수 있는 상품 없음)
+status: 200
+title: 장바구니 - BuildMate
+category: -
+search: 
+h1: 장바구니 상품 1종
+badge: 1
+cart-row: 막힘 | #i-gpu | 이관비교랩 | 이관 비교 판매 중지 | 링크 없음 | 80,000원 | 판매 중지된 상품입니다. 장바구니에서 빼 주세요. | 수량 1 (1~5) | 80,000원 | post /cart.php update 변경, post /cart.php delete 빼기
+summary: p 주문할 수 있는 상품 0종
+summary: p 합계 0원
+summary: p 지금 주문할 수 있는 상품이 없습니다. 위 안내에 따라 장바구니를 정리해 주세요.
