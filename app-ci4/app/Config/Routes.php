@@ -3,7 +3,7 @@
 use CodeIgniter\Router\RouteCollection;
 
 /** @var RouteCollection $routes */
-$routes->get('/', 'Home::index');
+// 메인(/)은 레거시가 처리한다 (nginx가 여기로 보내지 않음)
 
 // 로그인 회원 확인 (레거시와 공유하는 bm_auth 쿠키 사용)
 $routes->get('api/me', 'Api\Me::show');

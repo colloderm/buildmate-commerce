@@ -122,12 +122,17 @@
 
 **왜:** 저장소를 처음 여는 사람에게 프레임워크 예제가 먼저 보이면 "틀만 받아 쓴 프로젝트"로 읽힙니다.
 
-- [ ] **Step 1:** 예제 파일 삭제: 환영 화면(`Home`·`welcome_message.php`·`/` 라우트), 예제 테스트 2개와 `_support` 예제, `app-ci4/README.md`·`tests/README.md`, 안 쓰는 `app-ci4/env`·`builds`. 지우기 전에 쓰는 곳이 없는지 다시 확인. `app-ci4/LICENSE`는 CI4의 저작권 표시라 남김
-- [ ] **Step 2:** `composer.json` 이름·설명을 이 프로젝트로
-- [ ] **Step 3:** 공개 문서의 개인 이력 정리 (범위는 계획 보고에서 사용자가 정함)
-- [ ] **Step 4:** GitHub 저장소 설명·시연 주소·주제 태그 (공개 정보라 문구를 먼저 승인받음)
+- [x] **Step 1:** 예제 파일 삭제: 환영 화면(`Home`·`welcome_message.php`·`/` 라우트), 예제 테스트 2개와 `_support` 예제, `app-ci4/README.md`·`tests/README.md`, 안 쓰는 `app-ci4/env`·`builds`. 지우기 전에 쓰는 곳이 없는지 다시 확인. `app-ci4/LICENSE`는 CI4의 저작권 표시라 남김
+- [x] **Step 2:** `composer.json` 이름·설명을 이 프로젝트로
+- [x] **Step 3:** 공개 문서의 개인 이력 정리 (범위는 계획 보고에서 사용자가 정함)
+- [x] **Step 4:** GitHub 저장소 설명·시연 주소·주제 태그 (공개 정보라 문구를 먼저 승인받음)
 - [ ] **Step 5:** 전체 확인, README 숫자, 로드맵 11단계 줄, 완료 체크
 - [ ] **Step 6:** 작업 보고 → 커밋·PR (`docs: 11단계 마무리`)
+
+**실제로 달라진 점 (Task 3)**
+- 예제 테스트는 파일 2개가 아니라 3개(테스트 5개)였다. `HealthTest`도 CodeIgniter가 준 예제라 함께 지움. 안 쓰는 예제 `preload.php`도 지움. phpunit 741 → 736개.
+- 예제 마이그레이션 파일을 지우자 쓰던 테스트 DB에서 702개 테스트가 `There is a gap in the migration sequence`로 멈췄다. 테스트 DB에 "실행됨" 기록이 남아 있었기 때문. `buildmate_test`의 `migrations`에서 그 기록 1줄과 예제 표 `factories`를 지워 해결. 빈 DB에서 시작하는 GitHub Actions와 개발·시연 DB에는 이 기록이 없다.
+- 개인 이력은 추천한 범위로 정리함(사용자 결정). 예전 커밋에는 남는다: 커밋 기록을 다시 쓰면 PR 기록이 어긋나 하지 않음.
 
 ## 이번 단계에서 하지 않는 것
 
@@ -137,8 +142,8 @@
 
 ## 11단계 완료 체크
 
-- [ ] IP 기준 로그인 제한, 체험 계정은 잠기지 않음 (테스트·시연 주소 확인)
-- [ ] PR마다 정적 분석이 돎
-- [ ] 예제 파일 없음, 저장소 소개 채움
+- [x] IP 기준 로그인 제한, 체험 계정은 잠기지 않음 (테스트·시연 주소 확인)
+- [x] PR마다 정적 분석이 돎
+- [x] 예제 파일 없음, 저장소 소개 채움
 - [ ] phpunit 전체, 검증 스크립트, 이관 비교, GitHub Actions 통과
 - [ ] PR `main` 머지
