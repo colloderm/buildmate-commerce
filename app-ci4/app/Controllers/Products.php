@@ -280,9 +280,9 @@ class Products extends BaseController
     }
 
     /**
-     * 스펙표 줄: 상품 카테고리의 항목 순서대로 [항목 이름, 값 글자]. 값이 없는 항목은 뺀다 (모르는 값을 "-"로 채우지 않음)
+     * 스펙표 줄: 묶음 이름 → 상품 카테고리의 항목 순서대로 [항목 이름, 값 글자]. 값이 없는 항목은 뺀다 (모르는 값을 "-"로 채우지 않음)
      *
-     * @return list<array{0: string, 1: string}>
+     * @return array<string, list<array{0: string, 1: string}>>
      */
     private function specRows(int $categoryId, int $productId): array
     {

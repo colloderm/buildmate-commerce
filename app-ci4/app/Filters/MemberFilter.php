@@ -3,6 +3,7 @@
 namespace App\Filters;
 
 use CodeIgniter\Filters\FilterInterface;
+use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 
@@ -24,6 +25,7 @@ class MemberFilter implements FilterInterface
             return null;   // 통과
         }
 
+        /** @var IncomingRequest $request 웹 요청에만 붙는 필터라 늘 이것이다 (getPath()는 인터페이스에 없음) */
         // getPath()는 앞의 '/' 없이 "checkout"처럼 준다. 쿼리(?a=1)가 있으면 함께 돌려보낸다
         $here  = '/' . ltrim($request->getPath(), '/');
         $query = $request->getUri()->getQuery();

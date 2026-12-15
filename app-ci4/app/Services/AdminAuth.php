@@ -50,7 +50,7 @@ final class AdminAuth
 
         if ($admin === null) {
             // 없는 이메일도 같은 시간이 걸리고 실패로 센다 (응답 시간·잠김 문구로 계정 여부가 드러나지 않게)
-            password_verify($password, SharedAuth::DUMMY_HASH);
+            password_verify($password, SharedAuth::DUMMY_HASH); // @phpstan-ignore function.resultUnused (시간만 쓰려고 일부러 버림)
             $this->throttle->recordFailure($email);
 
             return null;

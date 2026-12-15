@@ -68,7 +68,7 @@ PC 부품·IT·가전을 직접 판매하는 전문몰과 관리자 페이지입
 | PC 견적 빈 화면 | 0.73초 · 7,382KB | **0.09초 · 12KB** | 칸마다 4만 8천 개 선택 상자 → 검색해 고르는 목록 |
 | 관리자 리뷰 10만 건 1,500쪽 | 0.69초 | **0.10초** | 번호 먼저 찾기 |
 
-**검증**: phpunit 730개, 실제 HTTP로 흐름을 따라가는 검증 스크립트 6개, 이관 비교 3개를 PR마다 GitHub Actions가 빈 DB에서 돌립니다(6~8분).
+**검증**: 정적 분석(PHPStan 5단계), phpunit 730개, 실제 HTTP로 흐름을 따라가는 검증 스크립트 6개, 이관 비교 3개를 PR마다 GitHub Actions가 빈 DB에서 돌립니다(6~8분).
 재고·적립금·주문 상태·결제·호환성 검사는 테스트를 먼저 쓰고 만들었습니다.
 
 ## 구조
@@ -131,8 +131,9 @@ flowchart TD
 - MySQL 변경 기록(binlog)은 3일만 보관합니다(기본 30일, 복제를 쓰지 않음).
 
 ### 확인 명령
-통과하면 마지막 줄에 `ALL CHECKS PASSED`(이관 비교는 `차이 없음`)가 나옵니다. GitHub Actions도 PR마다 모두 돌립니다(이관 비교의 목록·상세는 새로 시드한 DB용 기준 `*-fresh.txt`를 씀, [`.github/workflows/ci.yml`](.github/workflows/ci.yml), 테스트 결과 화면 testdox.html은 실행 기록에 첨부).
+검증 스크립트는 통과하면 마지막 줄에 `ALL CHECKS PASSED`(이관 비교는 `차이 없음`)가 나옵니다. GitHub Actions도 PR마다 모두 돌립니다(이관 비교의 목록·상세는 새로 시드한 DB용 기준 `*-fresh.txt`를 씀, [`.github/workflows/ci.yml`](.github/workflows/ci.yml), 테스트 결과 화면 testdox.html은 실행 기록에 첨부).
 ```bash
+docker compose exec -u www-data -w /var/www/app-ci4 php vendor/bin/phpstan analyse --memory-limit=1G   # 정적 분석: 없는 메서드·안 맞는 타입 ([OK] No errors)
 docker compose exec -u www-data -w /var/www/app-ci4 php vendor/bin/phpunit
 docker compose exec php bash /var/www/scripts/check-shared-login.sh   # 레거시 로그인 → CI4가 같은 회원을 알아봄
 docker compose exec php bash /var/www/scripts/check-legacy-shop.sh    # 고객 쇼핑몰: 가입·로그인 제한·목록·상세·장바구니

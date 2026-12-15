@@ -70,7 +70,7 @@ final class SharedAuth
 
         if ($member === false) {
             // 결과는 버리지만, 가입된 이메일일 때와 같은 시간이 걸리게 검사를 한 번 실행한다
-            password_verify($password, self::DUMMY_HASH);
+            password_verify($password, self::DUMMY_HASH); // @phpstan-ignore function.resultUnused (시간만 쓰려고 일부러 버림)
             // 없는 이메일도 실패로 센다. 가입된 이메일만 잠기면 "잠김 문구가 나온다 = 가입됨"이 드러난다
             $this->throttle->recordFailure($email);
 

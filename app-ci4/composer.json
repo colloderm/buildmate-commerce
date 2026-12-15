@@ -15,8 +15,10 @@
         "openspout/openspout": "^5.15"
     },
     "require-dev": {
+        "codeigniter/phpstan-codeigniter": "^2.4",
         "fakerphp/faker": "^1.9",
         "mikey179/vfsstream": "^1.6",
+        "phpstan/phpstan": "^2.4",
         "phpunit/phpunit": "^10.5.16"
     },
     "autoload": {

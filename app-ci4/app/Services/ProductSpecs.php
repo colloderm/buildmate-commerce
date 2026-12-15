@@ -298,7 +298,7 @@ final class ProductSpecs
                 $picked[$optionId] = $optionId;
             }
             sort($picked);
-            $values[$code] = $attribute['multiple'] ? array_values($picked) : $picked[0];
+            $values[$code] = $attribute['multiple'] ? $picked : $picked[0];
         }
 
         return [$values, $errors];

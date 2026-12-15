@@ -3,6 +3,7 @@
 namespace App\Filters;
 
 use CodeIgniter\Filters\FilterInterface;
+use CodeIgniter\HTTP\IncomingRequest;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
 use Config\AdminPermissions;
@@ -31,6 +32,7 @@ class AdminFilter implements FilterInterface
         $admin = service('adminAuth')->current();
 
         if ($admin === null) {
+            /** @var IncomingRequest $request 웹 요청에만 붙는 필터라 늘 이것이다 (getPath()는 인터페이스에 없음) */
             // API(/admin/api/…)는 화면이 아니라 JS가 부른다 → 로그인 화면 HTML 대신 401 JSON (6단계 Task 3)
             if (str_starts_with(ltrim($request->getPath(), '/'), 'admin/api/')) {
                 return service('response')->setStatusCode(401)->setJSON(['error' => '관리자 로그인이 필요합니다.']);

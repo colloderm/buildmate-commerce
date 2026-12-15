@@ -36,7 +36,11 @@ final class DealCatalog
     ) {
     }
 
-    /** 특가 줄(starts_at, ends_at)의 지금 상태: SpecialDeals::active와 같은 경계 (시작 ≤ 지금 < 끝) */
+    /**
+     * 특가 줄(starts_at, ends_at)의 지금 상태: SpecialDeals::active와 같은 경계 (시작 ≤ 지금 < 끝)
+     *
+     * @return 'upcoming'|'active'|'ended'
+     */
     public static function state(array $deal, ?string $now = null): string
     {
         $now ??= date('Y-m-d H:i:s');

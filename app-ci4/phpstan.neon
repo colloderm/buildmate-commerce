@@ -1,0 +1,48 @@
+# 정적 분석 설정 (11단계 Task 2)
+#
+# PHPStan은 코드를 실행하지 않고 읽어서 없는 메서드, 안 맞는 타입, 빠진 match 갈래를 찾는다.
+# 실행: docker compose exec -u www-data -w /var/www/app-ci4 php vendor/bin/phpstan analyse --memory-limit=1G
+# PR마다 GitHub Actions가 같은 명령을 돌린다. 오류 0개에서 시작했으므로 새로 나오는 것은 모두 이번 변경 탓이다.
+#
+# 5단계인 이유: 6단계부터는 "배열 안에 무엇이 드는지 주석으로 적어라"가 대부분이라, 들이는 일에 비해 잡는 실수가 적다.
+includes:
+    - vendor/codeigniter/phpstan-codeigniter/extension.neon
+
+parameters:
+    level: 5
+    # 레거시와 공용 코드도 같은 기준으로 본다
+    paths:
+        - app
+        - ../shared/src
+        - ../legacy
+    # CI4를 켜서 service()·전역 함수·상수를 알게 한다
+    bootstrapFiles:
+        - vendor/codeigniter4/framework/system/util_bootstrap.php
+    tmpDir: build/phpstan
+    codeigniter:
+        schemaCacheDirectory: build/phpstan/schema
+
+    # "같은 메서드는 두 번 불러도 같은 값"이라고 보지 않는다.
+    # affectedRows()는 앞의 쿼리에 따라 달라져서, 그렇게 보면 StockReservation::consume()의 뒷부분을 "닿지 않는 코드"로 잘못 본다
+    rememberPossiblyImpureFunctionValues: false
+
+    excludePaths:
+        # 이미 적용돼 고치지 않는 파일이고, MySQL 전용 문법을 분석용 SQLite에서 실행하지 못해 오류로 나온다
+        - app/Database/Migrations/*
+        # CodeIgniter가 준 파일 그대로
+        - app/Views/errors/*
+        - app/Config/Mimes.php
+
+    ignoreErrors:
+        # 화면 파일의 변수와 $this는 컨트롤러의 view()가 넘겨 주는데 도구는 그것을 모른다. 없는 함수·메서드·클래스는 화면에서도 잡는다
+        -
+            identifiers:
+                - variable.undefined
+                - isset.variable
+                - nullCoalesce.variable
+                - method.void
+            path: app/Views/*
+        # $_GET·$_POST 대신 CI4 요청 객체를 쓰라는 규칙. 레거시에는 그 객체가 없고, get_string()·post_string()이 같은 일을 한다
+        -
+            identifier: codeigniter.superglobalsOffsetAccess
+            path: ../legacy/*

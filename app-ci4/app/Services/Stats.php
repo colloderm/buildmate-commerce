@@ -456,7 +456,11 @@ final class Stats
         )->getResultArray(), 'day');
     }
 
-    /** 날짜가 속한 묶음 이름 (주 = 그 주 월요일, 월 = 1일) */
+    /**
+     * 날짜가 속한 묶음 이름 (주 = 그 주 월요일, 월 = 1일)
+     *
+     * @param value-of<self::UNITS> $unit
+     */
     private static function bucketOf(string $day, string $unit): string
     {
         return match ($unit) {

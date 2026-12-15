@@ -87,6 +87,7 @@ final class ReviewModeration
      * 리뷰 줄을 잠그고 $apply(지금 줄)를 한 트랜잭션에서. 예외가 나면 전부 되돌린다.
      *
      * @throws PageNotFoundException 없는 리뷰
+     * @throws AdminActionRejected $apply가 거부함
      */
     private function change(int $reviewId, callable $apply): mixed
     {
