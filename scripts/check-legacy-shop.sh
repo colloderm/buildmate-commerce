@@ -20,6 +20,9 @@ JAR="$(mktemp)"   # 쿠키 저장 파일 (로그인·회원가입처럼 세션�
 TEST_EMAIL="check-$(date +%s)-$$@buildmate.local"
 TEST_EMAIL2="check2-$(date +%s)-$$@buildmate.local"   # Task 6: "다른 회원" 역할
 TEST_EMAIL3="check3-$(date +%s)-$$@buildmate.local"   # Task 8: 가입 전에 잠긴 이메일 역할
+MY_IP="$(hostname -i | awk '{ print $1 }')"           # 11단계 Task 1: nginx가 보는 이 컨테이너의 주소 (IP별 로그인 제한 확인)
+# 이 컨테이너에서 틀린 고객 로그인 기록을 지운다. 남기면 이어서 도는 검증 스크립트의 로그인까지 막힌다
+clear_my_ip() { sql_one "DELETE FROM login_attempts WHERE scope = 'member' AND ip = ?" "$MY_IP" >/dev/null 2>&1 || true; }
 cleanup() {
     rm -f "$HDR" "$BODY" "$JAR"
     # 이 스크립트가 만든 회원만 지운다. 로그인 토큰·장바구니는 외래 키(CASCADE)로 함께 지워진다
@@ -27,6 +30,7 @@ cleanup() {
     # 로그인 실패 기록은 회원과 외래 키로 이어져 있지 않으므로 따로 지운다 (열쇠 = sha256(소문자 이메일))
     sql_one "DELETE FROM login_attempts WHERE email_hash IN (SHA2(LOWER(?), 256), SHA2(LOWER(?), 256), SHA2(LOWER(?), 256))" \
         "$TEST_EMAIL" "$TEST_EMAIL2" "$TEST_EMAIL3" >/dev/null 2>&1 || true
+    clear_my_ip
     # 3단계 Task 6 단계가 만든 임시 특가 (장바구니 줄은 회원 삭제 때 함께 지워졌다)
     if [ -n "${DEAL_ID:-}" ]; then
         sql_one "DELETE FROM special_deals WHERE id = ?" "$DEAL_ID" >/dev/null 2>&1 || true
@@ -683,5 +687,32 @@ new_session; jreq GET /login.php; CSRF=$(extract_csrf); login_try "$TEST_EMAIL2"
 login_try "$TEST_EMAIL2" "$NEW_PW"; [ "$STATUS" = 302 ] || fail "새 비밀번호로 로그인되어야 함: $STATUS"
 JAR="$MAIN_JAR"; rm -f "$JAR_A" "$JAR_B"
 pass "비밀번호 변경 성공 (기기 A 유지·안내, 기기 B 레거시·CI4 로그아웃, 새 비밀번호로만 로그인)"
+
+# ===== 11단계 Task 1: 접속 주소(IP) 기준 로그인 제한, 체험 계정은 이메일로 잠그지 않음 =====
+clear_my_ip   # 위 단계들이 남긴 실패 기록을 지우고 0부터 센다
+
+# 60. 비밀번호를 공개한 데모 계정: 5번 틀려도 보통 실패 문구이고, 맞는 비밀번호로 바로 로그인된다 (남이 잠글 수 없음)
+next; new_session; jreq GET /login.php; CSRF=$(extract_csrf)
+for _ in 1 2 3 4 5; do login_try demo@buildmate.local wrong-password; done
+grep -qF "$FAIL_MSG" "$BODY" || fail "데모 계정은 5번 틀려도 잠김 문구가 나오면 안 됨"
+login_try demo@buildmate.local 'demo1234!'
+[ "$STATUS" = 302 ] || fail "5번 틀린 뒤에도 데모 계정으로 로그인되어야 함: $STATUS"
+jreq GET /login.php; CSRF=$(extract_csrf); jreq POST /logout.php --data-urlencode "_csrf=${CSRF}"
+pass "데모 계정은 5번 틀려도 잠기지 않음"
+
+# 61. 이메일을 매번 바꿔도 같은 IP에서 20번 틀리면 막힌다. 개발 문은 방문자가 보낸 X-Forwarded-For를 믿지 않으므로 주소를 지어내도 소용없다
+next; new_session; jreq GET /login.php; CSRF=$(extract_csrf)
+for i in $(seq 1 20); do
+    STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' -b "$JAR" -c "$JAR" -H "X-Forwarded-For: 203.0.113.${i}" \
+        --data-urlencode "_csrf=${CSRF}" --data-urlencode "email=ip-${i}-${TEST_EMAIL}" --data-urlencode "password=wrong-password" "${BASE}/login.php")
+    if [ "$i" -lt 20 ]; then grep -qF "$FAIL_MSG" "$BODY" || fail "${i}번째까지는 보통 실패 문구여야 함"; fi
+done
+grep -qF "$LOCK_MSG" "$BODY" || fail "같은 IP의 20번째 실패에 잠김 문구가 없음"
+[ "$(sql_one "SELECT COUNT(*) FROM login_attempts WHERE scope = 'member' AND ip = ?" "$MY_IP")" = 20 ] || fail "실패 20줄이 이 컨테이너 주소(${MY_IP})로 남아야 함"
+login_try "$TEST_EMAIL2" "$NEW_PW"
+[ "$STATUS" = 200 ] && grep -qF "$LOCK_MSG" "$BODY" || fail "잠긴 IP에서는 맞는 비밀번호여도 막혀야 함: $STATUS"
+clear_my_ip; login_try "$TEST_EMAIL2" "$NEW_PW"
+[ "$STATUS" = 302 ] || fail "기록이 없어지면 다시 로그인되어야 함: $STATUS"
+pass "이메일을 바꿔 가며 20번 실패 → 그 IP 잠김 (지어낸 X-Forwarded-For는 무시)"
 
 echo "ALL CHECKS PASSED"

@@ -35,17 +35,19 @@ final class SharedAuth
      */
     public const DEMO_EMAIL = 'demo@buildmate.local';
 
-    /** 로그인 실패 제한 (10분 안에 5번 → 잠금). 규칙은 LoginThrottle에 있고, 고객 기록은 scope 'member'로 센다 */
+    /** 로그인 실패 제한 (10분 안에 같은 이메일 5번 또는 같은 IP 20번 → 잠금). 규칙은 LoginThrottle에 있고, 고객 기록은 scope 'member'로 센다 */
     private readonly LoginThrottle $throttle;
 
     /**
      * @param int $ttlSeconds 로그인 유지 시간(초). 기본 12시간, 사용해도 연장하지 않는 고정 만료
+     * @param string|null $ip     접속 주소(REMOTE_ADDR). 같은 곳에서 이메일을 바꿔 가며 틀리는 것을 세는 데 쓴다 (11단계 Task 1)
      */
     public function __construct(
         private readonly PDO $pdo,
         private readonly int $ttlSeconds = 43200,
+        ?string $ip = null,
     ) {
-        $this->throttle = new LoginThrottle($pdo, 'member');
+        $this->throttle = new LoginThrottle($pdo, 'member', $ip, self::DEMO_EMAIL);
     }
 
     /**
@@ -83,8 +85,8 @@ final class SharedAuth
 
         // 성공: 이 이메일의 실패 기록을 지운다 (본인이 몇 번 틀렸다가 맞혔으면 다시 처음부터 센다)
         $this->throttle->clear($email);
-        // 쌓인 만료 토큰·오래된 실패 기록 정리. 크론(정기 작업)이 없는 환경이라 로그인 성공 때 같이 한다.
-        // shortcut: 로그인이 뜸하면 그동안 정리되지 않는다, 배포 단계(7단계)에서 정기 작업으로 옮길지 정한다
+        // 쌓인 만료 토큰·오래된 실패 기록 정리. 정기 작업을 따로 두지 않고 로그인 성공 때 같이 한다
+        // shortcut: 로그인이 뜸하면 만료 토큰이 그동안 남는다(이미 못 쓰는 줄), 표가 커져 문제가 되면 정기 작업으로 옮긴다
         $this->purgeExpired();
 
         // 추측할 수 없는 무작위 32바이트 → 16진수 64자. 이 원본은 쿠키에만 두고 DB에는 해시만 저장한다.
@@ -196,7 +198,7 @@ final class SharedAuth
     }
 
     /**
-     * 이 이메일이 지금 잠겨 있는지 (최근 10분 실패가 5번 이상). 로그인 화면이 잠김 안내 문구를 고를 때도 쓴다.
+     * 지금 이 이메일로(또는 이 IP에서) 로그인할 수 없는지 (LoginThrottle). 로그인 화면이 잠김 안내 문구를 고를 때도 쓴다.
      */
     public function isLocked(string $email): bool
     {

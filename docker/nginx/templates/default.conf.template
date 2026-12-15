@@ -29,6 +29,13 @@ server {
     set $bm_php_value     "display_errors=Off"; # 레거시 에러 메시지에 서버 안 파일 경로·SQL이 보이지 않게
     # 검색 엔진에 올리지 않는다 (7단계 Task 3): 시뮬레이션 쇼핑몰이 진짜 가게처럼 검색되지 않게. 공통 보안 머리글은 routes.conf
     add_header X-Robots-Tag "noindex, nofollow" always;
+    # 방문자의 실제 접속 주소 (11단계 Task 1). 터널을 거치면 모든 방문자가 tailscale 컨테이너 주소 하나로 보인다.
+    # 그대로 IP별 로그인 제한을 걸면 한 사람이 모두를 막게 되므로, Tailscale이 X-Forwarded-For에 적어 준 주소를 REMOTE_ADDR로 쓴다.
+    # 방문자가 이 머리글을 지어내도 Tailscale이 실제 주소로 덮어쓴다. 이 문은 Docker 안에서만 들어올 수 있어 Docker 기본 대역을 믿는다.
+    # 개발 문(80)·측정 문(8082)에는 넣지 않는다: 직접 들어오는 문이라 방문자가 주소를 속일 수 있다
+    set_real_ip_from 172.16.0.0/12;
+    set_real_ip_from 192.168.0.0/16;
+    real_ip_header X-Forwarded-For;
     include /etc/nginx/buildmate/routes.conf;
 }
 

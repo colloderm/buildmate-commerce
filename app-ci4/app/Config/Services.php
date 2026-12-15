@@ -78,7 +78,7 @@ class Services extends BaseService
 
         $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
 
-        return new SharedAuth(Db::connect($database));
+        return new SharedAuth(Db::connect($database), ip: service('request')->getIPAddress());
     }
 
     /**
@@ -163,7 +163,12 @@ class Services extends BaseService
 
         $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
 
-        return new AdminAuth(db_connect(), new LoginThrottle(Db::connect($database), 'admin'));
+        return new AdminAuth(db_connect(), new LoginThrottle(
+            Db::connect($database),
+            'admin',
+            service('request')->getIPAddress(),
+            AdminAccounts::TRIAL_EMAIL,
+        ));
     }
 
     /** 관리자 작업 로그 쓰기 (4단계 Task 2). 사용: service('adminActivity'). 변경과 같은 트랜잭션 안에서만 쓴다 */
