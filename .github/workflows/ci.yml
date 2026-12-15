@@ -53,8 +53,13 @@ jobs:
       - name: 패키지 설치
         run: docker compose exec -T -e COMPOSER_ALLOW_SUPERUSER=1 -w /var/www/app-ci4 php composer install --no-interaction --no-progress
 
+      # 쓰는 패키지에 보안 권고가 나왔는지 (11단계 Task 2-1). 코드가 그대로여도 새 권고가 나오면 빨간불이 된다 → 그 패키지를 올린다
+      - name: 패키지 보안 권고 (composer audit)
+        run: docker compose exec -T -e COMPOSER_ALLOW_SUPERUSER=1 -w /var/www/app-ci4 php composer audit --locked
+
       # MySQL은 처음 켤 때 초기화 SQL(테스트·측정·시연 DB 권한)을 다 돌린 뒤에야 TCP 접속을 받는다
       - name: DB 준비 기다리기
+        if: ${{ !cancelled() }}
         run: |
           for i in $(seq 1 60); do
             docker compose exec -T php php -r 'new mysqli("mysql", getenv("DB_USER"), getenv("DB_PASSWORD"), getenv("DB_NAME"));' 2>/dev/null && exit 0
@@ -64,6 +69,7 @@ jobs:
 
       # 정적 분석 (11단계 Task 2): 코드를 실행하지 않고 없는 메서드·안 맞는 타입을 찾는다. 1분이 안 걸려 오래 걸리는 phpunit보다 먼저
       - name: 정적 분석 (PHPStan)
+        if: ${{ !cancelled() }}
         run: docker compose exec -T -u www-data -w /var/www/app-ci4 php vendor/bin/phpstan analyse --memory-limit=1G --no-progress
 
       # 앞 단계에서 걸려도 테스트 결과까지 한 번에 보이게 한다
