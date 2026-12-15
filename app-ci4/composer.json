@@ -1,14 +1,8 @@
 {
-    "name": "codeigniter4/appstarter",
-    "description": "CodeIgniter4 starter app",
+    "name": "colloderm/buildmate-commerce",
+    "description": "PC 부품 전문몰 BuildMate의 CodeIgniter 4 앱 (주문·결제, 관리자, 견적, 이관한 상품·장바구니)",
     "license": "MIT",
     "type": "project",
-    "homepage": "https://codeigniter.com",
-    "support": {
-        "forum": "https://forum.codeigniter.com/",
-        "source": "https://github.com/codeigniter4/CodeIgniter4",
-        "slack": "https://codeigniterchat.slack.com"
-    },
     "require": {
         "php": "^8.2",
         "codeigniter4/framework": "^4.7",

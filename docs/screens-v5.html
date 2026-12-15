@@ -91,7 +91,7 @@ th{color:var(--mute);font-weight:600}
 <body>
 <main>
   <h1>쇼핑몰 + 관리자 화면 구성안 (v5 · IT몰)</h1>
-  <p class="sub">공고 요구사항과 이력서 경험을 바탕으로 잡은 제안입니다. 화면 목록, 대시보드, 주문 목록, 이관 단계 순서로 보시면 됩니다.</p>
+  <p class="sub">공고 요구사항을 바탕으로 잡은 제안입니다. 화면 목록, 대시보드, 주문 목록, 이관 단계 순서로 보시면 됩니다.</p>
 
   <div class="legend">
     <span><span class="tag t-legacy">레거시</span> 절차형 PHP로 시작하는  <h2>★ 핵심 기능 (이 쇼핑몰만의 차별점)</h2>
@@ -150,7 +150,7 @@ th{color:var(--mute);font-weight:600}
 /li></ul>
         </div>
       </div>
-      <div class="callout">미사용 적립금 총액은 회사 입장에서 "갚아야 할 돈(부채)"이라 운영자에게 중요한 숫자입니다. 퀸즈코퍼레이션 포인트 개발 경험과 연결됩니다. 퍼널 데이터는 이벤트 로그 테이블에 쌓이므로, 이것도 대용량 테이블·집계 배치 사례가 됩니다.</div>
+      <div class="callout">미사용 적립금 총액은 회사 입장에서 "갚아야 할 돈(부채)"이라 운영자에게 중요한 숫자입니다. 퍼널 데이터는 이벤트 로그 테이블에 쌓이므로, 이것도 대용량 테이블·집계 배치 사례가 됩니다.</div>
     </div></div>
 
   <h2>1. 전체 화면 목록</h2>
@@ -174,7 +174,7 @@ th{color:var(--mute);font-weight:600}
         <li><div>대시보드<small>매출 KPI, 일별 매출 차트, 주문 상태, 재고 부족</small></div><div class="tags"><span class="tag t-must">필수</span></div></li>
         <li><div>주문 관리<small>대량 목록 검색·페이징, 상태 일괄 변경, 엑셀 다운로드</small></div><div class="tags"><span class="tag t-must">필수</span></div></li>
         <li><div>상품 관리<small>등록·수정, 옵션·재고, 엑셀 일괄 등록</small></div><div class="tags"><span class="tag t-must">필수</span></div></li>
-        <li><div>회원 / 적립금 관리<small>적립·차감 이력, 수동 지급 (퀸즈코퍼레이션 경험)</small></div><div class="tags"><span class="tag t-must">필수</span></div></li>
+        <li><div>회원 / 적립금 관리<small>적립·차감 이력, 수동 지급</small></div><div class="tags"><span class="tag t-must">필수</span></div></li>
         <li><div>관리자 권한 / 작업 로그<small>역할별 메뉴 접근 제한, 주문·상품·적립금 변경 이력 기록</small></div><div class="tags"><span class="tag t-must">필수</span></div></li>
         <li><div>통계 JSON API<small>대시보드 차트가 호출하는 REST API</small></div><div class="tags"><span class="tag t-must">필수</span></div></li>
       </ul>
@@ -182,7 +182,7 @@ th{color:var(--mute);font-weight:600}
   </div>
 
   <h2>2. 관리자 대시보드 와이어프레임</h2>
-  <p class="sub">공고 ①의 "데이터 대시보드/차트"와 이력서의 "주문/결제 통계 페이지 개발"을 연결하는 화면입니다.</p>
+  <p class="sub">공고 ①의 "데이터 대시보드/차트"에 대응하는 화면입니다.</p>
   <div class="wf">
     <div class="wf-top"><span>ADMIN · 대시보드</span><span>기간: 최근 30일 ▾</span></div>
     <div class="wf-body">
