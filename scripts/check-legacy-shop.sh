@@ -353,9 +353,9 @@ add_to_cart() {
     jreq POST "/products/$1/cart" --data-urlencode "csrf_test_name=$(jar_csrf)" \
         --data-urlencode "quantity=$2" --data-urlencode "return=${3:-/products/$1}"
 }
-# 장바구니 화면의 변경·삭제 요청. 사용: cart_action update 항목번호 수량 / cart_action delete 항목번호
+# 장바구니 화면의 변경·삭제 요청 (10단계 Task 2부터 CI4, 주소는 그대로). 사용: cart_action update 항목번호 수량 / cart_action delete 항목번호
 cart_action() {
-    jreq POST /cart.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "action=$1" \
+    jreq POST /cart.php --data-urlencode "csrf_test_name=$(jar_csrf)" --data-urlencode "action=$1" \
         --data-urlencode "item_id=$2" --data-urlencode "quantity=${3:-}"
 }
 # 방금 받은 이동(302·303)을 따라가서 안내를 본다. CI4는 APP_URL을 붙인 절대 주소로 보내므로 앞부분을 떼고 BASE로 요청한다
@@ -366,8 +366,9 @@ next; new_session; jreq GET "/products/${PID}"
 add_to_cart "$PID" 1
 [ "$STATUS" = 303 ] && [[ "$(location)" == */login.php\?return=%2Fproducts%2F${PID}\&reason=cart ]] || fail "비로그인 담기는 로그인 화면(돌아갈 주소 + 장바구니 안내)으로 가야 함: $STATUS $(location)"
 jreq GET /cart.php
-[ "$STATUS" = 302 ] && [ "$(location)" = "/login.php?return=%2Fcart.php" ] || fail "비로그인 장바구니는 로그인 화면으로 가야 함"
-pass "비로그인 담기·장바구니 → 로그인 화면 (돌아갈 주소 포함)"
+[ "$STATUS" = 302 ] && [[ "$(location)" == */login.php\?return=%2Fcart.php ]] || fail "비로그인 장바구니는 로그인 화면으로 가야 함"
+follow; grep -qF '로그인하면 장바구니를 쓸 수 있습니다.' "$BODY" || fail "로그인 화면에 장바구니 안내가 없음"
+pass "비로그인 담기·장바구니 → 로그인 화면 (돌아갈 주소·안내 포함)"
 
 # 35. 로그인 후 상세에 담기 폼 (CI4 주소, 수량 한도 = min(99, 재고 3)), CSRF 없는 담기는 CI4가 403
 next; login_with_return /products/"$PID" >/dev/null
@@ -425,7 +426,7 @@ grep -qF 'href="/checkout">주문하기</a>' "$BODY" || fail "주문하기 링�
 pass "장바구니 화면: 상품 2종, 합계 2,821,000원, 주문하기 링크"
 
 # 41. 수량 변경: 2로 바꾸기 / 0·4(재고 초과)·abc는 거부
-next; CSRF=$(extract_csrf); ITEM=$(cart_item "$TEST_EMAIL" "$PID")
+next; ITEM=$(cart_item "$TEST_EMAIL" "$PID")
 cart_action update "$ITEM" 2; [ "$(cart_qty "$TEST_EMAIL" "$PID")" = 2 ] || fail "수량이 2로 바뀌어야 함"
 for bad in 0 4 abc; do
     cart_action update "$ITEM" "$bad"; follow
@@ -440,7 +441,7 @@ new_session; jreq GET /register.php; CSRF=$(extract_csrf)
 signup "$TEST_EMAIL2" "$TEST_PW" "$TEST_PW" '다른회원'                   # 다른 회원 가입(바로 로그인)
 jreq GET "/products/${PID2}"; add_to_cart "$PID2" 5
 OTHER_ITEM=$(cart_item "$TEST_EMAIL2" "$PID2")
-login_with_return /cart.php >/dev/null; jreq GET /cart.php; CSRF=$(extract_csrf)   # 다시 첫 번째 회원
+login_with_return /cart.php >/dev/null; jreq GET /cart.php   # 다시 첫 번째 회원
 cart_action update "$OTHER_ITEM" 1; follow
 grep -qF '장바구니 항목을 찾을 수 없습니다.' "$BODY" || fail "다른 회원 항목 변경이 거부되지 않음"
 cart_action delete "$OTHER_ITEM"
@@ -466,7 +467,7 @@ jreq POST "/products/${PID}/cart" --data-urlencode "csrf_test_name=${CI4_CSRF}" 
 [ "$STATUS" = 303 ] && [[ "$(location)" == */products\?category=gpu\&cart=added ]] && [ "$(cart_qty "$TEST_EMAIL" "$PID")" = 1 ]     || fail "목록 담기는 303 → 보던 목록(&cart=added), 1개 담김이어야 함: $STATUS $(location)"
 jreq GET '/products?category=gpu&cart=added'
 grep -qF '장바구니에 담았습니다.' "$BODY" && grep -q '<span class="cart-count">1</span>' "$BODY" || fail "목록에 담기 안내·배지 1이 없음"
-cart_action delete "$(cart_item "$TEST_EMAIL" "$PID")"   # 다음 단계가 빈 장바구니로 시작하게 (레거시 $CSRF는 같은 세션이라 그대로)
+cart_action delete "$(cart_item "$TEST_EMAIL" "$PID")"   # 다음 단계가 빈 장바구니로 시작하게
 [ "$(cart_rows "$TEST_EMAIL")" = 0 ] || fail "확인용으로 담은 줄이 지워지지 않음"
 # 비로그인 목록 담기 → 로그인 화면(돌아갈 목록 + 장바구니 안내). 레거시 담기와 같은 문구
 new_session; jreq GET '/products?category=gpu'
@@ -605,7 +606,7 @@ grep -qF '특가 상품은 1인 1개만 살 수 있습니다' "$BODY" && [ "$(ca
 pass "특가 담기: 2개 거부, 1개 담김, 또 담기 → 1인 1개 안내, 수량 1 그대로"
 
 # 56. 장바구니: 특가 가격으로 계산, 수량 2로 변경 거부. 특가 전에 2개 담아 둔 경우 이유를 보여 주고 합계에서 뺀다
-next; jreq GET /cart.php; CSRF=$(extract_csrf)
+next; jreq GET /cart.php
 grep -qF '299,000<small>원</small>' "$BODY" || fail "장바구니에 특가 가격이 없음"
 cart_action update "$(cart_item "$TEST_EMAIL2" "$DID")" 2; follow
 grep -qF '수량은 1~1개로 입력해 주세요.' "$BODY" && [ "$(cart_qty "$TEST_EMAIL2" "$DID")" = 1 ] || fail "특가 수량 2 변경은 거부되어야 함"

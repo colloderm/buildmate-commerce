@@ -83,9 +83,18 @@
 
 **Files:** `Controllers/Cart`(index·update·delete, member 필터), `Views/cart/index.php`(레거시와 같은 마크업), `Services/Checkout::cartLines`(품절·재고 부족 판단 추가), `Config/Routes.php`, `docker/nginx/routes.conf`(`= /cart.php`), 레거시 `cart.php` 삭제, `legacy/inc/bootstrap.php`(안 쓰게 되는 것만), 검증 스크립트(`check-legacy-shop.sh` 장바구니 단계, `check-checkout.sh` 빈 장바구니), 테스트
 
-- [ ] **Step 1:** 테스트 먼저: 화면(항목 7종 문구·합계·주문하기 버튼 유무), 수량 변경(한도 = min(99, 재고), 특가 1개), 빼기, **남의 항목 번호로 변경·빼기 → 아무것도 안 바뀜**, CSRF 없음 403, 비로그인 → 로그인 화면, 주문서 `cartLines` 기존 동작 그대로
-- [ ] **Step 2:** `frontend-design` 스킬(마크업·CSS는 그대로인지 확인용) → 구현 → nginx 전환 → `compare-migration.sh check … cart` 차이 0, 목록·상세 비교도 0 → 레거시 `cart.php` 삭제(PR 마지막 커밋) → 스크립트 5개·phpunit → 앱 안 브라우저 확인, CI4 응답 시간 측정
-- [ ] **Step 3:** 작업 보고 → 커밋·PR (`feat: 장바구니 CI4 이관`)
+- [x] **Step 1:** 테스트 먼저: 화면(항목 7종 문구·합계·주문하기 버튼 유무), 수량 변경(한도 = min(99, 재고), 특가 1개), 빼기, **남의 항목 번호로 변경·빼기 → 아무것도 안 바뀜**, CSRF 없음 403, 비로그인 → 로그인 화면, 주문서 `cartLines` 기존 동작 그대로
+- [x] **Step 2:** `frontend-design` 스킬(마크업·CSS는 그대로인지 확인용) → 구현 → nginx 전환 → `compare-migration.sh check … cart` 차이 0, 목록·상세 비교도 0 → 레거시 `cart.php` 삭제(PR 마지막 커밋) → 스크립트 5개·phpunit → 앱 안 브라우저 확인, CI4 응답 시간 측정
+- [x] **Step 3:** 작업 보고 → 커밋·PR (`feat: 장바구니 CI4 이관`)
+
+**실제로 달라진 점 (Task 2):**
+- **살 수 있는 수량 = 남은 재고 + 내가 잡아 둔 수량 + 시간이 지난 선점** (`StockReservation::reclaimable`). 계획대로 `products.stock`만 보는 판단을 주문서와 합치면, 주문서를 연 순간 내 몫이 빠져 새로고침·결제가 막힌다. 같은 이유로 레거시 장바구니에는 주문서를 다녀오면 내 상품이 품절로 보이는 문제가 있었고(재현함), 함께 고쳤다.
+- 주문서의 `shortageReason`(따로 계산하던 재고 부족 이유)은 지웠다. `cartLines`가 먼저 판단하고, 그 뒤 순간에 밀린 경우만 다시 읽는다.
+- 문구 차이("장바구니에서 수량을…" / "수량을…")는 `cartLines`의 두 번째 값으로 고른다.
+- 안내 코드는 `updated|deleted|missing|blocked|quantity(&max=N)|unknown`. 계획의 `range|unavailable`은 상품 담기의 코드 이름(`quantity`)에 맞췄고, 알 수 없는 요청을 더했다.
+- 비로그인 안내("로그인하면 장바구니를 쓸 수 있습니다.")는 레거시 세션으로 전달되던 것이라, 로그인 화면이 돌아갈 주소 `/cart.php`를 보고 띄운다.
+- 이관 비교: 스크립트를 고치지 않고 장바구니·목록·상세 모두 0줄. 응답 시간은 `docs/migration.md`.
+- 함께 고침(사용자 요청): 장바구니 합계 칸의 "주문할 수 있는 상품 N종"이 흐리게 보이던 것. 5단계 PC 견적용 CSS가 같은 이름(`.summary-line`)으로 덮고 있어 `.builder-summary` 안으로 좁혔다.
 
 ### Task 3: 이관 비교를 GitHub Actions에서
 
