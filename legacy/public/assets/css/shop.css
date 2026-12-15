@@ -540,7 +540,7 @@ p.form-error { font-weight: 500; }
  * 다른 점은 줄 첫머리의 답변 상태 하나: 답변 완료 = 답변 상자의 코발트 선과 같은 색, 답변 대기 = 회색 테두리.
  * 질문 폼은 산 회원에게만, 그 밖에는 같은 자리에 점선 안내(.qna-gate) */
 .qna { margin-bottom: 56px; }
-.qna-notice { margin: 0 0 12px; }
+.qna-notice, .reviews-notice { margin: 0 0 12px; }
 .qna-gate { margin: 0 0 12px; padding: 14px 16px; background: var(--surface); border: 1px dashed var(--solder); border-radius: var(--radius); color: var(--ink-soft); font-size: 14px; }
 .qna-gate a { margin-left: 6px; color: var(--action); font-weight: 500; }
 .qna-form { margin: 0 0 12px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--solder); border-radius: var(--radius); }

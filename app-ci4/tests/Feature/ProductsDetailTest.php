@@ -196,6 +196,18 @@ final class ProductsDetailTest extends CIUnitTestCase
         $this->assertStringContainsString("<img src=\"/review_photo.php?id={$photoId}\" alt=\"리뷰 사진 1\"", $body);
     }
 
+    /** 레거시 리뷰 쓰기가 ?review=written#reviews로 돌려보낸다 → 리뷰 구역 안에 안내. 다른 값·배열은 안내 없음 */
+    public function test_written_review_notice_is_shown_inside_the_review_section(): void
+    {
+        $notice  = '리뷰를 등록했습니다.';
+        $section = strstr($this->body($this->get("/products/{$this->productId}?review=written")), 'id="reviews"');
+
+        $this->assertStringContainsString($notice, (string) $section);
+        foreach (['', '?review=other', '?review[]=written'] as $query) {
+            $this->assertStringNotContainsString($notice, $this->body($this->get("/products/{$this->productId}{$query}")));
+        }
+    }
+
     public function test_only_the_latest_20_reviews_are_listed(): void
     {
         for ($i = 1; $i <= 21; $i++) {
