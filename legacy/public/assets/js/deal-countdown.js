@@ -14,7 +14,7 @@
 
     const startedAt = performance.now();
     const pad = (n) => String(n).padStart(2, '0');
-    // PHP deal_remaining_text()와 같은 모양: "6일 23:59:12", 하루 미만이면 "23:59:12"
+    // PHP ShopFormat::dealRemainingText()와 같은 모양: "6일 23:59:12", 하루 미만이면 "23:59:12"
     const format = (s) => {
         const clock = `${pad(Math.floor((s % 86400) / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
         return s >= 86400 ? `${Math.floor(s / 86400)}일 ${clock}` : clock;

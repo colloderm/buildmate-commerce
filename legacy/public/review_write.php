@@ -162,8 +162,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $refusal === null) {
         if ($errors === []) {
             try {
                 save_review($item, (int) $member['id'], $rating, $content, $photos);
-                flash('success', '리뷰를 등록했습니다.');
-                header('Location: /products/' . (int) $item['product_id'] . '#reviews', true, 303);
+                // 안내는 주소로 넘긴다: 상세는 CI4라 레거시 세션 안내(flash)를 못 읽고, 남은 안내가 다음 레거시 화면에 뒤늦게 뜬다
+                header('Location: /products/' . (int) $item['product_id'] . '?review=written#reviews', true, 303);
                 exit;
             } catch (PDOException $e) {
                 // 1062 = UNIQUE 위반: 같은 주문 상품의 리뷰가 그사이 먼저 저장됨 (동시 제출)

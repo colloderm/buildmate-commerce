@@ -472,7 +472,7 @@ next; jreq POST "/review_write.php?item=${ITEM2}" --form-string "rating=4" --for
 burst 5 "/review_write.php?item=${ITEM2}" --form-string "_csrf=${REVIEW_CSRF}" --form-string "rating=4" \
     --form-string "content=${REVIEW_TEXT}" -F "photos[]=@${IMG_DIR}/ok.png;type=image/png"
 RESULTS=$(burst_results)
-[ "$(echo "$RESULTS" | awk '$2 == 303 { print $1, $3 }')" = "1 /products/${PID}#reviews" ] \
+[ "$(echo "$RESULTS" | awk '$2 == 303 { print $1, $3 }')" = "1 /products/${PID}?review=written#reviews" ] \
     && [ "$(echo "$RESULTS" | awk '$2 == 422 { print $1 }')" = 4 ] || fail "등록 1번(303)·나머지 422여야 함: ${RESULTS}"
 REVIEW_PHOTOS=$(sql_one "SELECT COUNT(*) FROM review_photos p JOIN reviews r ON r.id = p.review_id WHERE r.member_id = ?" "$(member_id)")
 [ "$(reviews)" = 1 ] && [ "$REVIEW_PHOTOS" = 1 ] && [ "$(photo_files)" = $((FILES_BEFORE + 1)) ] \
@@ -485,6 +485,12 @@ next; jreq GET "/products/${PID}"
     && grep -qF "$REVIEW_TEXT" "$BODY" || fail "상품 상세에 리뷰(평균 4.0, 주**, 글)가 없음"
 # 머리글에는 로그인한 본인 이름("주문검증님")이 나오므로, 리뷰 영역 안에서만 이름이 가려졌는지 본다
 ! sed -n '/id="reviews"/,$p' "$BODY" | grep -qF '주문검증' || fail "리뷰 영역에 작성자 이름이 그대로 보임"
+# 등록 안내는 돌아온 상세의 리뷰 구역에 바로 보이고, 다음에 여는 레거시 화면에 뒤늦게 뜨지 않는다 (10단계 Task 4)
+jreq GET "/products/${PID}?review=written"
+DETAIL_NOTICE=$(grep -cF '리뷰를 등록했습니다' "$BODY")
+jreq GET /; LATE_NOTICE=$(grep -cF '리뷰를 등록했습니다' "$BODY")
+[ "$DETAIL_NOTICE" = 1 ] && [ "$LATE_NOTICE" = 0 ] || fail "리뷰 등록 안내는 상세에만 나와야 함: 상세 ${DETAIL_NOTICE}번, 메인 ${LATE_NOTICE}번"
+jreq GET "/products/${PID}"
 PHOTO_ID=$(sql_one "SELECT p.id FROM review_photos p JOIN reviews r ON r.id = p.review_id WHERE r.member_id = ?" "$(member_id)")
 grep -qF "src=\"/review_photo.php?id=${PHOTO_ID}\"" "$BODY" || fail "상품 상세에 리뷰 사진이 없음"
 jreq GET "/review_photo.php?id=${PHOTO_ID}"

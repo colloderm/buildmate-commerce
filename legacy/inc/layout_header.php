@@ -88,16 +88,13 @@ $js_version  = (string) filemtime(__DIR__ . '/../public/assets/js/deal-countdown
 </nav>
 
 <?php
-// 일회성 안내 (2단계 Task 6): 담기·변경·삭제 같은 POST 처리 결과를 이동한 화면에서 한 번 보여 준다.
+// 일회성 안내 (2단계 Task 6): 가입·비밀번호 변경 같은 POST 처리 결과를 이동한 화면에서 한 번 보여 준다.
 // 오류는 화면 낭독기가 바로 읽도록 role="alert", 그 밖에는 role="status"
 $_nav_flash = flash_take();
 if ($_nav_flash !== null): ?>
     <div class="wrap">
         <p class="flash flash-<?= e($_nav_flash['type']) ?>" role="<?= $_nav_flash['type'] === 'error' ? 'alert' : 'status' ?>">
             <?= e($_nav_flash['message']) ?>
-            <?php if ($_nav_flash['link'] !== null): ?>
-                <a href="<?= e($_nav_flash['link']) ?>"><?= e($_nav_flash['link_text']) ?></a>
-            <?php endif; ?>
         </p>
     </div>
 <?php endif; ?>

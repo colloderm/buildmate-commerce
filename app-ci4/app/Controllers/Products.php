@@ -164,6 +164,8 @@ class Products extends BaseController
             'reviewPage'      => $reviewPage,
             'reviewPages'     => $reviewPages,
             'reviewPhotos'    => $photos,
+            // 레거시 review_write.php가 등록 뒤 ?review=written#reviews로 보낸다 (10단계 Task 4)
+            'reviewWritten'   => $this->getString('review') === 'written',
             'specs'           => $this->specRows((int) $product['category_id'], $productId),
             // 8단계 Task 2: 최근 1년 실제 판매가(정가 이력 + 특가). 쿼리 2번, 둘 다 (상품, 시각) 인덱스
             'priceSeries'     => service('priceHistory')->series($productId, date('Y-m-d H:i:s', strtotime('-1 year')), date('Y-m-d H:i:s')),
