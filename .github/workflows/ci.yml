@@ -82,6 +82,19 @@ jobs:
           spark migrate
           for s in CatalogSeeder SpecSeeder RuleSeeder DealSeeder PriceHistorySeeder QuestionSeeder DemoMemberSeeder DemoAdminSeeder; do spark db:seed "$s"; done
 
+      # 이관 비교 (10단계 Task 3): 옮긴 화면이 기준 파일과 같은지. 검증 스크립트가 데이터를 건드리기 전, 막 시드한 상태에서 돌린다.
+      # 목록·상세는 재고·리뷰·상품 번호가 화면에 나와 새로 시드한 DB용 기준(-fresh)을 쓰고, 장바구니는 임시 데이터를 만들어 써서 로컬과 같은 기준을 쓴다.
+      # 목록·상세·장바구니 화면을 일부러 바꿨으면 기준을 다시 기록해 함께 올린다 (방법은 스크립트 위쪽 주석)
+      - name: 이관 비교 - 목록
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: docker compose exec -T php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-products-fresh.txt list
+      - name: 이관 비교 - 상세
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: docker compose exec -T php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-product-detail-fresh.txt detail
+      - name: 이관 비교 - 장바구니
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: docker compose exec -T php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-cart.txt cart
+
       # 스크립트는 하나가 실패해도 나머지를 돌려 어디가 깨졌는지 한 번에 보이게 한다
       - name: check-shared-login
         if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
@@ -105,9 +118,6 @@ jobs:
         run: |
           docker compose exec -T -u www-data -w /var/www/app-ci4 php php spark demo:refresh --reset
           docker compose exec -T -e PUBLIC_URL=http://nginx:8081 php bash /var/www/scripts/check-public.sh
-
-      # 이관 비교(compare-migration.sh)는 여기서 돌리지 않는다: 기준 파일이 로컬 개발 DB의 재고 값으로 기록되어
-      # 빈 DB에서는 재고 표시("5개 남음" ↔ "재고 있음")가 다르다 (2026-12-13 첫 실행에서 확인). 로컬 확인으로 남긴다
 
       - name: 실패하면 로그
         if: ${{ failure() }}

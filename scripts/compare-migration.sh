@@ -24,6 +24,12 @@
 # 기준 고정 (Task 11): 기준 파일에는 DealSeeder 특가(RTX 4060 Ti, "12월 10일 12:44까지")가 들어 있다. 레거시 화면을 지워 기준을
 #   다시 기록할 수 없으므로, 실행하는 동안만 그 특가를 "다음에 오는 12월 10일 12:44:30"까지로 맞추고 끝나면 원래 값으로 되돌린다
 #   (화면 글자는 연도 없이 "n월 j일 H:i"라 같은 글자가 나온다). 특가가 이미 끝났어도 언제든 "차이 0줄"을 다시 확인할 수 있다
+# 기준 파일 두 벌 (10단계 Task 3): 목록·상세는 DB에 든 재고·리뷰·상품 번호가 그대로 화면에 나온다.
+#   <파일>.txt       = 레거시 화면에서 기록, 로컬 개발 DB용 (이관이 같다는 근거)
+#   <파일>-fresh.txt = 막 시드한 DB용, GitHub Actions가 PR마다 쓴다. 레거시를 지운 뒤라 CI4 화면에서 기록했다
+#   목록·상세 화면을 일부러 바꿨으면 -fresh 기준을 다시 기록한다: 비어 있는 측정 DB(buildmate_perf, 주소 8082)에
+#   .github/workflows/ci.yml "개발 DB 준비"와 같은 순서로 migrate·시더를 돌리고(-e DB_NAME=buildmate_perf),
+#   docker compose exec -e DB_NAME=buildmate_perf -e BASE_URL=http://nginx:8082 php bash /var/www/scripts/compare-migration.sh record <파일>-fresh.txt list|detail
 #
 set -u
 
@@ -335,6 +341,8 @@ URLS=(
 if [ "$SET" = detail ]; then
     HIDDEN_PRODUCT=$(sql_one "SELECT id FROM products WHERE status = 'hidden' ORDER BY id LIMIT 1")
     REVIEWED_PRODUCT=$(sql_one "SELECT product_id FROM reviews GROUP BY product_id ORDER BY COUNT(*) DESC, product_id LIMIT 1")
+    # 새로 시드한 DB(CI)에는 리뷰가 없다 → 기준 파일과 같은 특가 상품(RTX 4060 Ti)을 연다. 비워 두면 /products/(목록)가 열린다
+    [ -n "$REVIEWED_PRODUCT" ] || REVIEWED_PRODUCT=$(sql_one "SELECT id FROM products WHERE name LIKE ?" "%RTX 4060 Ti WINDFORCE%")
     URLS=('/products/1' "/products/${REVIEWED_PRODUCT}" "/products/${DEAL_PRODUCT}")
     for id in $(sql_one "SELECT GROUP_CONCAT(id ORDER BY id) FROM products WHERE stock = 0 AND status = 'on_sale'" | tr ',' ' '); do
         URLS+=("/products/${id}")
