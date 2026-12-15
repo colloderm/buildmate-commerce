@@ -116,6 +116,9 @@ a { color: inherit; }
 .card:hover .card-name { text-decoration: underline; }
 .thumb { aspect-ratio: 4 / 3; display: grid; place-items: center; background: var(--thumb-bg); color: var(--action); border-bottom: 1px solid var(--solder); }
 .thumb svg { width: 38%; height: auto; opacity: .85; }
+/* 베스트 순위 표시 (12단계 Task 1). 금색은 특가, 오렌지는 장바구니 개수에만 쓰므로 머리글과 같은 그래파이트로 */
+.card.is-best .thumb { position: relative; }
+.rank { position: absolute; top: 10px; left: 10px; padding: 2px 8px; border-radius: 2px; background: var(--brand); color: var(--brand-ink); font-size: 14px; font-weight: 700; }
 .card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .brand { font-size: 13px; color: var(--ink-soft); }
 .card-name { font-weight: 500; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.9em; }

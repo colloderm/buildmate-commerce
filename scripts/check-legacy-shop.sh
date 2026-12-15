@@ -35,6 +35,7 @@ cleanup() {
     if [ -n "${DEAL_ID:-}" ]; then
         sql_one "DELETE FROM special_deals WHERE id = ?" "$DEAL_ID" >/dev/null 2>&1 || true
     fi
+    if [ -n "${BEST_CHANGED:-}" ]; then restore_best; fi   # 12단계 Task 1 단계가 바꾼 베스트 순위
 }
 trap cleanup EXIT
 
@@ -714,5 +715,38 @@ login_try "$TEST_EMAIL2" "$NEW_PW"
 clear_my_ip; login_try "$TEST_EMAIL2" "$NEW_PW"
 [ "$STATUS" = 302 ] || fail "기록이 없어지면 다시 로그인되어야 함: $STATUS"
 pass "이메일을 바꿔 가며 20번 실패 → 그 IP 잠김 (지어낸 X-Forwarded-For는 무시)"
+
+# ===== 12단계 Task 1: 메인 베스트 =====
+# 순위 표(best_sellers)를 잠깐 바꿔 확인하고 원래 줄로 되돌린다. 순위 계산 자체는 phpunit(BestSellersTest)이 본다
+BEST_JSON="SELECT JSON_ARRAYAGG(JSON_OBJECT('p', product_id, 'q', quantity, 'c', CAST(computed_at AS CHAR))) FROM best_sellers"
+BEST_SAVED=$(sql_one "$BEST_JSON")
+restore_best() {
+    sql_one "DELETE FROM best_sellers" >/dev/null
+    if [ -n "$BEST_SAVED" ]; then
+        sql_one "INSERT INTO best_sellers (product_id, quantity, computed_at)
+            SELECT j.p, j.q, j.c FROM JSON_TABLE(?, '\$[*]' COLUMNS (p BIGINT PATH '\$.p', q INT PATH '\$.q', c DATETIME PATH '\$.c')) j" "$BEST_SAVED" >/dev/null
+    fi
+}
+best_ids() { grep -oE 'class="card is-best" href="/products/[0-9]+"' "$BODY" | grep -oE '[0-9]+' | paste -sd, -; }
+
+# 62. 숨김 상품이 1등이어도 빠지고, 남은 상품이 많이 팔린 순서로 1~4위. 4개가 안 되면 구역이 없다
+next; BEST_CHANGED=1
+sql_one "DELETE FROM best_sellers" >/dev/null
+sql_one "INSERT INTO best_sellers (product_id, quantity, computed_at) SELECT id, 1000000, ? FROM products WHERE name LIKE ? AND status = 'hidden' LIMIT 1" "$(date '+%F %T')" '%MAXWELL PRO 600W%' >/dev/null
+sql_one "INSERT INTO best_sellers (product_id, quantity, computed_at) SELECT id, id, ? FROM products WHERE status = 'on_sale' ORDER BY id DESC LIMIT 5" "$(date '+%F %T')" >/dev/null
+[ "$(sql_one "SELECT COUNT(*) FROM best_sellers")" = 6 ] || fail "확인용 순위 6줄(숨김 1 + 판매 중 5)을 넣지 못함"
+EXPECTED=$(sql_one "SELECT GROUP_CONCAT(id ORDER BY id DESC) FROM (SELECT id FROM products WHERE status = 'on_sale' ORDER BY id DESC LIMIT 4) t")
+get /
+[ "$STATUS" = 200 ] && [ "$(best_ids)" = "$EXPECTED" ] || fail "베스트 4개의 순서가 다름: $(best_ids) (기대 ${EXPECTED})"
+[ "$(grep -oE '<span class="rank">[0-9]위' "$BODY" | grep -oE '[0-9]' | paste -sd, -)" = 1,2,3,4 ] || fail "순위 표시가 1~4위가 아님"
+! grep -qF 'MAXWELL PRO 600W' "$BODY" || fail "숨김 상품이 베스트에 보임"
+grep -qF '시뮬레이션 주문' "$BODY" || fail "시뮬레이션 주문이라는 안내가 없음"
+sql_one "DELETE FROM best_sellers ORDER BY quantity LIMIT 2" >/dev/null   # 판매 중 3개만 남김
+get /
+[ "$STATUS" = 200 ] && ! grep -qF '<h2>베스트</h2>' "$BODY" || fail "4개가 안 되면 베스트 구역이 없어야 함: $STATUS"
+restore_best
+[ "$(sql_one "$BEST_JSON")" = "$BEST_SAVED" ] || fail "베스트 순위를 원래대로 되돌리지 못함 (spark stats:rollup으로 다시 계산할 것)"
+BEST_CHANGED=
+pass "메인 베스트 (많이 팔린 순 1~4위, 숨김 제외, 4개 미만이면 숨김)"
 
 echo "ALL CHECKS PASSED"
