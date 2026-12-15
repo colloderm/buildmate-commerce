@@ -357,7 +357,9 @@ final class RuleRepository
         $params     = $row['params'] === null ? [] : json_decode($row['params'], true);
         $consumers  = array_map(static fn (int $id): array => $attributes[$id], $params['consumers'] ?? []);
 
-        $name = match ($row['kind']) {
+        /** @var key-of<self::KINDS> $kind 종류를 늘리고 갈래를 빠뜨리면 정적 분석이 잡는다 */
+        $kind = $row['kind'];
+        $name = match ($kind) {
             'option_match'   => "{$left['label']} ↔ {$right['label']}",
             'size_fit'       => "{$left['label']} ≤ {$right['label']}",
             'power_capacity' => "{$left['label']} ≥ 소비전력 합계",

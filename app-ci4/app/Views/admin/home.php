@@ -13,6 +13,7 @@
 use App\Services\OrderStatus;
 use App\Services\Stats;
 
+/** @var array{from: string, to: string, unit: value-of<Stats::UNITS>} $period */
 $this->extend('admin/layout');
 $this->section('content');
 

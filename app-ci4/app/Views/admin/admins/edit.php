@@ -36,7 +36,7 @@ $this->section('content');
             <label>
                 <input type="radio" name="role" value="<?= esc($role, 'attr') ?>"<?= $role === $target['role'] ? ' checked' : '' ?>>
                 <span class="role-tag role-<?= esc($role, 'attr') ?>"><?= esc($label) ?></span>
-                <span class="role-note"><?= esc($roleNotes[$role] ?? '') ?></span>
+                <span class="role-note"><?= esc($roleNotes[$role]) ?></span>
             </label>
         <?php endforeach ?>
     </fieldset>

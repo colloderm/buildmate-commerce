@@ -14,6 +14,7 @@
 
 use App\Services\Compatibility\RuleRepository;
 
+/** @var key-of<RuleRepository::KINDS> $kind */
 $this->extend('admin/layout');
 $this->section('content');
 

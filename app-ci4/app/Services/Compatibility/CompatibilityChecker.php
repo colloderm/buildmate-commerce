@@ -206,7 +206,9 @@ final class CompatibilityChecker
     {
         $result = ['problems' => [], 'unknown' => [], 'pending' => [], 'passed' => []];
         foreach ($rules as $rule) {
-            [$state, $detail, $missing] = match ($rule['kind']) {
+            /** @var key-of<RuleRepository::KINDS> $kind 종류를 늘리고 갈래를 빠뜨리면 정적 분석이 잡는다 */
+            $kind = $rule['kind'];
+            [$state, $detail, $missing] = match ($kind) {
                 'option_match'   => $this->options($rule, $chosen, $values),
                 'size_fit'       => $this->size($rule, $chosen, $values),
                 'power_capacity' => $this->power($rule, $chosen, $values),
