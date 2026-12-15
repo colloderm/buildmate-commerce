@@ -15,6 +15,9 @@ $routes->get('products', 'Products::index');
 $routes->get('products/(:num)', 'Products::show/$1');
 $routes->post('products/(:num)/cart', 'Products::addToCart/$1');
 $routes->post('products/(:num)/questions', 'Products::askQuestion/$1');   // 8단계 Task 3 상품 Q&A 질문
+// 장바구니 (10단계 Task 2, 레거시 cart.php에서 이관): 주소는 예전 그대로. 회원 전용, POST는 전역 CSRF 필터가 먼저 검사한다
+$routes->get('cart.php', 'Cart::index', ['filter' => 'member']);
+$routes->post('cart.php', 'Cart::change', ['filter' => 'member']);
 // 상품 비교 (5단계 Task 7): 비교함은 쿠키 bm_compare, 로그인 없이. POST는 전역 CSRF 필터
 $routes->get('compare', 'Compare::index');
 $routes->post('compare/add', 'Compare::add');
@@ -32,7 +35,7 @@ $routes->get('api/builder/check', 'Api\Builder::check');
 
 // 주문서 → 모의 결제창 → 결과 (3단계 Task 4·5). 전부 회원 전용. POST는 전역 CSRF 필터(Filters::$methods)가 먼저 검사한다
 $routes->group('checkout', ['filter' => 'member'], static function (RouteCollection $routes): void {
-    $routes->get('/', 'Checkout::index');                     // 원페이지 주문서 (레거시 장바구니의 "주문하기" 링크)
+    $routes->get('/', 'Checkout::index');                     // 원페이지 주문서 (장바구니의 "주문하기" 링크)
     $routes->post('/', 'Checkout::place');                    // 주문 생성 → 결제창으로
     $routes->get('pay/(:segment)', 'MockPg::show/$1');        // 모의 결제창 (실제 PG의 결제 화면 흉내)
     $routes->post('pay/(:segment)', 'MockPg::submit/$1');     // 결제창에서 결제 / 실패

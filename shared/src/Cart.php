@@ -8,7 +8,7 @@ use PDO;
 use PDOException;
 
 /**
- * 장바구니 담기 규칙 (5단계 Task 3, 레거시 cart_add.php에서 옮김). 레거시와 CI4가 함께 쓴다.
+ * 장바구니 담기 규칙 (5단계 Task 3, 레거시 cart_add.php에서 옮김). 10단계 Task 2부터 CI4만 쓴다 (장바구니 화면까지 이관).
  *
  * 왜 공용 클래스인가: 담기 버튼은 레거시 상품 상세에도, CI4로 옮길 상품 상세(Task 5)와 견적 전체 담기(Task 10)에도 있다.
  * 같은 규칙을 두 곳에 구현하지 않으려고(설계 4.2) SpecialDeals처럼 PDO만 받는 순수 PHP 클래스로 둔다.

@@ -147,17 +147,22 @@ final class Checkout
     }
 
     /**
-     * 장바구니 줄과 그 줄의 판매 가격·주문할 수 없는 이유 (주문서 화면과 placeOrder가 같이 쓴다).
-     * 순서는 레거시 cart.php와 같다: 최근에 담은 것부터.
+     * 장바구니 줄과 그 줄의 판매 가격·주문할 수 없는 이유. 장바구니 화면·주문서·placeOrder가 같이 쓴다 (판단은 여기 한 곳, 10단계 Task 2).
+     * 순서: 최근에 담은 것부터.
      *
-     * @return list<array{product_id: int, quantity: int, name: string, brand: string, price: string, stock: string,
+     * 살 수 있는 수량(available)은 products.stock만 보면 안 된다: 주문서를 열면 내 몫이 stock에서 빠지므로,
+     * 내가 잡아 둔 수량을 더해야 주문서를 새로고침하거나 장바구니로 돌아왔을 때 내 상품이 품절로 보이지 않는다.
+     *
+     * @param bool $onCartPage 장바구니 화면이면 true: "장바구니에서 수량을 줄여 주세요"에서 "장바구니에서"를 뺀다
+     *
+     * @return list<array{id: int, product_id: int, available: int, quantity: int, name: string, brand: string, price: string, stock: string,
      *     status: string, category_slug: string, unit_price: int, deal: array{id: int, price: int, ends_at: string}|null, issue: string|null}>
      *     price = 정가(DB 값 그대로), unit_price = 지금 판매 가격(특가 중이면 특가), issue = null이면 주문할 수 있음
      */
-    public function cartLines(int $memberId): array
+    public function cartLines(int $memberId, bool $onCartPage = false): array
     {
         $lines = $this->db->table('cart_items ci')
-            ->select('ci.quantity, p.id AS product_id, p.name, p.brand, p.price, p.stock, p.status, c.slug AS category_slug')
+            ->select('ci.id, ci.quantity, p.id AS product_id, p.name, p.brand, p.price, p.stock, p.status, c.slug AS category_slug')
             ->join('products p', 'p.id = ci.product_id')
             ->join('categories c', 'c.id = p.category_id')
             ->where('ci.member_id', $memberId)
@@ -167,19 +172,25 @@ final class Checkout
             return [];
         }
 
-        $deals  = $this->deals->active(array_map('intval', array_column($lines, 'product_id')));
-        $bought = $this->deals->purchasedBy($memberId, array_column($deals, 'id'));
+        $productIds = array_map('intval', array_column($lines, 'product_id'));
+        $deals      = $this->deals->active($productIds);
+        $bought     = $this->deals->purchasedBy($memberId, array_column($deals, 'id'));
+        $held       = $this->reservations->reclaimable($memberId, $productIds);
+        $where      = $onCartPage ? '' : '장바구니에서 ';
 
         foreach ($lines as &$line) {
+            $line['id']         = (int) $line['id'];
             $line['product_id'] = (int) $line['product_id'];
             $line['quantity']   = (int) $line['quantity'];
+            $line['available']  = (int) $line['stock'] + ($held[$line['product_id']] ?? 0);
             $line['deal']       = $deals[$line['product_id']] ?? null;
             $line['unit_price'] = $line['deal']['price'] ?? (int) $line['price'];
             $line['issue']      = match (true) {
                 $line['status'] !== 'on_sale' => '판매 중지된 상품입니다. 장바구니에서 빼 주세요.',
-                $line['deal'] === null        => null,
-                in_array($line['deal']['id'], $bought, true) => '이미 구매한 특가 상품입니다 (1인 1개). 장바구니에서 빼 주세요.',
-                $line['quantity'] > SpecialDeals::MAX_PER_MEMBER => '특가 상품은 1인 1개만 살 수 있습니다. 장바구니에서 수량을 1개로 바꿔 주세요.',
+                $line['deal'] !== null && in_array($line['deal']['id'], $bought, true) => '이미 구매한 특가 상품입니다 (1인 1개). 장바구니에서 빼 주세요.',
+                $line['deal'] !== null && $line['quantity'] > SpecialDeals::MAX_PER_MEMBER => "특가 상품은 1인 1개만 살 수 있습니다. {$where}수량을 1개로 바꿔 주세요.",
+                $line['available'] <= 0       => '품절된 상품입니다.',
+                $line['quantity'] > $line['available'] => "재고가 {$line['available']}개 남았습니다. {$where}수량을 줄여 주세요.",
                 default                       => null,
             };
         }

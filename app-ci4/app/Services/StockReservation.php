@@ -230,6 +230,24 @@ final class StockReservation
         return true;
     }
 
+    /**
+     * 이 회원이 주문서를 열면 stock으로 돌아올 수량 (10단계 Task 2, 장바구니·주문서의 "살 수 있는 수량").
+     * = 이 회원이 잡아 둔 것(reserve가 다시 쓰거나 바꿔 잡음) + 누구 것이든 시간이 지난 것(reserve가 먼저 풂).
+     *
+     * @param list<int> $productIds
+     *
+     * @return array<int, int> 상품 번호 => 수량 (없는 상품은 빠짐)
+     */
+    public function reclaimable(int $memberId, array $productIds): array
+    {
+        $rows = $this->db->table('stock_reservations')->select('product_id')->selectSum('quantity', 'held')
+            ->whereIn('product_id', $productIds)->where('status', 'active')
+            ->groupStart()->where('member_id', $memberId)->orWhere('expires_at <=', date('Y-m-d H:i:s'))->groupEnd()
+            ->groupBy('product_id')->get()->getResultArray();
+
+        return array_map('intval', array_column($rows, 'held', 'product_id'));
+    }
+
     /** 회원·상품의 잡는 중인 선점 (없으면 null) */
     private function activeReservation(int $memberId, int $productId): ?array
     {

@@ -519,6 +519,60 @@ final class CheckoutServiceTest extends CIUnitTestCase
         $this->assertStringContainsString('1인 1개', $line['issue']);
     }
 
+    /**
+     * 살 수 있는 수량 (10단계 Task 2) = 남은 재고 + 내가 잡아 둔 수량 + 시간이 지난 선점(주문서를 열 때 풀린다).
+     * 남이 아직 잡고 있는 수량은 세지 않는다. 재고 1 + 내 2 + 만료된 남의 1 = 4 (남의 살아 있는 3은 제외)
+     */
+    public function test_cart_lines_count_own_and_expired_holds_as_available(): void
+    {
+        $this->database->table('products')->where('id', $this->gpu)->update(['stock' => 1]);
+        $this->addToCart($this->gpu, 4);
+        $third = $this->insertMember('third');
+        $this->hold($this->memberId, $this->gpu, 2, '+10 minutes');
+        $this->hold($this->otherId, $this->gpu, 3, '+10 minutes');
+        $this->hold($third, $this->gpu, 1, '-1 minute');
+
+        $line = $this->checkout()->cartLines($this->memberId)[0];
+        $this->assertSame([4, null], [$line['available'], $line['issue']]);
+
+        // 한 개만 더 담아도 이유가 나온다. 문구는 장바구니 안에서와 주문서에서 다르다
+        $this->database->table('cart_items')->update(['quantity' => 5]);
+        $this->assertSame('재고가 4개 남았습니다. 장바구니에서 수량을 줄여 주세요.', $this->checkout()->cartLines($this->memberId)[0]['issue']);
+        $this->assertSame('재고가 4개 남았습니다. 수량을 줄여 주세요.', $this->checkout()->cartLines($this->memberId, true)[0]['issue']);
+    }
+
+    /** 주문서를 열어 마지막 재고를 잡은 뒤에도 그대로 주문할 수 있다 (내 선점 때문에 품절로 판단하면 안 됨) */
+    public function test_places_order_with_all_stock_held_by_me(): void
+    {
+        $this->addToCart($this->gpu, 5);
+        (new \App\Services\StockReservation($this->database))->reserve($this->memberId, $this->gpu, 5);
+        $this->assertSame(0, $this->stock($this->gpu));
+
+        $orderNo = $this->checkout()->placeOrder($this->memberId, $this->key(), self::RECEIVER, 0, 500000);
+
+        $this->assertSame(500000, (int) $this->orderRow($orderNo)['items_total']);
+    }
+
+    private function insertMember(string $name): int
+    {
+        $now = date('Y-m-d H:i:s');
+        $this->database->table('members')->insert([
+            'email' => "{$name}@test.local", 'password_hash' => 'x', 'name' => $name, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        return (int) $this->database->insertID();
+    }
+
+    /** 잡는 중(active)인 선점 한 줄을 직접 넣는다 (재고는 건드리지 않는다: 이미 빠진 뒤의 상태로 본다) */
+    private function hold(int $memberId, int $productId, int $quantity, string $expires): void
+    {
+        $now = date('Y-m-d H:i:s');
+        $this->database->table('stock_reservations')->insert([
+            'member_id' => $memberId, 'product_id' => $productId, 'quantity' => $quantity, 'status' => 'active',
+            'expires_at' => date('Y-m-d H:i:s', strtotime($expires)), 'created_at' => $now, 'updated_at' => $now,
+        ]);
+    }
+
     // ----- 남의 주문 -----
 
     /** 남의 주문 번호로는 승인·실패·조회 모두 "없는 주문"(404) */

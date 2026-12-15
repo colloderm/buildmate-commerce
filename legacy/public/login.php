@@ -46,8 +46,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // 화면: 공통 머리글·바닥글 안에 로그인 상자 (2단계 Task 2에서 레이아웃 적용, 위의 처리 로직은 그대로)
 $page_title = '로그인';
 // CI4 상품 목록에서 비로그인으로 담기를 누르면 ?reason=cart로 온다 (5단계 Task 4). CI4는 레거시 flash를 못 남기므로
-// 레거시 담기(require_member)가 보여 주던 안내를 여기서 같은 문구로 보여 준다. 정해 둔 값만 알아보고 문구는 주소에서 받지 않는다
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && get_string('reason') === 'cart') {
+// 레거시 담기(require_member)가 보여 주던 안내를 여기서 같은 문구로 보여 준다. 정해 둔 값만 알아보고 문구는 주소에서 받지 않는다.
+// 비로그인으로 장바구니를 열었을 때도 같은 안내 (10단계 Task 2부터 장바구니도 CI4: 돌아갈 주소가 /cart.php인 것으로 안다)
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && (get_string('reason') === 'cart' || parse_url($return, PHP_URL_PATH) === '/cart.php')) {
     flash('info', '로그인하면 장바구니를 쓸 수 있습니다.');
 }
 // CI4 PC 견적에서 비로그인으로 "견적 저장"을 누르면 ?reason=build (5단계 Task 10). 로그인하면 보던 견적 화면으로 돌아가 다시 누른다

@@ -7,7 +7,7 @@ namespace BuildMate\Shared;
 /**
  * 쇼핑몰 가격·재고 표시 (5단계 Task 4, 레거시 bootstrap.php의 format_price·stock_status·deal_remaining_text·price_html에서 옮김).
  *
- * 왜 공용 클래스인가: 상품 목록은 CI4로 옮겼지만 메인·장바구니(레거시)도 같은 특가 가격 표시를 쓴다.
+ * 왜 공용 클래스인가: 상품 목록·장바구니는 CI4로 옮겼지만 메인(레거시)도 같은 특가 가격 표시를 쓴다.
  * 복사본을 두면 특가 표시를 고칠 때 한쪽만 바뀌므로, SpecialDeals·Cart처럼 양쪽이 같은 코드를 쓴다.
  * 레거시 함수들은 이 클래스를 부르는 얇은 함수로 남아 있다 (레거시 화면 코드는 바꾸지 않음).
  *

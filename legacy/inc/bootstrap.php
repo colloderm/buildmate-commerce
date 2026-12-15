@@ -12,9 +12,6 @@ require_once __DIR__ . '/../../shared/src/Db.php';
 require_once __DIR__ . '/../../shared/src/LoginThrottle.php';   // SharedAuth가 쓰는 로그인 실패 제한 (4단계 Task 1에서 분리)
 require_once __DIR__ . '/../../shared/src/SharedAuth.php';
 require_once __DIR__ . '/../../shared/src/SpecialDeals.php';
-// 장바구니 규칙 (5단계 Task 3). 담기는 Task 5부터 CI4만 하고, 레거시 장바구니 화면(cart.php)은 수량 한도 Cart::limit을 쓴다
-require_once __DIR__ . '/../../shared/src/CartResult.php';
-require_once __DIR__ . '/../../shared/src/Cart.php';
 require_once __DIR__ . '/../../shared/src/ShopFormat.php';   // 가격·재고 표시 (5단계 Task 4, CI4 상품 목록과 공용)
 require_once __DIR__ . '/csrf.php';
 
@@ -218,7 +215,7 @@ function deals(): SpecialDeals
 
 /*
  * 특가 남은 시간 글자·가격 표시 HTML·재고 표시 (2단계 Task 2, 3단계 Task 6).
- * 5단계 Task 4에서 공용 클래스 ShopFormat으로 옮겼다: CI4로 이관한 상품 목록과 레거시 메인·장바구니·상세가 같은 HTML을 쓴다.
+ * 5단계 Task 4에서 공용 클래스 ShopFormat으로 옮겼다: CI4로 이관한 상품 목록·상세·장바구니와 레거시 메인이 같은 HTML을 쓴다.
  * 레거시 화면 코드는 그대로 이 함수 이름을 부른다.
  */
 function deal_remaining_text(int $seconds): string

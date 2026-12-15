@@ -5,11 +5,10 @@ namespace App\Controllers;
 use App\Services\CheckoutRejected;
 use App\Services\PointLedger;
 use App\Services\StockReservation;
-use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\HTTP\RedirectResponse;
 
 /**
- * 원페이지 주문서 (3단계 Task 4). 레거시 장바구니의 "주문하기" 링크(GET /checkout)로 들어온다.
+ * 원페이지 주문서 (3단계 Task 4). 장바구니의 "주문하기" 링크(GET /checkout)로 들어온다.
  *
  * 주문서를 여는 순간 담긴 상품마다 재고를 30분 잡아 둔다(설계 5.3, StockReservation).
  * 그래서 결제 직전에 "그사이 품절됐습니다"가 나오지 않는다. 새로고침해도 같은 선점을 다시 쓰고
@@ -147,7 +146,9 @@ class Checkout extends BaseController
 
             $reservationId = $reservations->reserve((int) $member['id'], $row['product_id'], $row['quantity'], $row['deal']['id'] ?? null);
             if ($reservationId === null) {
-                $blocked[] = ['issue' => $this->shortageReason($db, (int) $member['id'], $row['product_id'])] + $row;
+                // 위에서 판단한 뒤 이 순간에 다른 고객이 먼저 잡았거나 다른 탭에서 샀다: 다시 읽어 지금 이유를 보여 준다
+                $latest    = array_column(service('checkout')->cartLines((int) $member['id']), 'issue', 'product_id');
+                $blocked[] = ['issue' => $latest[$row['product_id']] ?? '재고를 확보하지 못했습니다. 주문서를 다시 열어 주세요.'] + $row;
 
                 continue;
             }
@@ -172,24 +173,5 @@ class Checkout extends BaseController
             'errors'       => $errors,
             'old'          => $old,
         ]);
-    }
-
-    /**
-     * 선점에 실패한 이유. 장바구니 화면과 같은 문구를 쓴다.
-     *
-     * 이 회원이 이미 잡아 둔 수량은 products.stock에서 빠져 있으므로 더해서 "이 회원이 살 수 있는 수량"을 계산한다.
-     * (수량을 바꿔 다시 잡다가 실패하면 기존 선점은 그대로 남는다: StockReservation::reserve)
-     */
-    private function shortageReason(BaseConnection $db, int $memberId, int $productId): string
-    {
-        $stock = (int) $db->table('products')->select('stock')->where('id', $productId)->get()->getRow()->stock;
-        $held  = $db->table('stock_reservations')->selectSum('quantity')
-            ->where(['member_id' => $memberId, 'product_id' => $productId, 'status' => 'active'])
-            ->get()->getRow()->quantity;
-        $available = $stock + (int) $held;
-
-        return $available <= 0
-            ? '품절된 상품입니다.'
-            : "재고가 {$available}개 남았습니다. 장바구니에서 수량을 줄여 주세요.";
     }
 }
