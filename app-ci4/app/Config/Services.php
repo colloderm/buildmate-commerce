@@ -28,6 +28,7 @@ use App\Services\ProductQuestions;
 use App\Services\ProductSpecs;
 use App\Services\ReviewModeration;
 use App\Services\StockAdjustment;
+use App\Services\Wishlist;
 use BuildMate\Shared\Cart;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\LoginThrottle;
@@ -262,6 +263,16 @@ class Services extends BaseService
         }
 
         return new ProductSpecs(db_connect());
+    }
+
+    /** 찜하기 규칙 (12단계 Task 2). 사용: service('wishlist') */
+    public static function wishlist(bool $getShared = true): Wishlist
+    {
+        if ($getShared) {
+            return static::getSharedInstance('wishlist');
+        }
+
+        return new Wishlist(db_connect());
     }
 
     /** 상품 비교함 규칙: 쿠키 정리·담기·비교표 줄 (5단계 Task 7). 사용: service('compareList') */

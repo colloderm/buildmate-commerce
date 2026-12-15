@@ -154,7 +154,7 @@ $this->section('content');
         <div class="rows">
             <?php foreach ($products as $product): ?>
                 <?php [$stockClass, $stockText] = ShopFormat::stockStatus((int) $product['stock']); ?>
-                <div class="row">
+                <div class="row" id="p<?= (int) $product['id'] ?>">
                     <div class="thumb"><svg aria-hidden="true"><use href="#i-<?= esc($product['category_slug']) ?>"/></svg></div>
                     <div>
                         <div class="brand"><?= esc($product['brand']) ?></div>
@@ -175,8 +175,22 @@ $this->section('content');
                     <?php else: ?>
                         <button class="btn ghost small" type="button" disabled>품절</button>
                     <?php endif; ?>
-                    <?= view('compare/_toggle', ['compareProduct' => $product, 'compareIds' => $compareBox['ids'], 'compareReturn' => $listUrl([])]) ?>
+                    <?php
+                    // 줄마다 부르는 조각은 view() 대신 include: view()는 부를 때마다 파일을 찾아 20줄이면 목록이 0.07초 느려진다 (12단계 Task 2에서 측정)
+                    $compareProduct = $product;
+                    $compareIds     = $compareBox['ids'];
+                    $compareReturn  = $listUrl([]);
+                    include APPPATH . 'Views/compare/_toggle.php';
+                    ?>
                     </div>
+                    <!-- 하트 (12단계 Task 2): 순서는 맨 뒤, 자리는 CSS로 그림 위. 이관 비교가 각 줄의 첫 버튼을 담기로 읽는다 -->
+                    <?php
+                    $wishProduct = $product;
+                    $wished      = in_array((int) $product['id'], $wishedIds, true);
+                    $wishReturn  = $listUrl([]);
+                    $wishClass   = 'wish-toggle';
+                    include APPPATH . 'Views/wishlist/_toggle.php';
+                    ?>
                 </div>
             <?php endforeach; ?>
         </div>

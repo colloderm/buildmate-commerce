@@ -14,6 +14,8 @@ $routes->get('api/me', 'Api\Me::show');
 $routes->get('products', 'Products::index');
 $routes->get('products/(:num)', 'Products::show/$1');
 $routes->post('products/(:num)/cart', 'Products::addToCart/$1');
+$routes->post('products/(:num)/wish', 'Products::wish/$1');   // 12단계 Task 2 찜하기·빼기
+$routes->get('wishlist', 'Wishlist::index', ['filter' => 'member']);
 $routes->post('products/(:num)/questions', 'Products::askQuestion/$1');   // 8단계 Task 3 상품 Q&A 질문
 // 장바구니 (10단계 Task 2, 레거시 cart.php에서 이관): 주소는 예전 그대로. 회원 전용, POST는 전역 CSRF 필터가 먼저 검사한다
 $routes->get('cart.php', 'Cart::index', ['filter' => 'member']);

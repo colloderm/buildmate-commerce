@@ -48,21 +48,25 @@ $this->section('content');
             <?php endif; ?>
             <span class="stock<?= $stockClass !== '' ? ' ' . $stockClass : '' ?>"><?= esc($stockText) ?></span>
 
-            <?php if ((int) $product['stock'] > 0): ?>
-                <!-- 장바구니 담기. 비로그인이면 로그인 화면으로 가고, 로그인 후 이 페이지로 돌아온다 -->
-                <form class="buy-box" method="post" action="/products/<?= (int) $product['id'] ?>/cart">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="return" value="/products/<?= (int) $product['id'] ?>">
-                    <label for="quantity">수량</label>
-                    <!-- 한도는 화면에서도 알려 주지만, 진짜 검사는 서버(Cart)가 한다 -->
-                    <input id="quantity" class="qty-input" type="number" name="quantity" value="1" min="1" max="<?= (int) $maxQuantity ?>" required>
-                    <button class="btn" type="submit">장바구니 담기</button>
-                </form>
-            <?php else: ?>
-                <div class="buy-box">
-                    <button class="btn" type="button" disabled>품절</button>
-                </div>
-            <?php endif; ?>
+            <!-- 하트 · 수량 · 담기 한 줄 (12단계 Task 2). 폼 안에 폼을 넣을 수 없어 찜 폼과 담기 폼을 나란히 둔다 -->
+            <div class="buy-row">
+                <?= view('wishlist/_toggle', ['wishProduct' => $product, 'wished' => $wished, 'wishReturn' => '/products/' . (int) $product['id'], 'wishClass' => 'btn ghost wish-button']) ?>
+                <?php if ((int) $product['stock'] > 0): ?>
+                    <!-- 장바구니 담기. 비로그인이면 로그인 화면으로 가고, 로그인 후 이 페이지로 돌아온다 -->
+                    <form class="buy-box" method="post" action="/products/<?= (int) $product['id'] ?>/cart">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="return" value="/products/<?= (int) $product['id'] ?>">
+                        <label for="quantity">수량</label>
+                        <!-- 한도는 화면에서도 알려 주지만, 진짜 검사는 서버(Cart)가 한다 -->
+                        <input id="quantity" class="qty-input" type="number" name="quantity" value="1" min="1" max="<?= (int) $maxQuantity ?>" required>
+                        <button class="btn" type="submit">장바구니 담기</button>
+                    </form>
+                <?php else: ?>
+                    <div class="buy-box">
+                        <button class="btn" type="button" disabled>품절</button>
+                    </div>
+                <?php endif; ?>
+            </div>
             <!-- 비교 담기 버튼은 두지 않는다 (사용자 결정 2026-12-13): 담기는 목록에서, 아래 비교함 막대는 그대로 -->
         </div>
     </div>
