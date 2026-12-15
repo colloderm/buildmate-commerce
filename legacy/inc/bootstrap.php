@@ -214,15 +214,10 @@ function deals(): SpecialDeals
 }
 
 /*
- * 특가 남은 시간 글자·가격 표시 HTML·재고 표시 (2단계 Task 2, 3단계 Task 6).
+ * 가격 표시 HTML·재고 표시 (2단계 Task 2, 3단계 Task 6).
  * 5단계 Task 4에서 공용 클래스 ShopFormat으로 옮겼다: CI4로 이관한 상품 목록·상세·장바구니와 레거시 메인이 같은 HTML을 쓴다.
  * 레거시 화면 코드는 그대로 이 함수 이름을 부른다.
  */
-function deal_remaining_text(int $seconds): string
-{
-    return ShopFormat::dealRemainingText($seconds);
-}
-
 /** @param array{price: int, ends_at: string}|null $deal deals()->active()의 한 항목 */
 function price_html(int $price, ?array $deal, string $tag = 'span'): string
 {
@@ -265,15 +260,17 @@ function require_member(string $return, string $reason = '로그인한 뒤 이�
 /**
  * 다음 화면에 한 번만 보여 줄 안내를 남긴다 (일회성 메시지).
  *
- * 왜: 담기·변경·삭제 같은 POST 요청은 처리한 뒤 다른 주소로 이동시킨다(PRG: Post → Redirect → Get).
+ * 왜: 가입·비밀번호 변경 같은 POST 요청은 처리한 뒤 다른 주소로 이동시킨다(PRG: Post → Redirect → Get).
  * 그래야 새로고침해도 같은 요청이 다시 실행되지 않는다. 이동한 화면에서 결과를 알려 주려면
  * 안내 문구를 세션에 잠깐 맡겨 두었다가 다음 화면에서 꺼내 보여 줘야 한다.
  *
+ * 이동할 곳이 레거시 화면일 때만 쓴다. CI4 화면은 이 세션을 읽지 못한다 (주소로 넘긴다: review_write.php)
+ *
  * @param string $type success | error | info (화면 색이 달라진다)
  */
-function flash(string $type, string $message, ?string $link = null, ?string $link_text = null): void
+function flash(string $type, string $message): void
 {
-    $_SESSION['flash'] = ['type' => $type, 'message' => $message, 'link' => $link, 'link_text' => $link_text];
+    $_SESSION['flash'] = ['type' => $type, 'message' => $message];
 }
 
 /** 남겨 둔 안내를 꺼내고 지운다 (한 번 보여 주면 사라짐). 없으면 null */
