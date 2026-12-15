@@ -9,8 +9,13 @@
 #         이관 전에 레거시 상태를 먼저 기록해 두고, 옮긴 뒤 같은 스크립트로 차이가 0줄인지 본다.
 # 실행:   docker compose exec php bash /var/www/scripts/compare-migration.sh record /var/www/docs/results/<파일> [list|detail]   (기준 기록)
 #         docker compose exec php bash /var/www/scripts/compare-migration.sh check  /var/www/docs/results/<파일> [list|detail]   (기준과 비교, 차이 있으면 종료 코드 1)
-#         list = 상품 목록 주소(Task 4, 기본값), detail = 상품 상세 주소(Task 5)
-# 전제:   CatalogSeeder 샘플 데이터. 비로그인으로 본다 (로그인 머리글의 로그아웃 버튼은 예상된 차이: ADR 002)
+#         list = 상품 목록 주소(Task 4, 기본값), detail = 상품 상세 주소(Task 5), cart = 장바구니(10단계 Task 1)
+# 전제:   CatalogSeeder 샘플 데이터. list·detail은 비로그인으로 본다 (로그인 머리글의 로그아웃 버튼은 예상된 차이: ADR 002)
+# 장바구니(cart, 10단계 Task 1): 로그인과 POST가 필요해 주소 목록 대신 정해 둔 순서로 진행한다 (아래 cart_flow).
+#   임시 회원 2명·임시 상품 7개(브랜드 "이관비교랩", 재고·가격 고정)·임시 특가 3개를 만들어 쓰고 끝나면 지운다.
+#   개발 DB 상품·재고를 쓰지 않으므로 어느 DB에서 돌려도 같은 결과가 나온다 (빈 DB인 CI에서도).
+#   POST는 응답 코드 숫자(레거시 302·400 → CI4 303·403)와 이동 주소의 쿼리를 보지 않는다(예상된 차이).
+#   "이동했는지·거부됐는지", 이동한 경로, 이동 뒤 안내 글, DB 수량을 본다.
 # 일부러 보지 않는 것 (예상된 차이, docs/migration.md에 기록):
 #   - 담기 폼의 주소(action)와 CSRF 칸: 이관한 화면의 POST는 CI4가 받는다 (ADR 002)
 #   - 특가 남은 시간(초 단위로 줄어드는 숫자): 실행 시각마다 다르다. 끝나는 시각 글자는 본다
@@ -25,8 +30,8 @@ set -u
 MODE="${1:-}"
 FILE="${2:-}"
 SET="${3:-list}"
-if { [ "$MODE" != record ] && [ "$MODE" != check ]; } || [ -z "$FILE" ] || { [ "$SET" != list ] && [ "$SET" != detail ]; }; then
-    echo "사용: compare-migration.sh record|check <결과 파일> [list|detail]" >&2
+if { [ "$MODE" != record ] && [ "$MODE" != check ]; } || [ -z "$FILE" ] || { [ "$SET" != list ] && [ "$SET" != detail ] && [ "$SET" != cart ]; }; then
+    echo "사용: compare-migration.sh record|check <결과 파일> [list|detail|cart]" >&2
     exit 2
 fi
 
@@ -34,6 +39,9 @@ BASE="${BASE_URL:-http://nginx}"
 BODY="$(mktemp)"
 OUT="$(mktemp)"
 EXTRACT="$(mktemp --suffix=.php)"
+CART_PHP="$(mktemp --suffix=.php)"   # 장바구니 묶음의 임시 데이터 만들기·지우기·조회 (아래 cart_flow)
+JAR="$(mktemp)"                      # 장바구니 묶음의 로그인 쿠키
+HDR="$(mktemp)"                      # 응답 머리글 (이동 주소)
 
 # 값 조회·임시 특가용 (check-legacy-shop.sh와 같은 방식: 공유 클래스 Db로 개발 DB, 값은 바인딩)
 sql_one() {
@@ -71,7 +79,10 @@ else
 fi
 
 cleanup() {
-    rm -f "$BODY" "$OUT" "$EXTRACT"
+    if [ "$SET" = cart ]; then
+        php "$CART_PHP" clean >/dev/null 2>&1 || true   # 중간에 실패해도 임시 회원·상품·특가·선점을 지운다
+    fi
+    rm -f "$BODY" "$OUT" "$EXTRACT" "$CART_PHP" "$JAR" "$HDR"
     sql_one "DELETE FROM special_deals WHERE id = ?" "$DEAL_ID" >/dev/null 2>&1 || true
     if [ -n "$SEED_DEAL" ]; then
         sql_one "UPDATE special_deals SET starts_at = ?, ends_at = ? WHERE id = ?" "$SEED_DEAL_STARTS" "$SEED_DEAL_ENDS" "$SEED_DEAL_ID" >/dev/null 2>&1 || true
@@ -175,7 +186,132 @@ if (($reviews = $one("//section[{$cls('reviews')}]")) !== null) {
         }
     }
 }
+
+// 장바구니 (10단계 Task 1). 두 번째 인자가 cart일 때만: list·detail 기준 파일은 그대로다
+if (($argv[2] ?? '') === 'cart') {
+    $badge   = $one("//a[@href='/cart.php']/span[{$cls('cart-count')}]");
+    $lines[] = 'badge: ' . ($badge === null ? '없음' : $text($badge));
+    foreach ($x->query("//p[{$cls('flash')}]") as $flash) {
+        $link    = $x->query('.//a', $flash)->item(0);
+        $lines[] = 'flash: ' . $flash->getAttribute('class') . ' | ' . $text($flash) . ($link !== null ? ' → ' . $link->getAttribute('href') : '');
+    }
+    foreach ($x->query("//div[{$cls('cart-row')}]") as $row) {
+        $name  = $x->query(".//*[{$cls('name')}]", $row)->item(0);
+        $qty   = $x->query(".//input[@name='quantity']", $row)->item(0);
+        $forms = [];
+        foreach ($x->query('.//form', $row) as $form) {
+            $forms[] = $form->getAttribute('method') . ' ' . $form->getAttribute('action') . ' '
+                . ($x->query(".//input[@name='action']", $form)->item(0)?->getAttribute('value') ?? '-') . ' ' . $text($x->query('.//button', $form)->item(0));
+        }
+        $lines[] = 'cart-row: ' . implode(' | ', [
+            $x->query("self::*[{$cls('is-blocked')}]", $row)->length > 0 ? '막힘' : '주문 가능',
+            $x->query(".//*[{$cls('thumb')}]//use", $row)->item(0)?->getAttribute('href') ?? '-',
+            $text($x->query(".//*[{$cls('brand')}]", $row)->item(0)),
+            $text($name),
+            $name?->getAttribute('href') ?: '링크 없음',
+            $text($x->query(".//*[{$cls('unit-price')} or {$cls('price')}]", $row)->item(0)),
+            $text($x->query(".//*[{$cls('cart-issue')}]", $row)->item(0)),
+            $qty === null ? '수량 칸 없음' : "수량 {$qty->getAttribute('value')} ({$qty->getAttribute('min')}~{$qty->getAttribute('max')})",
+            $text($x->query(".//*[{$cls('line-total')}]", $row)->item(0)),
+            implode(', ', $forms),
+        ]);
+    }
+    if (($summary = $one("//aside[{$cls('cart-summary')}]")) !== null) {
+        foreach ($x->query('./*', $summary) as $n) {
+            $lines[] = 'summary: ' . $n->nodeName . ($n->getAttribute('href') !== '' ? ' ' . $n->getAttribute('href') : '') . ' ' . $text($n);
+        }
+    }
+}
 echo implode("\n", $lines), "\n";
+PHP
+
+# 장바구니 묶음의 임시 데이터 (10단계 Task 1). 사용: php "$CART_PHP" setup|fill|item|qty|clean [값...]
+# 값은 모두 바인딩. 이름·가격·재고가 고정이라 기준 파일이 실행마다 같다(상품 번호는 아래에서 이름표로 바꾼다)
+cat > "$CART_PHP" <<'PHP'
+<?php
+require '/var/www/shared/src/Db.php';
+$pdo    = BuildMate\Shared\Db::connect(getenv('DB_NAME'));
+$now    = date('Y-m-d H:i:s');
+$brand  = '이관비교랩';
+$emails = ['compare-cart-a@buildmate.local', 'compare-cart-b@buildmate.local'];
+$one    = static function (string $sql, array $params) use ($pdo) {
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return $stmt->fetchColumn();
+};
+
+switch ($argv[1] ?? '') {
+    case 'setup':   // 회원 2명·상품 7개·특가 3개 → "회원A 회원B 상품1 … 상품7"
+        $hash   = password_hash($argv[2], PASSWORD_DEFAULT);
+        $member = $pdo->prepare('INSERT INTO members (email, password_hash, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)');
+        $member->execute([$emails[0], $hash, '비교회원A', $now, $now]);
+        $ids = [(int) $pdo->lastInsertId()];
+        $member->execute([$emails[1], $hash, '비교회원B', $now, $now]);
+        $ids[] = (int) $pdo->lastInsertId();
+
+        $category = $one('SELECT id FROM categories WHERE slug = ?', ['gpu']);
+        $product  = $pdo->prepare('INSERT INTO products (category_id, name, brand, price, stock, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        $deal     = $pdo->prepare('INSERT INTO special_deals (product_id, deal_price, starts_at, ends_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
+        // [이름, 정가, 재고, 상태, 특가 가격]: 레거시 cart.php의 판단 갈래를 하나씩 (특가 끝 시각은 고정해 화면 글자가 같게)
+        $rows = [
+            ['이관 비교 일반 상품', 100000, 10, 'on_sale', null],
+            ['이관 비교 특가 상품', 200000, 5, 'on_sale', 150000],
+            ['이관 비교 특가 두 개', 300000, 5, 'on_sale', 240000],
+            ['이관 비교 이미 산 특가', 50000, 5, 'on_sale', 40000],
+            ['이관 비교 품절 상품', 60000, 0, 'on_sale', null],
+            ['이관 비교 재고 부족', 70000, 2, 'on_sale', null],
+            ['이관 비교 판매 중지', 80000, 5, 'hidden', null],
+        ];
+        $dealIds = [];
+        foreach ($rows as [$name, $price, $stock, $status, $dealPrice]) {
+            $product->execute([$category, $name, $brand, $price, $stock, $status, $now, $now]);
+            $ids[] = $productId = (int) $pdo->lastInsertId();
+            if ($dealPrice !== null) {
+                $deal->execute([$productId, $dealPrice, date('Y-m-d H:i:s', time() - 60), '2099-12-31 23:59:00', $now, $now]);
+                $dealIds[$productId] = (int) $pdo->lastInsertId();
+            }
+        }
+        // "이미 산 특가": 그 특가의 선점이 consumed(주문에 쓰임)로 남아 있으면 SpecialDeals::purchasedBy가 산 것으로 본다
+        $pdo->prepare("INSERT INTO stock_reservations (member_id, product_id, quantity, deal_id, status, expires_at, created_at, updated_at) VALUES (?, ?, 1, ?, 'consumed', ?, ?, ?)")
+            ->execute([$ids[0], $ids[5], $dealIds[$ids[5]], $now, $now, $now]);
+        echo implode(' ', $ids), "\n";
+        break;
+
+    case 'fill':    // 장바구니 담기: 회원 A에 7종, 회원 B에 판매 중지 상품 하나 (같은 시각이라 화면 순서는 항목 번호 역순)
+        [, , $a, $b] = $argv;
+        $products = array_slice($argv, 4);
+        $cart = $pdo->prepare('INSERT INTO cart_items (member_id, product_id, quantity, created_at, updated_at) VALUES (?, ?, ?, ?, ?)');
+        foreach ([2, 1, 2, 1, 1, 3, 1] as $i => $quantity) {   // 특가 두 개 = 2, 재고 부족 = 재고 2보다 많은 3
+            $cart->execute([$a, $products[$i], $quantity, $now, $now]);
+        }
+        $cart->execute([$b, $products[6], 1, $now, $now]);
+        break;
+
+    case 'item':    // 회원·상품 → 장바구니 항목 번호
+        echo $one('SELECT id FROM cart_items WHERE member_id = ? AND product_id = ?', [$argv[2], $argv[3]]), "\n";
+        break;
+
+    case 'qty':     // 항목 번호 → 지금 수량 (없으면 "없음")
+        $quantity = $one('SELECT quantity FROM cart_items WHERE id = ?', [$argv[2]]);
+        echo $quantity === false ? '없음' : $quantity, "\n";
+        break;
+
+    case 'clean':   // 지난 실행이 남긴 것까지: 선점 → 특가 → 회원(장바구니·로그인 토큰은 CASCADE) → 상품
+        foreach ([
+            'DELETE sr FROM stock_reservations sr JOIN products p ON p.id = sr.product_id WHERE p.brand = ?' => [$brand],
+            'DELETE sr FROM stock_reservations sr JOIN members m ON m.id = sr.member_id WHERE m.email IN (?, ?)' => $emails,
+            'DELETE d FROM special_deals d JOIN products p ON p.id = d.product_id WHERE p.brand = ?' => [$brand],
+            'DELETE FROM members WHERE email IN (?, ?)' => $emails,
+            'DELETE FROM products WHERE brand = ?' => [$brand],
+        ] as $sql => $params) {
+            $pdo->prepare($sql)->execute($params);
+        }
+        break;
+
+    default:
+        fwrite(STDERR, "모르는 명령\n");
+        exit(2);
+}
 PHP
 
 # 비교할 주소: "경로|쿼리 값1|쿼리 값2..." (쿼리 값은 curl이 URL 인코딩한다. 한글·공백·특수문자 그대로 적는다)
@@ -208,6 +344,112 @@ fi
 
 : > "$OUT"
 TIMES=()
+
+# ----- 장바구니 묶음 (10단계 Task 1) -----
+CART_PW='compare-cart-pass-1'   # 실행하는 동안만 있는 임시 회원의 비밀번호 (끝나면 회원째 지운다)
+
+# 요청 하나: STATUS, TIME, BODY, HDR를 채운다. 값을 넘기면 POST (값은 curl이 URL 인코딩)
+creq() {
+    local path=$1 result
+    shift
+    result=$(curl -s -g -o "$BODY" -D "$HDR" -b "$JAR" -c "$JAR" -w '%{http_code} %{time_total}' "$@" "${BASE}${path}")
+    STATUS=${result% *}
+    TIME=${result#* }
+}
+# 이동 주소에서 앞의 http://호스트를 뗀다 (CI4는 절대 주소를 준다)
+location_path() { grep -i '^location:' "$HDR" | head -n 1 | tr -d '\r' | sed -E 's/^[Ll]ocation: *//; s#^https?://[^/]+##'; }
+
+cart_login() {   # 새 쿠키로 레거시 로그인 (로그인 화면은 이관 대상이 아니다)
+    : > "$JAR"
+    creq /login.php
+    local csrf
+    csrf=$(sed -n 's/.*name="_csrf" value="\([0-9a-f]*\)".*/\1/p' "$BODY" | head -n 1)
+    creq /login.php --data-urlencode "_csrf=${csrf}" --data-urlencode "email=$1" --data-urlencode "password=${CART_PW}" --data-urlencode "return=/cart.php"
+    [ "$STATUS" = 302 ] || { echo "임시 회원 로그인 실패: $1 ($STATUS)" >&2; exit 1; }
+}
+
+cart_page() {    # 장바구니 화면을 열어 뽑은 값을 남긴다
+    creq /cart.php
+    { echo "== GET /cart.php (${1})"; echo "status: ${STATUS}"; php "$EXTRACT" "$BODY" cart; } >> "$OUT"
+}
+
+# POST 하나. 사용: cart_post "설명" yes|no 확인할항목번호 키=값...
+# 매번 화면을 다시 열어 그 화면의 CSRF 칸(레거시 _csrf, CI4 csrf_test_name)을 그대로 보낸다 (CI4는 요청마다 토큰이 바뀐다)
+cart_post() {
+    local label=$1 token=$2 item=$3 field to args=()
+    shift 3
+    creq /cart.php
+    field=$(sed -n 's/.*name="\(_csrf\|csrf_test_name\)" value="\([^"]*\)".*/\1=\2/p' "$BODY" | head -n 1)
+    for kv in "$@"; do args+=(--data-urlencode "$kv"); done
+    [ "$token" = yes ] && args+=(--data-urlencode "$field")
+    creq /cart.php "${args[@]}"
+    {
+        echo "== POST /cart.php (${label})"
+        case "$STATUS" in
+            3??) to=$(location_path)
+                 echo "result: 이동 ${to%%\?*}"
+                 creq "$to"
+                 php "$EXTRACT" "$BODY" cart | grep '^flash: ' || echo 'flash: 없음' ;;
+            4??) echo 'result: 거부됨' ;;
+            *)   echo "result: status ${STATUS}" ;;
+        esac
+        echo "qty: $(php "$CART_PHP" qty "$item")"
+    } >> "$OUT"
+}
+
+cart_flow() {
+    php "$CART_PHP" clean   # 지난 실행이 중간에 멈춰 남긴 것
+    local MA MB P1 P2 P3 P4 P5 P6 P7 I1 I2 I5 I6 I7 IB k id
+    read -r MA MB P1 P2 P3 P4 P5 P6 P7 <<< "$(php "$CART_PHP" setup "$CART_PW")"
+    [ -n "${P7:-}" ] || { echo "임시 데이터를 만들지 못함" >&2; exit 1; }
+
+    # 비로그인 → 로그인 화면 (돌아올 주소 포함)
+    : > "$JAR"
+    creq /cart.php
+    { echo '== GET /cart.php (비로그인)'; echo "status: ${STATUS}"; echo "location: $(location_path)"; } >> "$OUT"
+
+    cart_login compare-cart-a@buildmate.local
+    cart_page '빈 장바구니'
+    php "$CART_PHP" fill "$MA" "$MB" "$P1" "$P2" "$P3" "$P4" "$P5" "$P6" "$P7"
+    cart_page '7종: 일반·특가·특가 두 개·이미 산 특가·품절·재고 부족·판매 중지'
+
+    # 응답 시간 (파일에 넣지 않음): 7종 장바구니를 20번
+    for _ in $(seq 1 20); do creq /cart.php; TIMES+=("$TIME"); done
+
+    I1=$(php "$CART_PHP" item "$MA" "$P1"); I2=$(php "$CART_PHP" item "$MA" "$P2"); I5=$(php "$CART_PHP" item "$MA" "$P5")
+    I6=$(php "$CART_PHP" item "$MA" "$P6"); I7=$(php "$CART_PHP" item "$MA" "$P7"); IB=$(php "$CART_PHP" item "$MB" "$P7")
+
+    cart_post '수량 변경 성공: 일반 2 → 3' yes "$I1" action=update "item_id=${I1}" quantity=3
+    cart_post '수량 0' yes "$I1" action=update "item_id=${I1}" quantity=0
+    cart_post '수량이 한도(재고 10)보다 많음' yes "$I1" action=update "item_id=${I1}" quantity=11
+    cart_post '수량이 숫자가 아님' yes "$I1" action=update "item_id=${I1}" quantity=abc
+    cart_post '특가 상품 2개로' yes "$I2" action=update "item_id=${I2}" quantity=2
+    cart_post '품절 상품 수량 변경' yes "$I5" action=update "item_id=${I5}" quantity=1
+    cart_post '판매 중지 상품 수량 변경' yes "$I7" action=update "item_id=${I7}" quantity=1
+    cart_post '남의 항목(회원 B) 수량 변경' yes "$IB" action=update "item_id=${IB}" quantity=5
+    cart_post '남의 항목(회원 B) 빼기' yes "$IB" action=delete "item_id=${IB}"
+    cart_post '없는 항목 번호' yes "$I1" action=update item_id=abc quantity=1
+    cart_post '알 수 없는 요청' yes "$I1" action=empty "item_id=${I1}"
+    cart_post 'CSRF 칸 없이 빼기' no "$I1" action=delete "item_id=${I1}"
+    cart_post '빼기: 재고 부족 상품' yes "$I6" action=delete "item_id=${I6}"
+    cart_page '변경·빼기 뒤'
+
+    cart_login compare-cart-b@buildmate.local
+    cart_page '회원 B: 주문할 수 있는 상품 없음'
+
+    # 상품 번호는 실행마다 달라 이름표로 바꾼다 (링크가 맞는 상품을 가리키는지는 그대로 보인다)
+    k=1
+    for id in "$P1" "$P2" "$P3" "$P4" "$P5" "$P6" "$P7"; do
+        sed -i -E "s#/products/${id}([^0-9]|\$)#/products/{상품${k}}\1#g" "$OUT"
+        k=$((k + 1))
+    done
+}
+
+if [ "$SET" = cart ]; then
+    cart_flow
+    URLS=()
+fi
+
 for entry in "${URLS[@]}"; do
     IFS='|' read -r -a parts <<< "$entry"
     path="${parts[0]}"
@@ -225,7 +467,7 @@ done
 
 # 응답 시간은 참고용(파일에 넣지 않음): 개발 PC·Docker 상태에 따라 달라진다. 대량 데이터 측정은 6단계
 AVG=$(printf '%s\n' "${TIMES[@]}" | awk '{ s += $1 } END { printf "%.3f", s / NR }')
-echo "주소 ${#URLS[@]}개, 평균 응답 ${AVG}초"
+echo "요청 ${#TIMES[@]}번, 평균 응답 ${AVG}초"
 
 if [ "$MODE" = record ]; then
     cp "$OUT" "$FILE"
