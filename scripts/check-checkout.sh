@@ -568,4 +568,25 @@ jreq GET /mypage.php
 grep -qF "/products/${PID}#qna" "$BODY" && grep -qF '답변 완료' "$BODY" || fail "마이페이지 내 질문에 상품 링크·답변 완료가 없음"
 pass "처음 답변 메일 1통(주소만, 내용 없음), 고친 답변은 메일 없음, 마이페이지 내 질문 답변 완료"
 
+# 37. (12단계 Task 2) 찜하기를 동시에 10번 → 1줄, 모두 303 그 상품 자리. 찜 목록·마이페이지에 보임. 빼기를 동시에 10번 → 0줄.
+#     비로그인은 로그인 화면으로 (찜 목록·찜하기 모두), CSRF 없으면 403
+wishes() { sql_one "SELECT COUNT(*) FROM wishlist_items WHERE member_id = ?" "$(member_id)"; }
+next; jreq POST "/products/${PID}/wish" --data-urlencode "action=add"
+[ "$STATUS" = 403 ] || fail "토큰 없는 찜하기는 403이어야 함: ${STATUS}"
+jreq GET /products
+burst 10 "/products/${PID}/wish" --data-urlencode "csrf_test_name=$(jar_csrf)" --data-urlencode "action=add" --data-urlencode "return=/products?sort=name"
+RESULTS=$(burst_results)
+[ "$RESULTS" = "10 303 /products?sort=name&wish=added#p${PID}" ] || fail "동시 찜하기 10번은 모두 그 상품 자리로 303이어야 함: ${RESULTS}"
+[ "$(wishes)" = 1 ] || fail "동시에 10번 찜해도 1줄이어야 함: $(wishes)줄"
+jreq GET /wishlist
+[ "$STATUS" = 200 ] && grep -qF "href=\"/products/${PID}\"" "$BODY" && grep -qF '찜 빼기' "$BODY" || fail "찜 목록에 찜한 상품이 없음: ${STATUS}"
+jreq GET /mypage.php
+grep -qF 'href="/wishlist">전체 보기 (1개)' "$BODY" || fail "마이페이지에 찜한 상품 칸이 없음"
+jreq GET /wishlist
+burst 10 "/products/${PID}/wish" --data-urlencode "csrf_test_name=$(jar_csrf)" --data-urlencode "action=remove" --data-urlencode "return=/wishlist"
+[ "$(burst_results)" = "10 303 /wishlist?wish=removed" ] && [ "$(wishes)" = 0 ] || fail "동시에 10번 빼면 모두 303, 0줄이어야 함: $(burst_results) / $(wishes)줄"
+STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' "${BASE}/wishlist")
+[[ "$STATUS" == 30[23] ]] && [[ "$(location)" == */login.php\?return=%2Fwishlist ]] || fail "비로그인 찜 목록은 로그인 화면으로: ${STATUS} $(location)"
+pass "동시 찜하기 10번 → 1줄, 찜 목록·마이페이지에 보임, 동시 빼기 10번 → 0줄, 토큰 없음 403, 비로그인은 로그인 화면"
+
 echo "ALL CHECKS PASSED"

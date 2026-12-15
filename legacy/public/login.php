@@ -55,6 +55,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && (get_string('reason') === 'cart' || 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && get_string('reason') === 'build') {
     flash('info', '로그인하면 견적을 저장할 수 있습니다. 로그인하면 보던 견적으로 돌아갑니다.');
 }
+// 비로그인으로 "찜하기"를 누르면 ?reason=wish (12단계 Task 2). 로그인하면 보던 화면으로 돌아가 다시 누른다
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && get_string('reason') === 'wish') {
+    flash('info', '로그인하면 상품을 찜할 수 있습니다. 로그인하면 보던 화면으로 돌아갑니다.');
+}
 require __DIR__ . '/../inc/layout_header.php';
 ?>
 <main class="wrap">

@@ -180,8 +180,9 @@ main > .list-head:first-child { margin-top: 28px; }
 .desc p { margin: 0; max-width: 75ch; color: var(--ink-soft); }
 
 /* ===== 장바구니 (2단계 Task 6) ===== */
-/* 상세의 담기 영역: 가격·재고 아래 한 줄 띄우고 수량 → 버튼 순서 */
-.buy-box { display: grid; grid-template-columns: auto 88px 1fr; gap: 12px; align-items: center; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--solder); }
+/* 상세의 담기 영역: 가격·재고 아래 한 줄 띄우고 하트 → 수량 → 버튼 순서 */
+.buy-row { display: flex; gap: 12px; align-items: center; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--solder); }
+.buy-box { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 88px 1fr; gap: 12px; align-items: center; }
 .buy-box label { font-size: 14px; font-weight: 500; }
 .buy-box .btn { height: 48px; font-size: 16px; }
 .buy-box > .btn:only-child { grid-column: 1 / -1; }
@@ -903,3 +904,21 @@ p.form-error { font-weight: 500; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ===== 찜하기 (12단계 Task 2) =====
+ * 새 색 없음. 안 찜한 하트는 선, 찜한 하트는 코발트로 채운다(오렌지는 장바구니 개수, 빨강은 품절·오류에만 쓴다).
+ * 목록의 하트는 HTML에서 줄의 맨 뒤에 있고, 그림과 같은 격자 칸(1/1)에 겹쳐 오른쪽 위에 둔다. 빈 곳은 누를 수 없게 해 그림을 가리지 않는다 */
+.wish-form svg { width: 18px; height: 18px; fill: none; flex: none; }
+.wish-form .is-on svg { fill: currentColor; }
+.row { scroll-margin-top: 30vh; }   /* 찜한 뒤 그 줄로 돌아올 때 위쪽 상품도 함께 보이게 */
+.row .thumb, .row .wish-form { grid-area: 1 / 1; }
+.row .wish-form { display: grid; place-items: start end; width: 100%; aspect-ratio: 1; pointer-events: none; }
+.wish-toggle {
+    display: grid; place-items: center; width: 30px; height: 30px; margin: 4px; padding: 0; pointer-events: auto; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--solder); border-radius: 50%; color: var(--ink-soft);
+}
+.wish-toggle:hover, .wish-toggle.is-on { color: var(--action); }
+.buy-row .wish-form { margin: 0; }
+.wish-button { width: 48px; height: 48px; padding: 0; }   /* 수량·담기와 같은 높이의 정사각형 */
+.wish-button svg { width: 22px; height: 22px; }
+@media (max-width: 640px) { .wish-toggle { width: 28px; height: 28px; margin: 2px; } .wish-toggle svg { width: 16px; height: 16px; } }

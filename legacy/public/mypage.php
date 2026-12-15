@@ -6,6 +6,7 @@
  * - 장바구니 요약: 담긴 상품 종류 수
  * - 최근 주문 3건과 적립금 잔액 (3단계 Task 7). 주문 내역 전체·취소·구매 확정은 CI4 화면(/orders)으로 보낸다
  * - 저장한 견적 최근 3개 (5단계 Task 10). 읽기만 한다: 저장·삭제는 CI4 화면(/builder, /builder/saved)에서
+ * - 찜한 상품 최근 5개 (12단계 Task 2). 읽기만 한다: 빼기·담기는 CI4 화면(/wishlist)에서
  * - 내 질문 최근 5개 (9단계 Task 4). 질문·답변 내용은 상품 화면 Q&A에서 본다(여기는 상품·답변 상태·날짜만)
  */
 require_once __DIR__ . '/../inc/bootstrap.php';
@@ -52,6 +53,21 @@ $recent_builds = $stmt->fetchAll();
 $stmt = db()->prepare('SELECT COUNT(*) FROM builds WHERE member_id = ?');
 $stmt->execute([$member['id']]);
 $build_count = (int) $stmt->fetchColumn();
+
+// 찜한 상품 최근 5개와 전체 수 (12단계 Task 2). 표는 CI4 마이그레이션 wishlist_items, (member_id, created_at) 인덱스로 찾는다
+$stmt = db()->prepare(
+    'SELECT w.product_id, w.created_at, p.name, p.status
+       FROM wishlist_items w
+       JOIN products p ON p.id = w.product_id
+      WHERE w.member_id = ?
+      ORDER BY w.created_at DESC, w.product_id DESC
+      LIMIT 5'
+);
+$stmt->execute([$member['id']]);
+$recent_wishes = $stmt->fetchAll();
+$stmt = db()->prepare('SELECT COUNT(*) FROM wishlist_items WHERE member_id = ?');
+$stmt->execute([$member['id']]);
+$wish_count = (int) $stmt->fetchColumn();
 
 // 내 질문 최근 5개와 전체 수 (9단계 Task 4). 표는 CI4 마이그레이션 product_questions. member_id 인덱스(외래 키)로 찾는다
 // 판매 중지 상품은 상세가 404라 링크를 빼고 이름만 보여 준다
@@ -140,6 +156,30 @@ require __DIR__ . '/../inc/layout_header.php';
                     <?php endforeach; ?>
                 </ul>
                 <a class="btn ghost" href="/builder/saved">전체 보기 (<?= $build_count ?>개)</a>
+            <?php endif; ?>
+        </section>
+
+        <section class="panel">
+            <h2>찜한 상품</h2>
+            <?php if ($recent_wishes === []): ?>
+                <p class="panel-figure">찜한 상품이 없습니다.</p>
+                <p>상품 목록이나 상세에서 하트를 누르면 여기에 모입니다.</p>
+            <?php else: ?>
+                <ul class="mini-orders">
+                    <?php foreach ($recent_wishes as $wish): ?>
+                        <li>
+                            <?php if ($wish['status'] === 'on_sale'): ?>
+                                <a href="/products/<?= (int) $wish['product_id'] ?>"><?= e($wish['name']) ?></a>
+                                <span></span>
+                            <?php else: ?>
+                                <span><?= e($wish['name']) ?></span>
+                                <span>판매 중지</span>
+                            <?php endif; ?>
+                            <span class="amount"><?= e(date('Y.m.d', strtotime($wish['created_at']))) ?></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <a class="btn ghost" href="/wishlist">전체 보기 (<?= $wish_count ?>개)</a>
             <?php endif; ?>
         </section>
 

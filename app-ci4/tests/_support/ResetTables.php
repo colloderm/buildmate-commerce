@@ -33,6 +33,7 @@ final class ResetTables
         'orders',
         'special_deals',        // 상품을 가리킴 (3단계 Task 6)
         'cart_items',
+        'wishlist_items',       // 회원·상품을 가리킴 (12단계 Task 2)
         'login_attempts',
         'admin_action_logs',    // 관리자를 가리킴 (4단계 Task 2)
         'admins',               // 관리자 계정 (4단계 Task 1)

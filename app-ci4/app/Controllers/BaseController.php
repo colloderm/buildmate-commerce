@@ -4,6 +4,8 @@ namespace App\Controllers;
 
 use App\Services\CompareList;
 use App\Services\EventLog;
+use App\Services\Wishlist as WishlistRules;
+use BuildMate\Shared\Cart as CartRules;
 use CodeIgniter\Controller;
 use CodeIgniter\HTTP\CLIRequest;
 use CodeIgniter\HTTP\IncomingRequest;
@@ -111,19 +113,53 @@ abstract class BaseController extends Controller
     }
 
     /**
-     * 담기·비교 담기 뒤 돌아갈 주소 (5단계 Task 4~7, 처음엔 Products::cartReturn).
-     * 상품 목록(/products, /products?…), 상세(/products/12), 비교(/compare)만 받는다. 그 밖(다른 사이트·관리자·../)이면 /products.
-     * 화면 폼이 보내는 값이 이 모양뿐이라 넓힐 필요가 없다 (오픈 리다이렉트 방지). 이전 안내 값(cart, max, compare)은 떼어 낸다.
+     * 담기·비교 담기·찜하기 뒤 돌아갈 주소 (5단계 Task 4~7, 처음엔 Products::cartReturn).
+     * 상품 목록(/products, /products?…), 상세(/products/12), 비교(/compare), 찜 목록(/wishlist)만 받는다. 그 밖(다른 사이트·관리자·../)이면 /products.
+     * 화면 폼이 보내는 값이 이 모양뿐이라 넓힐 필요가 없다 (오픈 리다이렉트 방지). 이전 안내 값(cart, max, compare, wish)은 떼어 낸다.
      */
     protected function shopReturn(mixed $return): string
     {
-        if (! is_string($return) || preg_match('#\A(/products(?:/[1-9][0-9]{0,18})?|/compare)(\?[^\x00-\x1F\x7F\\\\]*)?\z#', $return, $match) !== 1) {
+        if (! is_string($return) || preg_match('#\A(/products(?:/[1-9][0-9]{0,18})?|/compare|/wishlist)(\?[^\x00-\x1F\x7F\\\\]*)?\z#', $return, $match) !== 1) {
             return '/products';
         }
         parse_str((string) parse_url($return, PHP_URL_QUERY), $params);
-        unset($params['cart'], $params['max'], $params['compare']);
+        unset($params['cart'], $params['max'], $params['compare'], $params['wish']);
 
         return $match[1] . ($params === [] ? '' : '?' . http_build_query($params));
+    }
+
+    /**
+     * 주소의 ?cart= 이유 코드 → 담기 결과 안내 (상품 목록·상세·찜 목록). 모르는 코드는 무시하고, 한도(max)는 1~99만 믿는다.
+     * 12단계 Task 2에서 Products::cartNotice를 옮겼다 (이름이 다른 이유: Builder에 견적 담기용 cartNotice가 따로 있다)
+     */
+    protected function cartAddNotice(): ?array
+    {
+        $reason = self::text($this->request->getGet('cart'));
+        $max    = (int) filter_var($this->request->getGet('max'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => CartRules::MAX_QUANTITY]]);
+        if ($reason === '' || ($reason === 'limit' && $max === 0)) {
+            return null;
+        }
+        $message = CartRules::message($reason, $max);
+        if ($message === null) {
+            return null;
+        }
+
+        return $reason === 'added'
+            ? ['type' => 'success', 'message' => $message, 'link' => '/cart.php', 'linkText' => '장바구니 보기']
+            : ['type' => 'error', 'message' => $message];
+    }
+
+    /** 주소의 ?wish= 이유 코드 → 찜하기 결과 안내 (12단계 Task 2). 찜 목록 밖에서 찜했으면 "찜한 상품 보기" 링크를 붙인다 */
+    protected function wishNotice(bool $withLink = true): ?array
+    {
+        $reason  = self::text($this->request->getGet('wish'));
+        $message = WishlistRules::message($reason);
+        if ($message === null) {
+            return null;
+        }
+        $notice = ['type' => in_array($reason, ['added', 'removed'], true) ? 'success' : 'error', 'message' => $message];
+
+        return $withLink && $reason === 'added' ? $notice + ['link' => '/wishlist', 'linkText' => '찜한 상품 보기'] : $notice;
     }
 
     /**

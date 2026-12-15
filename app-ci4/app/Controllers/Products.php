@@ -18,6 +18,7 @@ use CodeIgniter\HTTP\ResponseInterface;
  * 검색 규칙은 App\Services\ProductSearch, 담기 규칙은 레거시와 같은 BuildMate\Shared\Cart가 맡는다.
  * 비로그인도 보는 화면이라 member 필터를 붙이지 않는다. 담기 POST는 전역 CSRF 필터가 먼저 검사한다.
  * Task 7: 목록·상세에 "비교 담기"와 비교함 막대 (비교함 규칙은 App\Services\CompareList, 담기 POST는 Controllers\Compare)
+ * 12단계 Task 2: 목록·상세의 찜하기 버튼과 찜하기·빼기 POST (규칙은 App\Services\Wishlist, 찜 목록 화면은 Controllers\Wishlist)
  * 8단계 Task 3: 상세 리뷰 아래 상품 Q&A 목록과 질문 남기기 (규칙은 App\Services\ProductQuestions)
  */
 class Products extends BaseController
@@ -73,7 +74,7 @@ class Products extends BaseController
             'pageTitle'       => $heading,
             'currentCategory' => $category['slug'] ?? null,
             'searchQuery'     => $query,
-            'shopNotice'      => $this->compareNotice($compare, true) ?? $this->cartNotice(),
+            'shopNotice'      => $this->compareNotice($compare, true) ?? $this->cartAddNotice() ?? $this->wishNotice(),
             'compareBox'      => $compare,
             'heading'         => $heading,
             'category'        => $category,
@@ -85,6 +86,8 @@ class Products extends BaseController
             'products'        => $products,
             // 이 페이지 상품 중 특가 중인 것. 정렬은 정가 기준이다 (레거시와 같음, 결과 문서에 한계로 적음)
             'deals'           => service('specialDeals')->active(array_map('intval', array_column($products, 'id'))),
+            // 12단계 Task 2: 이 페이지 상품 중 찜한 것 (쿼리 한 번). 비로그인은 읽지 않는다
+            'wishedIds'       => $layout['member'] === null ? [] : service('wishlist')->among((int) $layout['member']['id'], array_map('intval', array_column($products, 'id'))),
             'listUrl'         => static fn (array $changes): string => self::listUrl($state, $changes),
             // 스펙 필터 칸 (Task 6): 필터 항목, 고른 값(주소 모양), 항목별 개수
             'filterDefinitions' => $definitions,
@@ -153,10 +156,11 @@ class Products extends BaseController
         return view('products/show', $layout + [
             'pageTitle'       => $product['name'],
             'currentCategory' => $product['category_slug'],
-            'shopNotice'      => $this->compareNotice($compare, true) ?? $this->cartNotice(),
+            'shopNotice'      => $this->compareNotice($compare, true) ?? $this->cartAddNotice() ?? $this->wishNotice(),
             'compareBox'      => $compare,
             'product'         => $product,
             'deal'            => $deal,
+            'wished'          => $member !== null && service('wishlist')->among((int) $member['id'], [$productId]) !== [],
             'maxQuantity'     => Cart::limit((int) $product['stock'], $deal !== null),
             'reviewTotal'     => (int) $stats['total'],
             'reviewAverage'   => (float) $stats['average'],
@@ -231,6 +235,36 @@ class Products extends BaseController
     }
 
     /**
+     * 찜하기·찜 빼기 (POST /products/{id}/wish: action=add|remove, return). 12단계 Task 2. 목록·상세·찜 목록이 쓴다.
+     * 비로그인 처리와 결과 안내(?wish=코드)는 담기와 같다. 상품 목록에서는 그 상품 자리(#p번호)로 돌아간다:
+     * 여러 개를 이어서 찜할 때 매번 맨 위로 올라가지 않게. 하트가 채워진 것이 결과를 알려 준다.
+     */
+    public function wish(string $id): RedirectResponse
+    {
+        $productId = self::productId($id);
+        $return    = $this->shopReturn($this->request->getPost('return'));
+
+        helper('member');
+        $member = current_member();
+        if ($member === null) {
+            return redirect()->to('/login.php?return=' . rawurlencode($return) . '&reason=wish', 303);
+        }
+
+        $action = $this->request->getPost('action');
+        $reason = 'unknown';
+        if ($action === 'add') {
+            $reason = service('wishlist')->add((int) $member['id'], $productId) ? 'added' : 'unavailable';
+        } elseif ($action === 'remove') {
+            service('wishlist')->remove((int) $member['id'], $productId);
+            $reason = 'removed';
+        }
+
+        $onList = preg_match('#\A/products(\?|\z)#', $return) === 1 && in_array($reason, ['added', 'removed'], true);
+
+        return redirect()->to($return . (str_contains($return, '?') ? '&' : '?') . "wish={$reason}" . ($onList ? "#p{$productId}" : ''), 303);
+    }
+
+    /**
      * 질문 남기기 (POST /products/{id}/questions: content, private). 8단계 Task 3.
      * 결과는 담기처럼 주소 코드로 상세의 Q&A 구역에 돌려준다(?qna=asked|content|buyer#qna, 고객 화면 CI4에는 세션이 없다).
      * 비로그인은 로그인 화면으로(돌아오면 그 상세), 판매 중이 아닌 상품은 상세와 같은 404. CSRF는 전역 필터가 먼저 본다
@@ -300,37 +334,11 @@ class Products extends BaseController
         return array_filter($groups);
     }
 
-    /** 주소의 ?cart= 이유 코드를 결과 안내로. 모르는 코드는 무시하고, 한도(max)는 1~99만 믿는다 */
-    private function cartNotice(): ?array
-    {
-        $reason = $this->getString('cart');
-        $max    = $this->getInt('max', 0);
-        if ($reason === '' || ($reason === 'limit' && ($max < 1 || $max > Cart::MAX_QUANTITY))) {
-            return null;
-        }
-        $message = Cart::message($reason, $max);
-        if ($message === null) {
-            return null;
-        }
-
-        return $reason === 'added'
-            ? ['type' => 'success', 'message' => $message, 'link' => '/cart.php', 'linkText' => '장바구니 보기']
-            : ['type' => 'error', 'message' => $message];
-    }
-
     /** 레거시 get_string과 같다: 없거나 배열(?q[]=x)이면 빈 값, 앞뒤 공백은 지운다 */
     private function getString(string $key): string
     {
         $value = $this->request->getGet($key);
 
         return is_string($value) ? trim($value) : '';
-    }
-
-    /** 레거시 get_int와 같다: 정수가 아니면(abc, 1.5, 배열) $default */
-    private function getInt(string $key, int $default): int
-    {
-        $value = filter_var($this->request->getGet($key), FILTER_VALIDATE_INT);
-
-        return $value === false ? $default : $value;
     }
 }

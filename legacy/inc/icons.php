@@ -17,5 +17,7 @@
     <symbol id="i-case" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="18" y="6" width="28" height="52" rx="2"/><circle cx="32" cy="14" r="2.5"/><path d="M24 24h16M24 30h16M24 36h16"/><path d="M22 58v2M42 58v2"/></symbol>
     <!-- 주변장치(9단계 Task 1): 키보드 + 줄 달린 마우스 -->
     <symbol id="i-peripheral" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="4" y="30" width="38" height="20" rx="2"/><path d="M10 37h4M18 37h4M26 37h4M34 37h2M10 43h22"/><rect x="47" y="26" width="13" height="22" rx="6.5"/><path d="M53.5 26v7M53.5 26c0-6 4-8 6-12"/></symbol>
+    <!-- 찜하기 하트(12단계 Task 2). fill을 적지 않는다: 찜한 상품은 CSS가 채운다 -->
+    <symbol id="i-heart" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 20.5S3.5 15.4 3.5 9.3A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.5 2.5c0 6.1-8.5 11.2-8.5 11.2z"/></symbol>
     <symbol id="i-logo" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="6" y="6" width="20" height="20" rx="2"/><path d="M11 2v4M16 2v4M21 2v4M11 26v4M16 26v4M21 26v4M2 11h4M2 16h4M2 21h4M26 11h4M26 16h4M26 21h4"/><path d="M12 16h8M16 12v8"/></symbol>
 </svg>
