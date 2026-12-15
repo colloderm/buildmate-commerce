@@ -45,7 +45,7 @@ PC 부품·IT·가전을 직접 판매하는 전문몰과 관리자 페이지입
    방문자는 쿠키 번호로만 구분하고 IP는 저장하지 않습니다([결정 기록 007](docs/decisions/007-event-log.md)).
 3. **주문이 몰려도 재고가 맞는 한정 특가.** 1인 1개, 주문서를 여는 순간 30분 재고 선점, 같은 사람이 두 탭에서 동시에 사도 한 번만 승인됩니다.
    실제 HTTP 요청 1,000개를 동시에 보내 확인했습니다(아래 숫자).
-4. **서비스를 멈추지 않는 레거시 이관.** 상품 목록·상세를 주소는 그대로 두고 레거시 PHP에서 CI4로 옮겼고, 옮기기 전후 화면 값을 비교해 차이 0줄을 확인했습니다.
+4. **서비스를 멈추지 않는 레거시 이관.** 상품 목록·상세·장바구니를 주소는 그대로 두고 레거시 PHP에서 CI4로 옮겼고, 옮기기 전후 화면 값을 비교해 차이 0줄을 확인했습니다. 이 비교는 PR마다 GitHub Actions가 다시 돌립니다.
    두 시스템은 세션 대신 공유 로그인 토큰 하나로 같은 회원을 알아봅니다([이관 기록](docs/migration.md), [결정 기록 001](docs/decisions/001-shared-login.md)·[006](docs/decisions/006-product-migration.md)).
 
 그 밖에: 스펙 필터와 조건마다 남는 상품 수(패싯 카운트, [결정 기록 005](docs/decisions/005-product-specs.md)), 같은 카테고리 4개까지 상품 비교(값이 다른 줄 표시), 주문 **상품** 단위 상태와 부분 취소, 원장 방식 적립금(먼저 적립된 것부터 사용, 취소 시 원래 만료일로 복구),
@@ -68,7 +68,7 @@ PC 부품·IT·가전을 직접 판매하는 전문몰과 관리자 페이지입
 | PC 견적 빈 화면 | 0.73초 · 7,382KB | **0.09초 · 12KB** | 칸마다 4만 8천 개 선택 상자 → 검색해 고르는 목록 |
 | 관리자 리뷰 10만 건 1,500쪽 | 0.69초 | **0.10초** | 번호 먼저 찾기 |
 
-**검증**: phpunit 713개와 실제 HTTP로 흐름을 따라가는 검증 스크립트 6개를 PR마다 GitHub Actions가 빈 DB에서 돌립니다(약 6분 30초).
+**검증**: phpunit 730개, 실제 HTTP로 흐름을 따라가는 검증 스크립트 6개, 이관 비교 3개를 PR마다 GitHub Actions가 빈 DB에서 돌립니다(6~8분).
 재고·적립금·주문 상태·결제·호환성 검사는 테스트를 먼저 쓰고 만들었습니다.
 
 ## 구조
@@ -76,8 +76,8 @@ PC 부품·IT·가전을 직접 판매하는 전문몰과 관리자 페이지입
 ```mermaid
 flowchart TD
     B["브라우저"] --> N{"nginx<br/>경로로 나눔"}
-    N -- "/admin /checkout /orders<br/>/builder /compare /api /products" --> C["CodeIgniter 4<br/>새로 만든 기능 + 옮긴 화면"]
-    N -- "그 밖의 주소<br/>메인·로그인·장바구니·마이페이지·리뷰" --> L["레거시 PHP<br/>절차형"]
+    N -- "/admin /checkout /orders<br/>/builder /compare /api<br/>/products /cart.php" --> C["CodeIgniter 4<br/>새로 만든 기능 + 옮긴 화면"]
+    N -- "그 밖의 주소<br/>메인·로그인·마이페이지·리뷰 쓰기" --> L["레거시 PHP<br/>절차형"]
     C --> S["shared/src<br/>로그인 토큰·장바구니 담기·가격 표시·특가"]
     L --> S
     C --> D[("MySQL 8.4")]
@@ -131,16 +131,19 @@ flowchart TD
 - MySQL 변경 기록(binlog)은 3일만 보관합니다(기본 30일, 복제를 쓰지 않음).
 
 ### 확인 명령
-통과하면 마지막 줄에 `ALL CHECKS PASSED`(이관 비교는 `차이 없음`)가 나옵니다. 앞의 7개는 GitHub Actions도 PR마다 돌립니다([`.github/workflows/ci.yml`](.github/workflows/ci.yml), 테스트 결과 화면 testdox.html은 실행 기록에 첨부).
+통과하면 마지막 줄에 `ALL CHECKS PASSED`(이관 비교는 `차이 없음`)가 나옵니다. GitHub Actions도 PR마다 모두 돌립니다(이관 비교의 목록·상세는 새로 시드한 DB용 기준 `*-fresh.txt`를 씀, [`.github/workflows/ci.yml`](.github/workflows/ci.yml), 테스트 결과 화면 testdox.html은 실행 기록에 첨부).
 ```bash
 docker compose exec -u www-data -w /var/www/app-ci4 php vendor/bin/phpunit
 docker compose exec php bash /var/www/scripts/check-shared-login.sh   # 레거시 로그인 → CI4가 같은 회원을 알아봄
-docker compose exec php bash /var/www/scripts/check-legacy-shop.sh    # 레거시 쇼핑몰: 가입·로그인 제한·장바구니
+docker compose exec php bash /var/www/scripts/check-legacy-shop.sh    # 고객 쇼핑몰: 가입·로그인 제한·목록·상세·장바구니
 docker compose exec php bash /var/www/scripts/check-checkout.sh       # 주문서·모의 결제·취소·적립금·리뷰
 docker compose exec php bash /var/www/scripts/check-admin.sh          # 관리자 권한·작업 로그·주문·상품·특가·회원
 docker compose exec php bash /var/www/scripts/check-builder.sh        # 스펙 필터·비교·견적·저장·동시 저장
 docker compose exec -e PUBLIC_URL=http://nginx:8081 php bash /var/www/scripts/check-public.sh   # 공개 전 보안 점검
-docker compose exec php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-products.txt list   # 이관 전후 비교(로컬 개발 DB 기준)
+# 이관 전후 비교: 목록·상세 기준은 개발 DB의 재고·리뷰 값에 묶여 있고, 장바구니는 임시 데이터를 만들어 써서 어느 DB에서나 같음
+docker compose exec php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-products.txt list
+docker compose exec php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-product-detail.txt detail
+docker compose exec php bash /var/www/scripts/compare-migration.sh check /var/www/docs/results/2026-12-migration-cart.txt cart
 ```
 
 ## 남은 한계
@@ -154,7 +157,6 @@ docker compose exec php bash /var/www/scripts/compare-migration.sh check /var/ww
 | 상품 검색은 `LIKE` | 측정 DB에서 목록·검색이 0.12~0.20초라 전문 검색(FULLTEXT·검색 엔진)은 미룸. 형태소 검색이 필요해지면 바꿀 곳 |
 | 서버 한 대, 무중단 배포 없음 | 시연 규모에는 충분. 세션은 파일, 캐시는 로컬이라 서버를 늘리려면 둘 다 공유 저장소로 옮겨야 함 |
 | CI4 화면이 레거시보다 느림 (약 0.1초 vs 0.02초) | 프레임워크 자체 비용. OPcache 파일 확인을 꺼도 10~13%만 줄어듦([이관 기록](docs/migration.md)) |
-| 이관 비교 스크립트는 GitHub Actions에서 빠짐 | 비교 기준이 개발 DB의 재고 값으로 기록되어 빈 DB에서는 달라짐. 로컬에서 확인 |
 | 성능 숫자는 로컬 측정 DB(주문 100만) 기준 | 시연 DB는 주문 2만 건짜리 작은 데이터. 측정 DB는 측정이 끝나고 지움 |
 | 시연 GIF 일부 장면은 글자가 조금 흐림 | 좁은 창에서 찍은 화면을 키워 맞춤 |
 
