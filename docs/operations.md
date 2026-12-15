@@ -42,7 +42,7 @@ nginx에 문이 셋 있습니다(`docker/nginx/templates/default.conf.template`)
   ```
   시연 주소는 검색 엔진에 올라가지 않게 `X-Robots-Tag: noindex`를 보냅니다.
 - Tailscale 기기 키는 기본 180일마다 만료됩니다. 관리 화면 Machines에서 `buildmate`의 "Disable key expiry"를 켜 두면 다시 로그인하지 않아도 됩니다.
-- 체험 계정은 비밀번호를 5번 틀리면 10분 잠깁니다(로그인 보호 규칙).
+- 로그인 보호: 같은 이메일 5번, 같은 접속 주소 20번(10분 안)을 틀리면 10분 막힙니다. 체험 계정은 이메일 기준으로는 잠기지 않습니다([결정 기록 003](decisions/003-admin-auth.md)).
 
 ## 성능 측정 데이터 (6단계, 시뮬레이션)
 데이터가 많을 때의 속도를 재려고 **측정 전용 DB `buildmate_perf`**에 대량 시뮬레이션 데이터를 만듭니다.

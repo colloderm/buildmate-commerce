@@ -2,6 +2,7 @@
 
 namespace Tests\Services;
 
+use App\Services\AdminAccounts;
 use App\Services\AdminAuth;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\SharedAuth;
@@ -103,6 +104,35 @@ final class AdminAuthTest extends CIUnitTestCase
 
         $this->assertTrue($this->auth->isLocked('boss@test.local'));
         $this->assertNull($this->auth->attempt('boss@test.local', self::PASSWORD));
+    }
+
+    /** 비밀번호를 공개한 체험 관리자는 남이 5번 틀려도 잠기지 않는다 (11단계 Task 1). 다른 관리자는 위 테스트처럼 잠긴다 */
+    public function test_trial_admin_is_not_locked_by_email(): void
+    {
+        $this->createAdmin(AdminAccounts::TRIAL_EMAIL, '체험 관리자', 'viewer', self::PASSWORD);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->auth->attempt(AdminAccounts::TRIAL_EMAIL, 'wrong-password-123');
+        }
+
+        $this->assertFalse($this->auth->isLocked(AdminAccounts::TRIAL_EMAIL));
+        $this->assertNotNull($this->auth->attempt(AdminAccounts::TRIAL_EMAIL, self::PASSWORD));
+    }
+
+    /** 관리자 로그인도 IP 기준으로 센다: service('adminAuth')가 요청의 접속 주소를 넘긴다 (11단계 Task 1) */
+    public function test_twenty_failures_from_one_ip_lock_admin_login(): void
+    {
+        $this->createAdmin('boss@test.local', '대표', 'owner', self::PASSWORD);
+        service('superglobals')->setServer('REMOTE_ADDR', '203.0.113.7');
+        Services::resetSingle('request');
+        $auth = Services::adminAuth(false);
+
+        for ($i = 0; $i < 20; $i++) {
+            $auth->attempt("victim{$i}@test.local", 'wrong-password-123');
+        }
+
+        $this->assertNull($auth->attempt('boss@test.local', self::PASSWORD));
+        $this->assertSame(20, $this->database->table('login_attempts')->where(['scope' => 'admin', 'ip' => '203.0.113.7'])->countAllResults());
     }
 
     public function test_admin_failures_do_not_lock_the_customer_with_the_same_email_and_vice_versa(): void

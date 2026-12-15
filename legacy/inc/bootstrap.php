@@ -49,7 +49,7 @@ function auth(): SharedAuth
 {
     static $auth = null;
 
-    return $auth ??= new SharedAuth(db(), AUTH_TTL);
+    return $auth ??= new SharedAuth(db(), AUTH_TTL, $_SERVER['REMOTE_ADDR'] ?? null);
 }
 
 /**

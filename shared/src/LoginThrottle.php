@@ -9,48 +9,80 @@ use PDO;
 /**
  * 로그인 실패 제한 (2단계 Task 8에서 SharedAuth 안에 만들고, 4단계 Task 1에서 고객·관리자가 함께 쓰도록 꺼냄).
  *
- * 규칙: 같은 이메일로 LOCK_WINDOW_SECONDS(10분) 안에 MAX_FAILURES(5)번 틀리면 잠근다.
+ * 규칙 두 가지. 둘 중 하나에 걸리면 잠근다.
+ * - 이메일: 같은 이메일로 LOCK_WINDOW_SECONDS(10분) 안에 MAX_FAILURES(5)번 틀림
+ * - 접속 주소(IP): 같은 IP에서 10분 안에 MAX_IP_FAILURES(20)번 틀림. 이메일을 바꿔 가며 시도하는 것을 막는다 (11단계 Task 1).
+ *   회사·통신사처럼 여러 사람이 IP 하나를 함께 쓰기도 해서 이메일보다 넉넉하게 둔다
  * 잠금은 따로 저장하지 않고 "최근 10분 실패 수"로 판단하므로, 가장 오래된 실패가 10분을 넘기면 저절로 풀린다.
  *
  * scope: 'member'(고객, SharedAuth) / 'admin'(관리자, CI4 AdminAuth). 규칙은 이 클래스 하나지만 기록은 scope별로
  * 따로 세어, 관리자 화면에서 틀린 횟수가 같은 이메일의 고객 계정을 잠그지 않는다(반대도 같음).
- * shortcut: IP 기준 제한은 없다 (여러 이메일을 돌려 가며 시도하는 공격은 못 막음), 배포 단계(7단계)에서 다시 본다.
+ *
+ * IP는 개인정보라 판단에 필요한 10분만 둔다: 새 실패를 적을 때마다 지난 기록을 지운다.
  */
 final class LoginThrottle
 {
     public const MAX_FAILURES = 5;
+    public const MAX_IP_FAILURES = 20;
     public const LOCK_WINDOW_SECONDS = 600;
 
+    /** 세는 단위로 바꾼 접속 주소. 모르면 null = IP 기준은 쓰지 않는다 */
+    private readonly ?string $ip;
+
+    /**
+     * @param string|null $ip          접속 주소(REMOTE_ADDR). 방문자가 보낸 X-Forwarded-For를 그대로 넘기면 안 된다(바꿔 가며 제한을 피함):
+     *                                 믿을 수 있는 터널이 준 값만 nginx 시연 문이 REMOTE_ADDR로 바꿔 준다
+     * @param string|null $publicEmail 비밀번호를 공개한 체험 계정. 이메일로는 잠그지 않는다:
+     *                                 지킬 비밀번호가 없는데 아무나 5번 틀려서 다른 방문자까지 막을 수 있다. IP 제한은 그대로 받는다
+     */
     public function __construct(
         private readonly PDO $pdo,
         private readonly string $scope,
+        ?string $ip = null,
+        private readonly ?string $publicEmail = null,
     ) {
+        $this->ip = self::ipKey($ip);
     }
 
-    /** 이 이메일이 지금 잠겨 있는지 (최근 10분 실패가 5번 이상). 로그인 화면이 잠김 안내 문구를 고를 때도 쓴다 */
+    /** 지금 이 이메일로(또는 이 IP에서) 로그인할 수 없는지. 로그인 화면이 잠김 안내 문구를 고를 때도 쓴다 */
     public function isLocked(string $email): bool
     {
-        $stmt = $this->pdo->prepare(
-            'SELECT COUNT(*) FROM login_attempts
-              WHERE scope = :scope AND email_hash = :email_hash AND attempted_at > :since',
-        );
-        $stmt->execute([
-            'scope'      => $this->scope,
-            'email_hash' => $this->emailHash($email),
-            'since'      => date('Y-m-d H:i:s', time() - self::LOCK_WINDOW_SECONDS),
-        ]);
+        if ($this->ip !== null && $this->recentFailures('ip', $this->ip) >= self::MAX_IP_FAILURES) {
+            return true;
+        }
+        if ($this->publicEmail !== null && $this->emailHash($email) === $this->emailHash($this->publicEmail)) {
+            return false;
+        }
 
-        return (int) $stmt->fetchColumn() >= self::MAX_FAILURES;
+        return $this->recentFailures('email_hash', $this->emailHash($email)) >= self::MAX_FAILURES;
     }
 
-    /** 로그인 실패를 한 줄 남긴다 */
+    /** @param 'ip'|'email_hash' $column 코드가 정한 칸 이름만 (입력값이 아님) */
+    private function recentFailures(string $column, string $value): int
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM login_attempts
+              WHERE scope = :scope AND {$column} = :value AND attempted_at > :since",
+        );
+        $stmt->execute([
+            'scope' => $this->scope,
+            'value' => $value,
+            'since' => date('Y-m-d H:i:s', time() - self::LOCK_WINDOW_SECONDS),
+        ]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /** 로그인 실패를 한 줄 남기고, 10분이 지난 기록을 지운다 */
     public function recordFailure(string $email): void
     {
+        $this->purgeExpired();
         $this->pdo->prepare(
-            'INSERT INTO login_attempts (scope, email_hash, attempted_at) VALUES (:scope, :email_hash, :attempted_at)',
+            'INSERT INTO login_attempts (scope, email_hash, ip, attempted_at) VALUES (:scope, :email_hash, :ip, :attempted_at)',
         )->execute([
             'scope'        => $this->scope,
             'email_hash'   => $this->emailHash($email),
+            'ip'           => $this->ip,
             'attempted_at' => date('Y-m-d H:i:s'),
         ]);
     }
@@ -73,6 +105,28 @@ final class LoginThrottle
         $stmt->execute(['since' => date('Y-m-d H:i:s', time() - self::LOCK_WINDOW_SECONDS)]);
 
         return $stmt->rowCount();
+    }
+
+    /**
+     * 접속 주소를 세는 단위로 바꾼다.
+     * - IPv4: 그대로. IPv6 모양으로 적은 IPv4(::ffff:1.2.3.4)도 IPv4로
+     * - IPv6: 앞 64비트만. 한 집이 보통 그 단위로 주소를 받아, 주소 하나씩 세면 바꿔 가며 피할 수 있다
+     *
+     * @return string|null 주소가 아니면 null
+     */
+    private static function ipKey(?string $ip): ?string
+    {
+        $binary = filter_var($ip, FILTER_VALIDATE_IP) === false ? false : inet_pton($ip);
+        if ($binary === false) {
+            return null;
+        }
+        if (strlen($binary) === 4) {
+            return inet_ntop($binary);
+        }
+
+        return str_starts_with($binary, str_repeat("\0", 10) . "\xff\xff")
+            ? inet_ntop(substr($binary, 12))
+            : inet_ntop(substr($binary, 0, 8) . str_repeat("\0", 8));
     }
 
     /**
