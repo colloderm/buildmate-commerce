@@ -3,6 +3,7 @@
 namespace Config;
 
 use App\Libraries\AdminSession;
+use App\Repositories\OrderRepository;
 use App\Services\AdminAccounts;
 use App\Services\AdminActivity;
 use App\Services\AdminAuth;
@@ -107,6 +108,16 @@ class Services extends BaseService
         }
 
         return new OrderCancellation(db_connect(), new MockPaymentGateway());
+    }
+
+    /** 화면에 보여 줄 주문 읽기 (13단계 Task 1). 사용: service('orderRepository') */
+    public static function orderRepository(bool $getShared = true): OrderRepository
+    {
+        if ($getShared) {
+            return static::getSharedInstance('orderRepository');
+        }
+
+        return new OrderRepository(db_connect());
     }
 
     /**

@@ -571,6 +571,27 @@ final class OrderCancellationTest extends CIUnitTestCase
         $this->assertSame(1, $this->database->table('order_item_status_logs')->where('order_item_id', $gpu)->countAllResults());
     }
 
+    /** 관리자 진행 (13단계 Task 1: 컨트롤러에서 옮김): 바뀐 줄마다 작업 로그 한 줄, 건너뛴 줄은 로그 없음 */
+    public function test_advance_by_admin_logs_each_changed_item(): void
+    {
+        $adminId = $this->admin();
+        $orderNo = $this->standardOrder();
+        $gpu     = (int) $this->item($orderNo, $this->gpu)['id'];
+        $ssd     = (int) $this->item($orderNo, $this->ssd)['id'];
+        $this->advanceTo($gpu, OrderStatus::PREPARING);   // 다른 관리자가 먼저 바꾼 줄
+
+        $result = $this->orders()->advanceByAdmin($adminId, [$gpu, $ssd], OrderStatus::PAID);
+
+        $this->assertSame([$ssd], $result['changed']);
+        $this->assertSame([$gpu], array_column($result['skipped'], 'id'));
+        $this->assertSame(['admin', $adminId], [$this->lastHistory($ssd)['actor_type'], (int) $this->lastHistory($ssd)['actor_id']]);
+        $this->assertSame([], $this->adminLogs($gpu));
+        $log = $this->adminLogs($ssd);
+        $this->assertCount(1, $log);
+        $this->assertSame(['order_item.advance', $adminId], [$log[0]['action'], (int) $log[0]['admin_id']]);
+        $this->assertSame([['status' => 'paid'], ['status' => 'preparing']], [json_decode($log[0]['before_data'], true), json_decode($log[0]['after_data'], true)]);
+    }
+
     /** 한 번에 100건 넘게, 배송완료 뒤 단계(구매 확정은 고객 몫)는 받지 않는다 */
     public function test_advance_many_limits(): void
     {

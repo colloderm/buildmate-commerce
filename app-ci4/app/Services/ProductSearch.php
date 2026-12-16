@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Libraries\Like;
 use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\RawSql;
@@ -226,10 +227,9 @@ class ProductSearch
             $builder->where('p.category_id', $categoryId);
         }
 
-        // 단어마다 "브랜드 + 이름"에 포함되는지. 값은 바인딩하고, %·_·!는 글자 그대로 찾도록 CI4의 이스케이프 문자 !로 막는다
-        // (CI4 like()는 ESCAPE '!'만 붙이고 입력의 %·_는 그대로 둔다: 4단계 Task 5에서 알게 됨, BaseController::likeLiteral과 같은 처리)
+        // 단어마다 "브랜드 + 이름"에 포함되는지. 값은 바인딩하고, %·_·!는 글자 그대로 찾는다 (Like::literal)
         foreach (array_slice(preg_split('/\s+/u', $query, -1, PREG_SPLIT_NO_EMPTY), 0, 5) as $term) {
-            $builder->like(new RawSql("CONCAT(p.brand, ' ', p.name)"), str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term));
+            $builder->like(new RawSql("CONCAT(p.brand, ' ', p.name)"), Like::literal($term));
         }
 
         foreach ($filters as $filter) {

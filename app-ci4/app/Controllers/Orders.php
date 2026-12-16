@@ -25,31 +25,14 @@ class Orders extends BaseController
     {
         helper('member');
         $member = current_member();
-        $db     = db_connect();
         $page   = Pagination::page($this->request->getGet('page'));
-
-        $approved = static fn () => $db->table('orders o')->join('payments p', 'p.order_id = o.id')
-            ->where('o.member_id', $member['id'])->where('p.status', 'approved');
-        $total  = $approved()->countAllResults();
-        $orders = $approved()->select('o.id, o.order_no, o.paid_total, o.created_at')
-            ->orderBy('o.id', 'DESC')->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)
-            ->get()->getResultArray();
-
-        // 주문마다 상품 이름(첫 상품 + 나머지 개수)과 주문 상태(상품 상태들로 계산)를 붙인다. 쿼리 한 번
-        $items = $orders === [] ? [] : $db->table('order_items')->select('order_id, product_name, status')
-            ->whereIn('order_id', array_column($orders, 'id'))->orderBy('id')->get()->getResultArray();
-        foreach ($orders as &$order) {
-            $mine             = array_values(array_filter($items, static fn ($item) => (int) $item['order_id'] === (int) $order['id']));
-            $order['title']   = $mine[0]['product_name'] . (count($mine) > 1 ? ' 외 ' . (count($mine) - 1) . '건' : '');
-            $order['summary'] = OrderStatus::summarize(array_column($mine, 'status'));
-        }
-        unset($order);
+        $orders = service('orderRepository')->approved((int) $member['id'], self::PER_PAGE, ($page - 1) * self::PER_PAGE);
 
         return view('orders/index', $this->shopLayoutData($member) + [
             'pageTitle' => '주문 내역',
-            'orders'    => $orders,
+            'orders'    => $orders['rows'],
             'page'      => $page,
-            'pages'     => max(1, (int) ceil($total / self::PER_PAGE)),
+            'pages'     => max(1, (int) ceil($orders['total'] / self::PER_PAGE)),
         ]);
     }
 
@@ -103,21 +86,10 @@ class Orders extends BaseController
             return redirect()->to("/checkout/complete/{$orderNo}");   // 결제 전·실패한 주문은 결제 결과 화면이 맡는다
         }
 
-        $db = db_connect();
-        // 줄별 취소 기록 (망취소는 줄이 없어 빠진다)
-        $cancels = array_column(
-            $db->table('payment_cancels')->where('payment_id', $order['payment']['id'])->where('order_item_id IS NOT NULL')
-                ->get()->getResultArray(),
-            null,
-            'order_item_id',
-        );
+        $cancels = service('orderRepository')->cancelsByItem((int) $order['payment']['id']);   // 줄별 취소 기록
 
         // 리뷰를 이미 쓴 주문 상품 (3단계 Task 8): 구매 확정한 줄에 "리뷰 쓰기" 대신 "리뷰를 썼습니다"
-        $reviewed = array_flip(array_column(
-            $db->table('reviews')->select('order_item_id')->whereIn('order_item_id', array_column($order['items'], 'id'))
-                ->get()->getResultArray(),
-            'order_item_id',
-        ));
+        $reviewed = array_flip(service('orderRepository')->reviewedItemIds(array_column($order['items'], 'id')));
 
         return view('orders/show', $this->shopLayoutData($member) + [
             'pageTitle' => "주문 {$orderNo}",
@@ -146,10 +118,7 @@ class Orders extends BaseController
 
         $confirmed = (int) $this->request->getGet('confirmed');
         if (isset($items[$confirmed]) && $items[$confirmed]['status'] === OrderStatus::CONFIRMED) {
-            $earned = db_connect()->table('point_entries')->select('amount')
-                ->where(['order_item_id' => $confirmed, 'member_id' => $memberId, 'type' => 'earn'])->get()->getRow();
-
-            return ['kind' => 'confirmed', 'item' => $items[$confirmed], 'earned' => (int) ($earned->amount ?? 0)];
+            return ['kind' => 'confirmed', 'item' => $items[$confirmed], 'earned' => service('orderRepository')->earnedPoints($memberId, $confirmed)];
         }
 
         return null;

@@ -9,7 +9,7 @@ use CodeIgniter\Exceptions\PageNotFoundException;
 use RuntimeException;
 
 /**
- * 주문 상품 부분 취소와 구매 확정 (3단계 Task 7, 설계 6.3 · 7) + 관리자 취소·환불 (4단계 Task 4).
+ * 주문 상품 부분 취소와 구매 확정 (3단계 Task 7, 설계 6.3 · 7) + 관리자 취소·환불·배송 진행 (4단계 Task 4).
  * 고객 취소·관리자 취소·환불은 모두 reverse() 하나로 처리한다: 같은 규칙을 두 곳에 두지 않으려고.
  *
  * 취소는 "줄(주문 상품) 단위"다. 한 줄을 취소하면 그 줄의 것만 돌아온다:
@@ -189,6 +189,19 @@ final class OrderCancellation
         }
 
         return $earned;
+    }
+
+    /**
+     * 관리자 배송 처리 (4단계 Task 4, 13단계 Task 1에서 컨트롤러에서 옮김): 주문 상품들을 $from 단계에서 다음 칸으로 한 칸씩.
+     * 줄마다 "상태 변경 + 이력 + 작업 로그"가 한 트랜잭션이다. 규칙(다음 칸, 100건 한도, 건너뛰기)은 OrderStatus::advanceMany에 있다.
+     *
+     * @param list<int> $itemIds
+     * @return array{changed: list<int>, skipped: list<array{id: int, reason: string}>}
+     */
+    public function advanceByAdmin(int $adminId, array $itemIds, string $from): array
+    {
+        return OrderStatus::advanceMany($this->db, $itemIds, $from, 'admin', $adminId, fn (int $itemId, string $before, string $after) => $this->activity
+            ->record($adminId, 'order_item.advance', 'order_item', $itemId, ['status' => $before], ['status' => $after]));
     }
 
     /** 상태를 바꾼다. 그사이 다른 요청(연타·배송 처리·다른 관리자)이 먼저 바꿨으면 화면에 보일 거절로 바꾼다 */

@@ -5,9 +5,9 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Libraries\Masking;
 use App\Libraries\Pagination;
+use App\Repositories\OrderRepository;
 use App\Services\OrderStatus;
 use App\Services\Spreadsheet\XlsxWriter;
-use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\DownloadResponse;
 use Config\AdminPermissions;
@@ -32,8 +32,7 @@ use DateTimeImmutable;
  * 개인정보: 엑셀 권한이 없는 역할(조회 전용)에게는 이메일·이름·전화·주소를 가려 보인다(Masking).
  * 기간은 최대 1년: 엑셀 한 번에 개인정보를 너무 많이 가져가지 않게, 그리고 한 번에 세는 주문이 너무 많아지지 않게.
  *
- * 속도 (6단계 Task 5, docs/results/2026-12-performance.md): 조건에 맞는 주문 번호(id)만 인덱스에서 먼저 찾고(search),
- * 보여 줄 주문만 자세히 읽는다(details). 뒤쪽 페이지도 건너뛰는 주문의 본문을 읽지 않는다.
+ * 주문을 읽는 쿼리는 OrderRepository에 있다 (13단계 Task 1). 여기서는 입력 정리, 개인정보 가리기, 안내 문구와 이동만 한다.
  */
 class Orders extends BaseController
 {
@@ -50,9 +49,6 @@ class Orders extends BaseController
     private const EXPORT_LIMIT = 100_000;
     /** 엑셀은 이만큼씩 읽어 쓴다: 전체를 한 번에 메모리에 올리지 않으려고 */
     private const EXPORT_CHUNK = 1_000;
-
-    /** 상태 검색의 묶음 선택지: 첫 화면 "배송을 시작할 주문 상품"과 같은 기준 */
-    private const AWAITING = 'awaiting';
 
     public function index(): string
     {
@@ -79,16 +75,14 @@ class Orders extends BaseController
             return $this->listRefused('주문을 하나 이상 고르세요.');
         }
 
-        $db     = db_connect();
-        $orders = array_column($db->table('orders')->select('id, order_no')->whereIn('id', $orderIds)->get()->getResultArray(), 'order_no', 'id');
-        $items  = $db->table('order_items')->select('id, order_id, product_name')
-            ->whereIn('order_id', $orderIds)->where('status', $from)->orderBy('id')->get()->getResultArray();
+        $orders = service('orderRepository')->numbers($orderIds);
+        $items  = service('orderRepository')->itemsIn($orderIds, $from);
         if (count($items) > OrderStatus::ADVANCE_LIMIT) {
             return $this->listRefused('한 번에 ' . OrderStatus::ADVANCE_LIMIT . '건까지 진행할 수 있습니다. 지금 고른 주문에는 '
                 . OrderStatus::label($from) . '인 상품이 ' . count($items) . '건 있습니다. 주문을 나눠서 진행하세요.');
         }
 
-        $result  = OrderStatus::advanceMany($db, array_map('intval', array_column($items, 'id')), $from, 'admin', $this->adminId(), $this->advanceLogger());
+        $result  = service('orders')->advanceByAdmin($this->adminId(), array_map('intval', array_column($items, 'id')), $from);
         $byId    = array_column($items, null, 'id');
         $details = [];
         foreach (array_diff(array_keys($orders), array_column($items, 'order_id')) as $orderId) {
@@ -113,7 +107,7 @@ class Orders extends BaseController
             return $this->detailRefused($orderNo, '다음 단계로 진행할 수 없는 상태입니다.');
         }
 
-        $result = OrderStatus::advanceMany(db_connect(), [(int) $item['id']], $from, 'admin', $this->adminId(), $this->advanceLogger());
+        $result = service('orders')->advanceByAdmin($this->adminId(), [(int) $item['id']], $from);
         if ($result['changed'] === []) {
             return $this->detailRefused($orderNo, '주문 상태가 그사이 바뀌었습니다. 화면을 새로고침해 확인하세요.');
         }
@@ -151,20 +145,7 @@ class Orders extends BaseController
     /** 주문 번호 아래에 있는 주문 상품. 아니면 404 (다른 주문의 상품 번호를 섞어 보내도 처리하지 않는다) */
     private function itemOf(string $orderNo, int $itemId): array
     {
-        return db_connect()->table('order_items oi')->select('oi.*')
-            ->join('orders o', 'o.id = oi.order_id')
-            ->where(['oi.id' => $itemId, 'o.order_no' => $orderNo])
-            ->get()->getRowArray()
-            ?? throw PageNotFoundException::forPageNotFound();
-    }
-
-    /** 진행 한 줄마다 같은 트랜잭션 안에서 쓰는 작업 로그 */
-    private function advanceLogger(): callable
-    {
-        $adminId = $this->adminId();
-
-        return static fn (int $itemId, string $from, string $to) => service('adminActivity')
-            ->record($adminId, 'order_item.advance', 'order_item', $itemId, ['status' => $from], ['status' => $to]);
+        return service('orderRepository')->item($orderNo, $itemId) ?? throw PageNotFoundException::forPageNotFound();
     }
 
     private function adminId(): int
@@ -202,55 +183,18 @@ class Orders extends BaseController
 
     private function detailPage(string $orderNo, ?string $error = null): string
     {
-        $db    = db_connect();
-        $order = $db->table('orders o')
-            ->select('o.*, m.email, m.name AS member_name')
-            ->join('members m', 'm.id = o.member_id')
-            ->where('o.order_no', $orderNo)
-            ->get()->getRowArray();
-        if ($order === null) {
-            throw PageNotFoundException::forPageNotFound();
-        }
+        $orders = service('orderRepository');
+        $order  = $orders->find($orderNo) ?? throw PageNotFoundException::forPageNotFound();
+        $items  = $orders->items((int) $order['id']);
 
-        $items = $db->table('order_items')->where('order_id', $order['id'])->orderBy('id')->get()->getResultArray();
-
-        $history = $db->table('order_item_status_logs')
-            ->whereIn('order_item_id', array_column($items, 'id'))
-            ->orderBy('id')
-            ->get()->getResultArray();
-        // "누가"의 관리자 이름. 이력에 나온 관리자만 읽는다
-        $adminIds   = array_unique(array_column(array_filter($history, static fn (array $h): bool => $h['actor_type'] === 'admin'), 'actor_id'));
-        $adminNames = $adminIds === [] ? [] : array_column(
-            $db->table('admins')->select('id, name')->whereIn('id', $adminIds)->get()->getResultArray(),
-            'name',
-            'id',
-        );
+        $history = $orders->history(array_column($items, 'id'));
         foreach ($items as &$item) {
-            $item['history'] = [];
-            foreach ($history as $h) {
-                if ((int) $h['order_item_id'] !== (int) $item['id']) {
-                    continue;
-                }
-                $item['history'][] = [
-                    'at'     => substr($h['created_at'], 0, 16),
-                    'change' => ($h['from_status'] === null ? '' : OrderStatus::label($h['from_status']) . ' → ') . OrderStatus::label($h['to_status']),
-                    'actor'  => match ($h['actor_type']) {
-                        'member' => '고객',
-                        'system' => '시스템',
-                        default  => $adminNames[$h['actor_id']] ?? '관리자 #' . $h['actor_id'],
-                    },
-                ];
-            }
+            $item['history'] = $history[(int) $item['id']] ?? [];
         }
         unset($item);
 
-        $payment = $db->table('payments')->where('order_id', $order['id'])->get()->getRowArray();
-        $cancels = $payment === null ? [] : $db->table('payment_cancels c')
-            ->select('c.*, i.product_name, i.status AS item_status')   // item_status: 취소인지 환불인지 화면에 구분
-            ->join('order_items i', 'i.id = c.order_item_id', 'left')
-            ->where('c.payment_id', $payment['id'])
-            ->orderBy('c.id')
-            ->get()->getResultArray();
+        $payment = $orders->payment((int) $order['id']);
+        $cancels = $payment === null ? [] : $orders->cancels((int) $payment['id']);
 
         $admin = service('adminAuth')->current();
 
@@ -277,7 +221,8 @@ class Orders extends BaseController
     public function export(): DownloadResponse|string
     {
         $filters = $this->filters();
-        $total   = $this->search($filters['values'])->countAllResults();
+        $orders  = service('orderRepository');
+        $total   = $orders->count($filters['values']);
         if ($total > self::EXPORT_LIMIT) {
             $this->response->setStatusCode(422);
 
@@ -294,8 +239,8 @@ class Orders extends BaseController
         // 번호는 한 번에 찾고(최대 10만 개의 정수라 가볍다) 내용만 나눠 읽는다: 검색을 조각마다 되풀이하지 않는다.
         // 한도는 여기서도 건다: 위에서 센 뒤에 새 주문이 들어올 수 있다
         $rows = 0;
-        foreach (array_chunk($this->ids($filters['values'], self::EXPORT_LIMIT), self::EXPORT_CHUNK) as $ids) {
-            foreach ($this->withItems($this->details($ids)) as $order) {
+        foreach (array_chunk($orders->ids($filters['values'], self::EXPORT_LIMIT), self::EXPORT_CHUNK) as $ids) {
+            foreach ($orders->summaries($ids) as $order) {
                 $writer->addRow([
                     $order['order_no'], $order['created_at'], $order['email'], $order['member_name'], $order['title'],
                     $order['item_count'], $order['status_text'], (int) $order['items_total'], (int) $order['points_used'],
@@ -306,13 +251,10 @@ class Orders extends BaseController
         }
         $writer->close();
 
-        $db = db_connect();
-        $db->transStart();   // AdminActivity::record는 트랜잭션 안에서만 쓴다 (다른 변경과 같은 규칙)
-        service('adminActivity')->record((int) service('adminAuth')->current()['id'], 'order.export', 'order', null, null, [
+        service('adminActivity')->recordAlone($this->adminId(), 'order.export', 'order', null, null, [
             'conditions' => $filters['text'],
             'rows'       => $rows,
         ]);
-        $db->transComplete();
 
         // 임시 파일 이름에는 확장자가 없어 종류를 직접 적는다. 개인정보 파일이라 브라우저·중간 서버에 캐시하지 않게 한다
         return $this->response->download($path, null)
@@ -327,16 +269,16 @@ class Orders extends BaseController
         $filters = $this->filters();
         $page    = Pagination::page($this->request->getGet('page'));
 
-        $offset = ($page - 1) * self::PER_PAGE;
-        $ids    = $this->ids($filters['values'], self::PER_PAGE, $offset);
+        $repository = service('orderRepository');
+        $offset     = ($page - 1) * self::PER_PAGE;
+        $ids        = $repository->ids($filters['values'], self::PER_PAGE, $offset);
         // 한 쪽이 덜 찼으면 여기가 마지막 쪽이라 전체 건수를 이미 안다. 아닐 때만 따로 센다(세는 쪽이 목록보다 오래 걸린다)
         $total = count($ids) < self::PER_PAGE && ($ids !== [] || $page === 1)
             ? $offset + count($ids)
-            : $this->search($filters['values'])->countAllResults();
-        $orders = $this->details($ids);
+            : $repository->count($filters['values']);
 
         $admin  = service('adminAuth')->current();
-        $orders = array_map(fn (array $o): array => $this->protect($o, $admin['role']), $this->withItems($orders));
+        $orders = array_map(fn (array $o): array => $this->protect($o, $admin['role']), $repository->summaries($ids));
 
         return view('admin/orders/index', [
             'pageTitle' => '주문',
@@ -344,7 +286,7 @@ class Orders extends BaseController
             'orders'    => $orders,
             'filters'   => $filters['values'],
             'clamped'   => $filters['clamped'],
-            'statuses'  => [self::AWAITING => '배송 대기 (결제완료·상품준비중)']
+            'statuses'  => [OrderRepository::AWAITING => '배송 대기 (결제완료·상품준비중)']
                 + array_combine(OrderStatus::ALL, array_map(OrderStatus::label(...), OrderStatus::ALL)),
             'canExport' => AdminPermissions::allows($admin['role'], 'orders.export'),
             'canManage' => AdminPermissions::allows($admin['role'], 'orders.manage'),
@@ -373,7 +315,7 @@ class Orders extends BaseController
             $from = $oldest;
         }
         $status = self::text($this->request->getGet('status'));
-        $status = $status === self::AWAITING || in_array($status, OrderStatus::ALL, true) ? $status : '';
+        $status = $status === OrderRepository::AWAITING || in_array($status, OrderStatus::ALL, true) ? $status : '';
 
         $values = [
             'from'     => $from->format('Y-m-d'),
@@ -387,7 +329,7 @@ class Orders extends BaseController
         // 작업 로그에 남길 사람 말 조건: "기간 2026-11-04 ~ 2026-12-04, 상태 배송중"
         $text = ["기간 {$values['from']} ~ {$values['to']}"];
         if ($status !== '') {
-            $text[] = '상태 ' . ($status === self::AWAITING ? '배송 대기' : OrderStatus::label($status));
+            $text[] = '상태 ' . ($status === OrderRepository::AWAITING ? '배송 대기' : OrderStatus::label($status));
         }
         foreach (['order_no' => '주문 번호', 'email' => '이메일', 'product' => '상품명'] as $key => $label) {
             if ($values[$key] !== '') {
@@ -396,118 +338,6 @@ class Orders extends BaseController
         }
 
         return ['values' => $values, 'clamped' => $clamped, 'text' => implode(', ', $text)];
-    }
-
-    /**
-     * 검색 조건에 맞는 주문의 (created_at, id)만 고르는 쿼리 (목록·건수·엑셀 공용). 값은 전부 쿼리 빌더가 바인딩한다.
-     *
-     * 어느 표에서 시작하느냐가 속도를 정한다 (주문 100만 건에서 1년 + 구매확정 4초 → 1초 안):
-     * - 상태·상품명만 있으면 주문 상품 표에서. 기간과 조건이 한 인덱스에 다 있어(status_created_order, created_order_name) 본문을 안 읽는다.
-     *   주문 상품의 created_at은 주문과 늘 같은 값이다 (Checkout::placeOrder가 같은 시각으로 넣음, CheckoutServiceTest가 지킴)
-     * - 주문 번호·이메일이 있으면 주문 표에서. 그 조건이 주문을 몇 건으로 줄여 준다. 회원 표는 이메일로 찾을 때만 읽는다
-     */
-    private function search(array $f): BaseBuilder
-    {
-        $from     = $f['from'] . ' 00:00:00';
-        $until    = (new DateTimeImmutable($f['to']))->modify('+1 day')->format('Y-m-d 00:00:00');   // 끝 날짜 하루 전체 포함
-        $statuses = match ($f['status']) {
-            ''             => [],
-            self::AWAITING => [OrderStatus::PAID, OrderStatus::PREPARING],
-            default        => [$f['status']],
-        };
-        // 검색어의 %·_는 글자 그대로 (likeLiteral: CI4 like()는 이스케이프하지 않는다)
-        $product = self::likeLiteral($f['product']);
-        // 주문 상품 중 하나라도 맞으면 그 주문을 보인다. 상태와 상품명은 서로 다른 줄이 맞아도 된다
-        $withStatus  = static fn (BaseBuilder $sub): BaseBuilder => $sub->select('order_id')->from('order_items')->whereIn('status', $statuses);
-        $withProduct = static fn (BaseBuilder $sub): BaseBuilder => $sub->select('order_id')->from('order_items')->like('product_name', $product);
-
-        if ($f['order_no'] === '' && $f['email'] === '' && ($statuses !== [] || $product !== '')) {
-            $builder = db_connect()->table('order_items t')->select('t.created_at, t.order_id AS id')
-                ->groupBy('t.created_at, t.order_id');   // 맞는 상품이 여러 줄이어도 주문은 한 번
-            if ($product !== '') {
-                // shortcut: 중간 글자 일치라 기간 안의 상품명을 모두 견준다(1년 95만 줄 0.4초). 더 커지면 전문 검색으로
-                $builder->like('t.product_name', $product);
-                if ($statuses !== []) {
-                    // 상태 쪽에도 기간을 걸면 읽을 줄이 절반이 된다. 구매확정만 예외: 주문 상품의 약 90%라 거의 안 줄고 더 느려진다(측정)
-                    $builder->whereIn('t.order_id', $f['status'] === OrderStatus::CONFIRMED ? $withStatus
-                        : static fn (BaseBuilder $sub): BaseBuilder => $withStatus($sub)->where('created_at >=', $from)->where('created_at <', $until));
-                }
-            } else {
-                $builder->whereIn('t.status', $statuses);
-            }
-        } else {
-            $builder = db_connect()->table('orders t')->select('t.created_at, t.id');
-            if ($f['order_no'] !== '') {
-                $builder->like('t.order_no', self::likeLiteral($f['order_no']), 'after');   // 앞부분 일치: UNIQUE 색인을 탄다
-            }
-            if ($f['email'] !== '') {
-                $builder->join('members m', 'm.id = t.member_id')
-                    ->like('m.email', self::likeLiteral($f['email']), 'after');             // 앞부분 일치: UNIQUE 색인 → 회원마다 member_created
-            }
-            if ($statuses !== []) {
-                $builder->whereIn('t.id', $withStatus);
-            }
-            if ($product !== '') {
-                $builder->whereIn('t.id', $withProduct);
-            }
-        }
-
-        return $builder->where('t.created_at >=', $from)->where('t.created_at <', $until);
-    }
-
-    /** @return list<int> 조건에 맞는 주문 번호(id), 새 주문부터 (같은 초에 들어온 주문은 id가 큰 것부터) */
-    private function ids(array $f, int $limit, int $offset = 0): array
-    {
-        $result = $this->search($f)->orderBy('created_at', 'DESC')->orderBy('id', 'DESC')->limit($limit, $offset)->get();
-        $ids    = [];
-        while ($row = $result->getUnbufferedRow('array')) {   // 한 줄씩: 엑셀은 10만 줄이라 배열로 한꺼번에 만들지 않는다
-            $ids[] = (int) $row['id'];
-        }
-
-        return $ids;
-    }
-
-    /** 고른 주문들의 내용과 회원 이메일·이름. 순서는 ids()와 같다 */
-    private function details(array $ids): array
-    {
-        return $ids === [] ? [] : db_connect()->table('orders o')
-            ->select('o.*, m.email, m.name AS member_name')
-            ->join('members m', 'm.id = o.member_id')
-            ->whereIn('o.id', $ids)
-            ->orderBy('o.created_at', 'DESC')->orderBy('o.id', 'DESC')
-            ->get()->getResultArray();
-    }
-
-    /**
-     * 주문마다 상품 요약을 붙인다: title("RTX 4060 Ti 외 1건"), item_count, summary(OrderStatus::summarize), status_text.
-     * 고객 주문 내역(Controllers\Orders)과 같은 규칙이라 고객이 보는 상태와 관리자가 보는 상태가 같다.
-     */
-    private function withItems(array $orders): array
-    {
-        if ($orders === []) {
-            return [];
-        }
-        $items = db_connect()->table('order_items')
-            ->select('order_id, product_name, status')
-            ->whereIn('order_id', array_column($orders, 'id'))
-            ->orderBy('id')
-            ->get()->getResultArray();
-        $byOrder = [];
-        foreach ($items as $item) {
-            $byOrder[$item['order_id']][] = $item;
-        }
-
-        foreach ($orders as &$order) {
-            $mine    = $byOrder[$order['id']] ?? [];
-            $summary = OrderStatus::summarize(array_column($mine, 'status'));
-            $order['title']       = ($mine[0]['product_name'] ?? '') . (count($mine) > 1 ? ' 외 ' . (count($mine) - 1) . '건' : '');
-            $order['item_count']  = count($mine);
-            $order['summary']     = $summary;
-            $order['status_text'] = OrderStatus::label($summary['status']) . ($summary['partial_cancel'] ? ' (일부 취소)' : '');
-        }
-        unset($order);
-
-        return $orders;
     }
 
     /** 엑셀 권한이 없는 역할이면 개인정보 칸을 가린 값으로 바꾼다 (화면용. DB 값은 그대로) */

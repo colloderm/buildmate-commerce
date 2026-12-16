@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\Like;
 use App\Libraries\Masking;
 use App\Libraries\Pagination;
 use App\Services\AdminActionRejected;
@@ -60,9 +61,9 @@ class Reviews extends BaseController
             $find->where('r.rating', $filters['rating']);
         }
         if ($filters['q'] !== '') {
-            // 상품 이름·브랜드 어디에 있어도 (상품 목록과 같다). %·_는 글자 그대로 (likeLiteral).
+            // 상품 이름·브랜드 어디에 있어도 (상품 목록과 같다). %·_는 글자 그대로 (Like::literal).
             // 맞는 상품 번호를 먼저 찾고(상품 인덱스만 읽음) 그 상품의 리뷰를 찾는다
-            $literal = self::likeLiteral($filters['q']);
+            $literal = Like::literal($filters['q']);
             $find->whereIn('r.product_id', static fn (BaseBuilder $products): BaseBuilder => $products->select('p.id')->from('products p')
                 ->like('p.name', $literal)->orLike('p.brand', $literal));
         }

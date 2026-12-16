@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\Like;
 use App\Libraries\Pagination;
 use App\Services\ProductCatalog;
 use App\Services\ProductRejected;
@@ -51,9 +52,9 @@ class Products extends BaseController
             $builder->where('p.status', $filters['status']);
         }
         if ($filters['q'] !== '') {
-            // 이름이나 브랜드에 들어 있으면. 검색어의 %·_는 글자 그대로 (likeLiteral, 테스트로 확인)
+            // 이름이나 브랜드에 들어 있으면. 검색어의 %·_는 글자 그대로 (Like::literal, 테스트로 확인)
             // shortcut: 앞뒤 %라 인덱스를 못 탄다, 6단계 대용량 측정에서 느리면 전문 검색(FULLTEXT)으로 바꾼다
-            $literal = self::likeLiteral($filters['q']);
+            $literal = Like::literal($filters['q']);
             $builder->groupStart()->like('p.name', $literal)->orLike('p.brand', $literal)->groupEnd();
         }
         if ($filters['stock'] === 'low') {
