@@ -8,6 +8,7 @@ use CodeIgniter\Test\CIUnitTestCase;
  * - 컨트롤러와 화면은 DB를 직접 부르지 않는다. 읽기는 app/Repositories, 규칙이 있는 변경은 app/Services가 한다
  * - Repository는 읽기만 한다
  * - 서비스는 다른 서비스를 안에서 만들지 않고 생성자로 받는다 (Task 3): 생성자만 보고 무엇에 기대는지 알 수 있게
+ * - PDO 연결은 service('pdo') 한 곳에서만 연다: 클래스마다 열면 요청당 연결이 늘어 MySQL 한도에 닿는다
  *
  * 왜 테스트로 두나: 문서로만 정해 두면 급할 때 컨트롤러에 조회 한 줄이 다시 들어가고, 아무도 모른 채 쌓인다.
  * shortcut: 글자로만 찾아서 변수에 담아 돌려 부르는 DB 호출은 못 잡는다, 그런 일이 생기면 PHPStan 규칙으로 바꾼다.
@@ -45,6 +46,19 @@ final class LayerTest extends CIUnitTestCase
 
         $this->assertNotEmpty($files);
         $this->assertSame([], $made);
+    }
+
+    public function test_only_one_place_opens_a_pdo_connection(): void
+    {
+        $opened = [];
+        foreach ($this->files('') as $file) {   // app/ 전체
+            $count = preg_match_all('/\bDb::connect\s*\(|\bnew\s+\\\\?PDO\s*\(/', (string) file_get_contents(APPPATH . $file));
+            if ($count > 0) {
+                $opened[$file] = $count;
+            }
+        }
+
+        $this->assertSame(['Config/Services.php' => 1], $opened);
     }
 
     /** @return list<string> $folder에서 $pattern이 나오는 파일 (app/ 기준, 이름순) */
