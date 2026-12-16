@@ -3,7 +3,10 @@
 namespace Config;
 
 use App\Libraries\AdminSession;
+use App\Repositories\MemberRepository;
 use App\Repositories\OrderRepository;
+use App\Repositories\ProductRepository;
+use App\Repositories\ReviewRepository;
 use App\Services\AdminAccounts;
 use App\Services\AdminActivity;
 use App\Services\AdminAuth;
@@ -118,6 +121,36 @@ class Services extends BaseService
         }
 
         return new OrderRepository(db_connect());
+    }
+
+    /** 화면에 보여 줄 상품·카테고리 읽기 (13단계 Task 2). 사용: service('productRepository') */
+    public static function productRepository(bool $getShared = true): ProductRepository
+    {
+        if ($getShared) {
+            return static::getSharedInstance('productRepository');
+        }
+
+        return new ProductRepository(db_connect());
+    }
+
+    /** 화면에 보여 줄 리뷰 읽기 (13단계 Task 2). 사용: service('reviewRepository') */
+    public static function reviewRepository(bool $getShared = true): ReviewRepository
+    {
+        if ($getShared) {
+            return static::getSharedInstance('reviewRepository');
+        }
+
+        return new ReviewRepository(db_connect());
+    }
+
+    /** 화면에 보여 줄 회원 정보 읽기 (13단계 Task 2). 사용: service('memberRepository') */
+    public static function memberRepository(bool $getShared = true): MemberRepository
+    {
+        if ($getShared) {
+            return static::getSharedInstance('memberRepository');
+        }
+
+        return new MemberRepository(db_connect());
     }
 
     /**

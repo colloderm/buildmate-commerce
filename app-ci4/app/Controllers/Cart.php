@@ -55,11 +55,9 @@ class Cart extends BaseController
         if ($item === null) {
             return self::back('missing');
         }
-        // 바꾸고 지우는 쿼리에도 member_id 조건을 둔다 (확인과 변경 사이에 무슨 일이 있어도 남의 줄은 못 건드리게)
-        $row = db_connect()->table('cart_items')->where(['id' => $itemId, 'member_id' => $memberId]);
 
         if ($action === 'delete') {
-            $row->delete();
+            service('cart')->remove($memberId, $itemId);
 
             return self::back('deleted');
         }
@@ -75,7 +73,7 @@ class Cart extends BaseController
         if ($quantity === false) {
             return self::back("quantity&max={$limit}");
         }
-        $row->update(['quantity' => $quantity, 'updated_at' => date('Y-m-d H:i:s')]);
+        service('cart')->changeQuantity($memberId, $itemId, $quantity);
 
         return self::back('updated');
     }

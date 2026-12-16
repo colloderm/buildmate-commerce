@@ -8,7 +8,7 @@ use PDO;
 use PDOException;
 
 /**
- * 장바구니 담기 규칙 (5단계 Task 3, 레거시 cart_add.php에서 옮김). 10단계 Task 2부터 CI4만 쓴다 (장바구니 화면까지 이관).
+ * 장바구니 담기·수량 변경·빼기 (5단계 Task 3, 레거시 cart_add.php에서 옮김). 10단계 Task 2부터 CI4만 쓴다 (장바구니 화면까지 이관).
  *
  * 왜 공용 클래스인가: 담기 버튼은 레거시 상품 상세에도, CI4로 옮길 상품 상세(Task 5)와 견적 전체 담기(Task 10)에도 있다.
  * 같은 규칙을 두 곳에 구현하지 않으려고(설계 4.2) SpecialDeals처럼 PDO만 받는 순수 PHP 클래스로 둔다.
@@ -96,6 +96,22 @@ final class Cart
         }
 
         return self::refused($isDeal ? 'deal_limit' : 'limit', $limit);
+    }
+
+    /**
+     * 장바구니 줄의 수량을 바꾼다 (13단계 Task 2, CI4 장바구니 컨트롤러에서 옮김). 수량이 한도 안인지는 부르는 쪽이 limit()으로 먼저 본다.
+     * 쿼리에 member_id 조건을 둔다: 확인과 변경 사이에 무슨 일이 있어도 남의 줄은 못 건드리게
+     */
+    public function changeQuantity(int $memberId, int $itemId, int $quantity): void
+    {
+        $this->pdo->prepare('UPDATE cart_items SET quantity = ?, updated_at = ? WHERE id = ? AND member_id = ?')
+            ->execute([$quantity, date('Y-m-d H:i:s'), $itemId, $memberId]);
+    }
+
+    /** 장바구니 줄을 뺀다. 본인 줄만 (changeQuantity와 같은 이유) */
+    public function remove(int $memberId, int $itemId): void
+    {
+        $this->pdo->prepare('DELETE FROM cart_items WHERE id = ? AND member_id = ?')->execute([$itemId, $memberId]);
     }
 
     /**

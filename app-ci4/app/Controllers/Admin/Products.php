@@ -3,8 +3,8 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
-use App\Libraries\Like;
 use App\Libraries\Pagination;
+use App\Repositories\ProductRepository;
 use App\Services\ProductCatalog;
 use App\Services\ProductRejected;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -42,44 +42,21 @@ class Products extends BaseController
         ];
         $page = Pagination::page($this->request->getGet('page'));
 
-        $builder = db_connect()->table('products p')
-            ->select('p.id, p.name, p.brand, p.price, p.stock, p.status, c.name AS category_name')
-            ->join('categories c', 'c.id = p.category_id');
-        if ($filters['category'] !== '') {
-            $builder->where('p.category_id', $category);
-        }
-        if ($filters['status'] !== '') {
-            $builder->where('p.status', $filters['status']);
-        }
-        if ($filters['q'] !== '') {
-            // 이름이나 브랜드에 들어 있으면. 검색어의 %·_는 글자 그대로 (Like::literal, 테스트로 확인)
-            // shortcut: 앞뒤 %라 인덱스를 못 탄다, 6단계 대용량 측정에서 느리면 전문 검색(FULLTEXT)으로 바꾼다
-            $literal = Like::literal($filters['q']);
-            $builder->groupStart()->like('p.name', $literal)->orLike('p.brand', $literal)->groupEnd();
-        }
-        if ($filters['stock'] === 'low') {
-            // 첫 화면 "재고 5개 이하 상품" 숫자와 같은 조건 (판매 중인 것만: 숨긴 상품은 다시 들여올 대상이 아님)
-            $builder->where('p.status', 'on_sale')->where('p.stock <=', Home::LOW_STOCK);
-        }
-
-        $total    = $builder->countAllResults(false);   // false: 조건을 지우지 않고 아래 목록 조회에 그대로 쓴다
-        $products = $builder->orderBy('p.id', 'DESC')
-            ->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)
-            ->get()->getResultArray();
+        $found = service('productRepository')->search($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE);
 
         return view('admin/products/index', [
             'pageTitle'  => '상품',
             'admin'      => service('adminAuth')->current(),
-            'products'   => $products,
+            'products'   => $found['rows'],
             'filters'    => $filters,
             'categories' => $this->categories(),
             'statuses'   => ProductCatalog::STATUSES,
-            'lowStock'   => Home::LOW_STOCK,
+            'lowStock'   => ProductRepository::LOW_STOCK,
             'canManage'  => $this->canManage(),
             'result'     => session('admin_result'),   // 엑셀 등록(Task 7)이 끝나고 이 목록으로 돌아온다
-            'total'      => $total,
+            'total'      => $found['total'],
             'page'       => $page,
-            'pages'      => max(1, (int) ceil($total / self::PER_PAGE)),
+            'pages'      => max(1, (int) ceil($found['total'] / self::PER_PAGE)),
         ]);
     }
 
@@ -207,7 +184,7 @@ class Products extends BaseController
             'errors'     => $errors,
             'categories' => $this->categories(),
             'statuses'   => ProductCatalog::STATUSES,
-            'lowStock'   => Home::LOW_STOCK,
+            'lowStock'   => ProductRepository::LOW_STOCK,
             'canManage'  => $this->canManage(),
             'result'     => session('admin_result'),
             'stockForm'  => $stockForm + ['delta' => '', 'reason' => '', 'errors' => []],
@@ -251,25 +228,13 @@ class Products extends BaseController
 
     private function findOr404(int $id): array
     {
-        $row = db_connect()->table('products')
-            ->select('id, category_id, name, brand, price, stock, status, description, created_at, updated_at')
-            ->where('id', $id)->get()->getRowArray();
-
-        if ($row === null) {
-            throw PageNotFoundException::forPageNotFound('없는 상품입니다.');
-        }
-
-        return $row;
+        return service('productRepository')->find($id) ?? throw PageNotFoundException::forPageNotFound('없는 상품입니다.');
     }
 
     /** @return array<int, string> 카테고리 번호 → 이름 (쇼핑몰 메뉴 순서) */
     private function categories(): array
     {
-        return array_column(
-            db_connect()->table('categories')->select('id, name')->orderBy('sort_order')->orderBy('id')->get()->getResultArray(),
-            'name',
-            'id',
-        );
+        return array_column(service('productRepository')->categories(), 'name', 'id');
     }
 
     /** 등록 링크·저장 버튼을 그릴지 (진짜 검사는 경로 필터가 한다. 이것은 보기 편하라는 것) */

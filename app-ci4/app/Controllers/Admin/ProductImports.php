@@ -163,11 +163,7 @@ class ProductImports extends BaseController
             'errors'    => $errors,
             'fileName'  => $fileName,
             'result'    => session('admin_result'),
-            'slugs'     => array_column(
-                db_connect()->table('categories')->select('slug, name')->orderBy('sort_order')->orderBy('id')->get()->getResultArray(),
-                'name',
-                'slug',
-            ),
+            'slugs'     => array_column(service('productRepository')->categories(), 'name', 'slug'),
             'maxRows'   => ProductImport::MAX_ROWS,
             'maxStock'  => ProductImport::MAX_STOCK,
             'maxPrice'  => ProductCatalog::MAX_PRICE,
@@ -197,7 +193,7 @@ class ProductImports extends BaseController
     /** @return array<int, string> 카테고리 번호 → 이름 (미리보기 표에 이름으로 보여 준다) */
     private function categories(): array
     {
-        return array_column(db_connect()->table('categories')->select('id, name')->get()->getResultArray(), 'name', 'id');
+        return array_column(service('productRepository')->categories(), 'name', 'id');
     }
 
     /** 지금 로그인한 관리자 번호. 경로 필터(AdminFilter)가 로그인을 이미 확인했다 */

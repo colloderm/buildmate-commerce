@@ -180,6 +180,25 @@ final class CartTest extends CIUnitTestCase
         $this->assertSame([$id => 3], $this->lines($this->otherMemberId));
     }
 
+    /** 13단계 Task 2: 수량 변경과 빼기도 이 클래스가 한다. 본인 줄만: 다른 회원의 줄 번호를 넣어도 아무것도 안 바뀐다 */
+    public function testChangeQuantityAndRemoveTouchOnlyTheMembersOwnLine(): void
+    {
+        $product = $this->product(10);
+        $this->cart->add($this->memberId, $product, 2);
+        $this->cart->add($this->otherMemberId, $product, 3);
+        $mine = (int) db_connect()->table('cart_items')->where('member_id', $this->memberId)->get()->getRow()->id;
+
+        $this->cart->changeQuantity($this->otherMemberId, $mine, 9);
+        $this->cart->remove($this->otherMemberId, $mine);
+        $this->assertSame([[$product => 2], [$product => 3]], [$this->lines($this->memberId), $this->lines($this->otherMemberId)]);
+
+        $this->cart->changeQuantity($this->memberId, $mine, 5);
+        $this->assertSame([[$product => 5], [$product => 3]], [$this->lines($this->memberId), $this->lines($this->otherMemberId)]);
+
+        $this->cart->remove($this->memberId, $mine);
+        $this->assertSame([[], [$product => 3]], [$this->lines($this->memberId), $this->lines($this->otherMemberId)]);
+    }
+
     public function testLimitIsTheSmallerOfNinetyNineAndStockAndOneForDeals(): void
     {
         $this->assertSame(5, Cart::limit(5, false));

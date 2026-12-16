@@ -22,14 +22,8 @@ final class LayerTest extends CIUnitTestCase
         'Controllers/Admin/Home.php',
         'Controllers/Admin/Logs.php',
         'Controllers/Admin/Members.php',
-        'Controllers/Admin/ProductImports.php',
-        'Controllers/Admin/Products.php',
         'Controllers/Admin/Questions.php',
-        'Controllers/Admin/Reviews.php',
-        'Controllers/BaseController.php',
-        'Controllers/Cart.php',
         'Controllers/Checkout.php',
-        'Controllers/Products.php',
     ];
 
     private const DB_CALL = '/\bdb_connect\s*\(|\bDatabase::connect\b|->(?:table|query|transStart|transBegin)\s*\(/';
