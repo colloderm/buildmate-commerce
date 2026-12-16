@@ -48,6 +48,7 @@ use BuildMate\Shared\SpecialDeals;
 use CodeIgniter\Config\BaseService;
 use CodeIgniter\Session\Handlers\FileHandler;
 use Config\Session as SessionConfig;
+use PDO;
 
 /**
  * Services Configuration file.
@@ -76,11 +77,27 @@ class Services extends BaseService
      */
 
     /**
+     * 레거시와 함께 쓰는 클래스(shared/src)들의 DB 연결 하나 (13단계). 사용: static::pdo()
+     *
+     * 왜 하나를 함께 쓰나: 클래스마다 열면 요청당 연결이 3개(CI4 것 포함)라, PHP 작업자 50개 × 3 = 150개로 MySQL 한도(151)에 닿는다.
+     * 함께 쓰면 요청당 2개다. CI4 쿼리 빌더는 mysqli라 이 연결과 합칠 수 없다. 레거시도 요청당 PDO 하나를 함께 쓴다(inc/bootstrap.php).
+     * 조건: 이 연결로 트랜잭션을 여는 클래스를 CI4에서 부르면 다른 클래스의 쿼리가 그 트랜잭션에 섞인다.
+     *       지금은 SharedAuth::changePassword 하나뿐이고 레거시 화면만 부른다.
+     * 테스트 중(ENVIRONMENT === 'testing')에는 테스트 DB에 연결해 개발 데이터를 건드리지 않는다.
+     */
+    public static function pdo(bool $getShared = true): PDO
+    {
+        if ($getShared) {
+            return static::getSharedInstance('pdo');
+        }
+
+        return Db::connect((string) getenv(ENVIRONMENT === 'testing' ? 'DB_TEST_NAME' : 'DB_NAME'));
+    }
+
+    /**
      * 레거시와 함께 쓰는 공유 로그인 판단 객체 (1단계 Task 4). 사용: service('sharedAuth')
      *
-     * 왜 서비스로 등록하나: CI4 어디서든 같은 방법으로 꺼내 쓰고, 요청 하나에서 여러 번 불러도
-     * 공유 인스턴스라 DB(PDO) 연결을 한 번만 만든다.
-     * 테스트 중(ENVIRONMENT === 'testing')에는 테스트 DB에 연결해 개발 데이터를 건드리지 않는다.
+     * 왜 서비스로 등록하나: CI4 어디서든 같은 방법으로 꺼내 쓰고, 요청 하나에서 여러 번 불러도 한 번만 만든다.
      */
     public static function sharedAuth(bool $getShared = true): SharedAuth
     {
@@ -88,9 +105,7 @@ class Services extends BaseService
             return static::getSharedInstance('sharedAuth');
         }
 
-        $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
-
-        return new SharedAuth(Db::connect($database), ip: service('request')->getIPAddress());
+        return new SharedAuth(static::pdo(), ip: service('request')->getIPAddress());
     }
 
     /**
@@ -236,7 +251,7 @@ class Services extends BaseService
     /**
      * 특가 규칙 (3단계 Task 6). 사용: service('specialDeals')
      *
-     * 레거시와 같은 클래스라 PDO로 연결한다 (sharedAuth와 같은 방식, 테스트 중에는 테스트 DB).
+     * 레거시와 같은 클래스라 PDO를 쓴다 (sharedAuth와 같은 방식).
      */
     public static function specialDeals(bool $getShared = true): SpecialDeals
     {
@@ -244,9 +259,7 @@ class Services extends BaseService
             return static::getSharedInstance('specialDeals');
         }
 
-        $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
-
-        return new SpecialDeals(Db::connect($database));
+        return new SpecialDeals(static::pdo());
     }
 
     /** 쇼핑몰 상품 목록·검색 (5단계 Task 4, 레거시에서 이관). 사용: service('productSearch') */
@@ -262,7 +275,7 @@ class Services extends BaseService
     /**
      * 장바구니 담기 규칙 (5단계 Task 3). 사용: service('cart')
      *
-     * shared/src의 공용 클래스라 PDO로 연결한다 (specialDeals와 같은 방식). 특가 1인 1개 판단에 같은 PDO의 SpecialDeals를 쓴다.
+     * shared/src의 공용 클래스라 PDO를 쓴다 (specialDeals와 같은 방식). 특가 1인 1개 판단은 SpecialDeals에 묻는다.
      */
     public static function cart(bool $getShared = true): Cart
     {
@@ -270,9 +283,7 @@ class Services extends BaseService
             return static::getSharedInstance('cart');
         }
 
-        $pdo = Db::connect(ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME'));
-
-        return new Cart($pdo, new SpecialDeals($pdo));
+        return new Cart(static::pdo(), static::specialDeals());
     }
 
     /**
@@ -286,10 +297,8 @@ class Services extends BaseService
             return static::getSharedInstance('adminAuth');
         }
 
-        $database = ENVIRONMENT === 'testing' ? getenv('DB_TEST_NAME') : getenv('DB_NAME');
-
         return new AdminAuth(db_connect(), new LoginThrottle(
-            Db::connect($database),
+            static::pdo(),
             'admin',
             service('request')->getIPAddress(),
             AdminAccounts::TRIAL_EMAIL,
