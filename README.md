@@ -73,6 +73,42 @@ PC 부품·IT·가전을 직접 판매하는 전문몰과 관리자 페이지입
 
 ## 구조
 
+### 전체 시스템
+
+```mermaid
+flowchart TD
+    V["방문자"] -- "HTTPS 고정 주소" --> T
+    DEV["개발자 PC"] -- "localhost" --> W2 & W3
+    DEV -- "PR" --> GA["GitHub Actions<br/>같은 구성을<br/>빈 DB로 띄워<br/>테스트·검증<br/>이관 비교"]
+
+    subgraph DC["Docker Compose · 내 PC"]
+        T["Tailscale Funnel"] --> W1
+        subgraph WEB["nginx 1.27 · 같은 코드, 문 3개"]
+            W1["시연 8081<br/>운영 모드"]
+            W2["개발 8080<br/>디버그 도구"]
+            W3["성능 측정 8082<br/>운영 모드<br/>PC 안에서만"]
+        end
+        P["PHP 8.4-FPM<br/>CodeIgniter 4<br/>레거시 PHP"]
+        SC["scheduler<br/>재고 선점 풀기<br/>적립금 소멸·안내<br/>일별 집계<br/>시연 DB 초기화"]
+        subgraph DB["MySQL 8.4"]
+            D1[("시연 DB<br/>매일 새로 만듦")]
+            D2[("개발 DB")]
+            D3[("측정 DB<br/>필요할 때만")]
+        end
+        W1 & W2 & W3 --> P
+        P -- "시연 문" --> D1
+        P -- "개발 문" --> D2
+        P -- "측정 문" --> D3
+        SC --> D1 & D2
+    end
+```
+
+- 같은 코드에 nginx 문이 셋 있고, 들어온 문에 따라 연결할 DB와 모드가 정해집니다. 그래서 시연을 켜 둔 채 개발과 테스트를 할 수 있고, 방문자가 바꾼 것이 개발 DB에 남지 않습니다.
+- 배포는 내 PC + Tailscale Funnel 고정 주소입니다([결정 기록 008](docs/decisions/008-deployment.md), 켜는 방법은 [운영·측정 안내](docs/operations.md)).
+- CodeIgniter 4.7, Docker Compose, PHPUnit을 쓰고, 차트는 라이브러리 없이 SVG로 그립니다.
+
+### 주소별로 누가 처리하나
+
 ```mermaid
 flowchart TD
     B["브라우저"] --> N{"nginx<br/>경로로 나눔"}
@@ -87,9 +123,324 @@ flowchart TD
 
 - 두 시스템은 같은 DB를 쓰고, 스키마는 CI4 마이그레이션에서만 바꿉니다. 양쪽이 같아야 하는 규칙(로그인, 담기, 가격)은 프레임워크에 기대지 않는 `shared/src` 클래스 하나를 같이 씁니다.
 - 레거시는 일부러 절차형(include, 중복)으로 두었지만 보안 구멍은 만들지 않았습니다: SQL 바인딩, 출력 이스케이프, POST + CSRF, `password_hash`.
-- 같은 코드에 nginx 문이 셋 있고 문마다 연결할 DB와 모드가 다릅니다: 80 개발(개발 DB), 8081 외부 시연(운영 모드, 매일 다시 만드는 시연 DB), 8082 성능 측정(측정 DB, PC 안에서만).
-  배포는 내 PC + Tailscale Funnel 고정 주소입니다([결정 기록 008](docs/decisions/008-deployment.md), 켜는 방법은 [운영·측정 안내](docs/operations.md)).
-- PHP 8.4-FPM, MySQL 8.4, nginx 1.27, CodeIgniter 4.7, Docker Compose, PHPUnit. 차트는 라이브러리 없이 SVG로 그립니다.
+
+### DB 구조 (ERD)
+
+표 32개(마이그레이션 기록 표 제외)를 네 묶음으로 나눴습니다. 칸은 키와 핵심만 적었고, 다른 묶음의 표는 이름만 나옵니다.
+PK는 기본 키, FK는 다른 표를 가리키는 칸, UK는 겹칠 수 없는 칸입니다. 선 끝의 갈래는 "여러 개", 동그라미는 "없을 수도 있음"입니다.
+
+**주문 · 결제 · 재고 · 적립금** (11개)
+
+```mermaid
+erDiagram
+    members ||--o{ orders : "주문"
+    orders ||--o{ order_items : "주문 상품"
+    products ||--o{ order_items : "팔린 상품"
+    order_items ||--o{ order_item_status_logs : "상태 이력"
+    orders ||--o| payments : "결제 1건"
+    payments ||--o{ payment_cancels : "취소"
+    order_items |o--o| payment_cancels : "부분 취소"
+    members ||--o{ stock_reservations : "재고 선점"
+    products ||--o{ stock_reservations : "잡힌 상품"
+    orders |o--o{ stock_reservations : "확정한 주문"
+    stock_reservations |o--o{ order_items : "쓴 선점"
+    products ||--o{ special_deals : "특가"
+    special_deals |o--o{ stock_reservations : "특가 선점"
+    members ||--o{ point_entries : "적립금 원장"
+    orders |o--o{ point_entries : "사용, 복구"
+    order_items |o--o| point_entries : "구매확정 적립"
+    point_entries |o--o{ point_entries : "소멸한 적립"
+    orders ||--o{ point_usages : "쓴 적립금"
+    point_entries ||--o{ point_usages : "어느 적립에서"
+
+    members {
+        bigint id PK
+        varchar email UK
+        varchar password_hash
+    }
+    products {
+        bigint id PK
+        int category_id FK
+        int price "정가"
+        int stock "지금 팔 수 있는 수량"
+        varchar status "판매 중, 숨김"
+    }
+    orders {
+        bigint id PK
+        bigint member_id FK
+        varchar order_no UK
+        char order_key UK "중복 주문 방지"
+        int paid_total
+    }
+    order_items {
+        bigint id PK
+        bigint order_id FK
+        bigint product_id FK
+        bigint reservation_id FK
+        varchar product_name "주문 때 이름"
+        int unit_price "주문 때 가격"
+        int paid_amount
+        varchar status "상품마다 따로"
+    }
+    order_item_status_logs {
+        bigint id PK
+        bigint order_item_id FK
+        varchar from_status
+        varchar to_status
+        varchar actor_type
+    }
+    payments {
+        bigint id PK
+        bigint order_id FK,UK "주문마다 1건"
+        varchar tid UK
+        int amount
+        varchar status
+    }
+    payment_cancels {
+        bigint id PK
+        bigint payment_id FK
+        bigint order_item_id FK,UK
+        int amount
+        int points_restored
+    }
+    special_deals {
+        bigint id PK
+        bigint product_id FK
+        int deal_price
+        datetime starts_at
+        datetime ends_at
+    }
+    stock_reservations {
+        bigint id PK
+        bigint member_id FK
+        bigint product_id FK
+        bigint order_id FK
+        bigint deal_id FK
+        varchar status
+        datetime expires_at "30분"
+        varchar active_key UK "회원과 상품마다 1개"
+        varchar deal_key UK "특가 1인 1개"
+    }
+    point_entries {
+        bigint id PK
+        bigint member_id FK
+        bigint order_id FK
+        bigint order_item_id FK,UK
+        bigint earn_entry_id FK
+        int admin_id FK
+        varchar type
+        int amount
+        int remaining "적립 줄의 남은 금액"
+        datetime expires_at "1년"
+    }
+    point_usages {
+        bigint id PK
+        bigint order_id FK
+        bigint earn_entry_id FK
+        int amount
+        int returned
+    }
+```
+
+- **중복은 DB가 막습니다.** 코드가 먼저 "이미 있나?"를 확인해도 동시 요청은 그 사이에 끼어들 수 있어서, 같은 주문서(`order_key`), 주문마다 결제 1건(`payments.order_id`), 특가 1인 1개(`deal_key`)를 고유 키로 막습니다.
+- **상태는 주문이 아니라 주문 상품에 있습니다.** 그래서 한 주문에서 일부만 취소하거나 환불할 수 있습니다. 상품 이름과 가격은 주문할 때 값을 복사해 둡니다.
+- **적립금은 원장입니다.** 어느 적립에서 얼마를 썼는지(`point_usages`) 남겨, 취소하면 원래 만료일로 돌려줍니다.
+- **지우는 규칙이 다릅니다.** 주문·결제·적립금이 가리키는 표는 지울 수 없고(RESTRICT), 장바구니·찜은 회원이나 상품과 함께 지워집니다(CASCADE).
+
+<details>
+<summary><b>상품 · 스펙 · 호환성</b> (8개)</summary>
+
+```mermaid
+erDiagram
+    direction LR
+    categories ||--o{ products : "분류"
+    categories ||--o{ spec_attributes : "분류마다 항목"
+    spec_attributes ||--o{ spec_options : "고르는 값"
+    products ||--o{ product_spec_options : "고른 값"
+    spec_attributes ||--o{ product_spec_options : "항목"
+    spec_options ||--o{ product_spec_options : "선택지"
+    products ||--o{ product_spec_numbers : "숫자 값"
+    spec_attributes ||--o{ product_spec_numbers : "항목"
+    spec_attributes ||--o{ compatibility_rules : "왼쪽 항목"
+    spec_attributes |o--o{ compatibility_rules : "오른쪽 항목"
+    products ||--o{ product_price_history : "정가 이력"
+    products ||--o| best_sellers : "베스트 순위"
+
+    categories {
+        int id PK
+        varchar slug UK
+        varchar name
+    }
+    spec_attributes {
+        int id PK
+        int category_id FK
+        varchar code UK
+        varchar type "선택지, 숫자"
+        tinyint is_filterable "목록 필터에 씀"
+    }
+    spec_options {
+        int id PK
+        int attribute_id FK
+        varchar name
+    }
+    product_spec_options {
+        bigint product_id PK,FK
+        int option_id PK,FK
+        int attribute_id FK
+    }
+    product_spec_numbers {
+        bigint product_id PK,FK
+        int attribute_id PK,FK
+        int value
+    }
+    compatibility_rules {
+        int id PK
+        int left_attribute_id FK
+        int right_attribute_id FK
+        varchar kind "코드로 고정한 종류"
+        json params "관리자가 고치는 값"
+        tinyint is_enabled
+    }
+    product_price_history {
+        bigint id PK
+        bigint product_id FK
+        int price
+        datetime starts_at
+    }
+    best_sellers {
+        bigint product_id PK,FK
+        int quantity "최근 30일 판매"
+        datetime computed_at "하루 한 번"
+    }
+```
+
+- 스펙 값은 선택지(소켓, 메모리 종류)와 숫자(길이, 소비전력)를 표 두 개로 나눠, 필터가 인덱스만으로 상품을 찾게 했습니다([결정 기록 005](docs/decisions/005-product-specs.md)).
+
+</details>
+
+<details>
+<summary><b>회원 활동</b>: 로그인 · 장바구니 · 찜 · 견적 · 리뷰 · Q&A (8개)</summary>
+
+```mermaid
+erDiagram
+    direction LR
+    members ||--o{ auth_tokens : "로그인"
+    members ||--o{ cart_items : "장바구니"
+    products ||--o{ cart_items : "담은 상품"
+    members ||--o{ wishlist_items : "찜"
+    products ||--o{ wishlist_items : "찜한 상품"
+    members ||--o{ builds : "저장한 견적"
+    builds ||--o{ build_items : "부품 칸"
+    products ||--o{ build_items : "고른 부품"
+    members ||--o{ reviews : "리뷰"
+    products ||--o{ reviews : "리뷰 대상"
+    order_items ||--o| reviews : "산 상품마다 1개"
+    reviews ||--o{ review_photos : "사진"
+    members ||--o{ product_questions : "질문"
+    products ||--o{ product_questions : "질문 대상"
+
+    auth_tokens {
+        bigint id PK
+        bigint member_id FK
+        char token_hash UK "원래 토큰은 저장 안 함"
+        datetime expires_at "12시간"
+    }
+    cart_items {
+        bigint id PK
+        bigint member_id FK "product_id와 함께 UK"
+        bigint product_id FK
+        smallint quantity
+    }
+    wishlist_items {
+        bigint member_id PK,FK
+        bigint product_id PK,FK
+        datetime created_at
+    }
+    builds {
+        bigint id PK
+        bigint member_id FK
+        varchar name
+        char share_token UK "공유 주소"
+    }
+    build_items {
+        bigint build_id PK,FK
+        varchar slot PK "CPU, 메인보드 등"
+        bigint product_id FK
+    }
+    reviews {
+        bigint id PK
+        bigint order_item_id FK,UK
+        bigint member_id FK
+        bigint product_id FK
+        int replied_by FK
+        tinyint rating
+        tinyint is_hidden
+    }
+    review_photos {
+        bigint id PK
+        bigint review_id FK
+        varchar file_name UK
+    }
+    product_questions {
+        bigint id PK
+        bigint product_id FK
+        bigint member_id FK
+        int answered_by FK
+        tinyint is_private
+        text answer
+    }
+```
+
+- 레거시와 CI4는 세션 대신 `auth_tokens` 한 표로 로그인을 함께 씁니다([결정 기록 001](docs/decisions/001-shared-login.md)).
+
+</details>
+
+<details>
+<summary><b>관리자 · 기록 · 통계</b> (5개)</summary>
+
+```mermaid
+erDiagram
+    direction LR
+    admins |o--o{ admin_action_logs : "한 일"
+    admins |o--o{ point_entries : "지급, 회수"
+    admins |o--o{ reviews : "답변"
+    admins |o--o{ product_questions : "답변"
+
+    admins {
+        int id PK
+        varchar email UK
+        varchar role "대표, 운영자, 조회 전용"
+        tinyint is_active
+    }
+    admin_action_logs {
+        bigint id PK
+        int admin_id FK
+        varchar action
+        json before_data "바뀐 칸만"
+        json after_data
+    }
+    events {
+        bigint id PK
+        varchar type "상품 조회, 담기, 결제 등"
+        char visitor_id "무작위 쿠키"
+        json data
+    }
+    stats_daily {
+        date day PK
+        varchar metric PK
+        bigint value
+    }
+    login_attempts {
+        bigint id PK
+        varchar scope "고객, 관리자"
+        char email_hash
+        varchar ip
+    }
+```
+
+- `events`, `login_attempts`, `stats_daily`는 일부러 외래 키로 잇지 않았습니다. `events`는 기록이 회원·상품 정리를 막지 않게([결정 기록 007](docs/decisions/007-event-log.md)), `login_attempts`는 가입하지 않은 이메일도 똑같이 세어 가입 여부가 드러나지 않게, `stats_daily`는 다시 계산할 수 있는 날짜별 합계라서입니다.
+
+</details>
 
 ## 실행 방법
 1. `.env.example`을 복사해 `.env`를 만들고 비밀번호 두 개(`MYSQL_ROOT_PASSWORD`, `DB_PASSWORD`)를 채웁니다.
