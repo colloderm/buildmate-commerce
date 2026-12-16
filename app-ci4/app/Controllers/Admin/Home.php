@@ -4,7 +4,6 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Repositories\ProductRepository;
-use App\Services\OrderStatus;
 use App\Services\Stats;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -33,7 +32,6 @@ class Home extends BaseController
 
     public function index(): string
     {
-        $db    = db_connect();
         $stats = single_service('stats');   // 읽은 날을 기억하는 객체라 요청마다 새로 (Stats::$loaded)
         $now   = new DateTimeImmutable('now');
 
@@ -62,18 +60,11 @@ class Home extends BaseController
             'pageTitle' => '대시보드',
             'admin'     => service('adminAuth')->current(),
             // 오늘 할 일
-            'awaitingShipment' => $db->table('order_items')
-                ->whereIn('status', [OrderStatus::PAID, OrderStatus::PREPARING])
-                ->countAllResults(),
-            'lowStock' => $db->table('products')
-                ->where('status', 'on_sale')
-                ->where('stock <=', ProductRepository::LOW_STOCK)
-                ->countAllResults(),
-            'lowStockLimit' => ProductRepository::LOW_STOCK,
-            // 쇼핑몰에 보이는데 아직 답변이 없는 리뷰 (Task 10). 숨긴 리뷰는 고객이 보지 않으니 할 일에서 뺀다
-            'unansweredReviews' => $db->table('reviews')->where('is_hidden', 0)->where('reply', null)->countAllResults(),
-            // 답변 대기 상품 Q&A (8단계 Task 3). (answered_at, created_at) 인덱스만 읽는다
-            'waitingQuestions' => $db->table('product_questions')->where('answered_at', null)->countAllResults(),
+            'awaitingShipment'  => service('orderRepository')->awaitingCount(),
+            'lowStock'          => service('productRepository')->lowStockCount(),
+            'lowStockLimit'     => ProductRepository::LOW_STOCK,
+            'unansweredReviews' => service('reviewRepository')->unansweredCount(),
+            'waitingQuestions'  => service('questionRepository')->waitingCount(),
             // 기간
             'period'      => $period,
             'periodError' => $periodError,

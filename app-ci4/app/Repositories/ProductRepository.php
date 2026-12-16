@@ -87,4 +87,10 @@ final class ProductRepository
     {
         return $this->db->table('categories')->select('id, slug, name')->orderBy('sort_order')->orderBy('id')->get()->getResultArray();
     }
+
+    /** 재고가 적은 판매 중 상품 수 (관리자 첫 화면). 숨긴 상품은 다시 들여올 대상이 아니라 뺀다. search()의 'low'와 같은 기준 */
+    public function lowStockCount(): int
+    {
+        return (int) $this->db->table('products')->where('status', 'on_sale')->where('stock <=', self::LOW_STOCK)->countAllResults();
+    }
 }

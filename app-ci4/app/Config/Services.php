@@ -3,9 +3,12 @@
 namespace Config;
 
 use App\Libraries\AdminSession;
+use App\Repositories\AdminRepository;
+use App\Repositories\DealRepository;
 use App\Repositories\MemberRepository;
 use App\Repositories\OrderRepository;
 use App\Repositories\ProductRepository;
+use App\Repositories\QuestionRepository;
 use App\Repositories\ReviewRepository;
 use App\Repositories\RuleRepository;
 use App\Services\AdminAccounts;
@@ -198,6 +201,36 @@ class Services extends BaseService
         }
 
         return new MemberRepository(db_connect());
+    }
+
+    /** 관리자 화면에 보여 줄 상품 Q&A 읽기 (13단계 Task 4). 사용: service('questionRepository') */
+    public static function questionRepository(bool $getShared = true): QuestionRepository
+    {
+        if ($getShared) {
+            return static::getSharedInstance('questionRepository');
+        }
+
+        return new QuestionRepository(db_connect());
+    }
+
+    /** 관리자 화면에 보여 줄 특가 읽기 (13단계 Task 4). 사용: service('dealRepository') */
+    public static function dealRepository(bool $getShared = true): DealRepository
+    {
+        if ($getShared) {
+            return static::getSharedInstance('dealRepository');
+        }
+
+        return new DealRepository(db_connect());
+    }
+
+    /** 화면에 보여 줄 관리자 계정·작업 로그 읽기 (13단계 Task 4). 사용: service('adminRepository') */
+    public static function adminRepository(bool $getShared = true): AdminRepository
+    {
+        if ($getShared) {
+            return static::getSharedInstance('adminRepository');
+        }
+
+        return new AdminRepository(db_connect());
     }
 
     /**

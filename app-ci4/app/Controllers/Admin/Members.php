@@ -3,10 +3,8 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
-use App\Libraries\Like;
 use App\Libraries\Masking;
 use App\Libraries\Pagination;
-use App\Services\PointLedger;
 use App\Services\PointRejected;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\RedirectResponse;
@@ -34,38 +32,17 @@ class Members extends BaseController
     {
         $q    = trim(self::text($this->request->getGet('q')));
         $page = Pagination::page($this->request->getGet('page'));
-        $db   = db_connect();
 
-        $builder = $db->table('members')->select('id, email, name, created_at');
-        if ($q !== '') {
-            // %·_는 글자 그대로 (Like::literal: CI4 like()는 이스케이프하지 않는다)
-            $builder->groupStart()
-                ->like('email', Like::literal($q), 'after')
-                ->orLike('name', Like::literal($q), 'after')
-                ->groupEnd();
-        }
-        $total   = $builder->countAllResults(false);
-        $members = $builder->orderBy('id', 'DESC')->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)->get()->getResultArray();
-
-        // 잔액·결제한 주문 수는 이 페이지 회원 것만 묶어서 두 번에 읽는다 (회원마다 쿼리하지 않게)
-        $ids      = array_map('intval', array_column($members, 'id'));
-        $balances = $ids === [] ? [] : array_column($db->table('point_entries')->select('member_id, SUM(remaining) AS balance')
-            ->whereIn('member_id', $ids)->where('type', 'earn')->where('expires_at >', date('Y-m-d H:i:s'))
-            ->groupBy('member_id')->get()->getResultArray(), 'balance', 'member_id');
-        $orders = $ids === [] ? [] : array_column($db->table('orders o')->select('o.member_id, COUNT(*) AS orders')
-            ->join('payments p', 'p.order_id = o.id')->where('p.status', 'approved')->whereIn('o.member_id', $ids)
-            ->groupBy('o.member_id')->get()->getResultArray(), 'orders', 'member_id');
+        ['total' => $total, 'rows' => $members] = service('memberRepository')->search($q, self::PER_PAGE, ($page - 1) * self::PER_PAGE);
 
         $masked = $this->masked();
-        foreach ($members as &$member) {
-            $member['balance'] = (int) ($balances[$member['id']] ?? 0);
-            $member['orders']  = (int) ($orders[$member['id']] ?? 0);
-            if ($masked) {
+        if ($masked) {
+            foreach ($members as &$member) {
                 $member['email'] = Masking::email($member['email']);
                 $member['name']  = Masking::name($member['name']);
             }
+            unset($member);
         }
-        unset($member);
 
         return view('admin/members/index', [
             'pageTitle' => '회원',
@@ -126,49 +103,33 @@ class Members extends BaseController
      */
     private function memberPage(int $id, array $form = ['action' => null, 'amount' => '', 'reason' => '', 'errors' => []]): string
     {
-        $db     = db_connect();
-        $member = $db->table('members')->select('id, email, name, phone, created_at')->where('id', $id)->get()->getRowArray();
-        if ($member === null) {
-            throw PageNotFoundException::forPageNotFound('없는 회원입니다.');
-        }
+        $members = service('memberRepository');
+        $member  = $members->find($id) ?? throw PageNotFoundException::forPageNotFound('없는 회원입니다.');
         if ($this->masked()) {
             $member['email'] = Masking::email($member['email']);
             $member['name']  = Masking::name($member['name']);
             $member['phone'] = $member['phone'] === null ? null : Masking::phone($member['phone']);
         }
 
-        // 결제가 승인된 주문만 센다 (결제 실패·대기 주문은 고객 주문 내역에도 안 보인다)
-        $paid    = static fn () => $db->table('orders o')->join('payments p', 'p.order_id = o.id')->where('p.status', 'approved')->where('o.member_id', $id);
-        $summary = $paid()->select('COUNT(*) AS count, COALESCE(SUM(o.paid_total), 0) AS total')->get()->getRowArray();
-        $recent  = $paid()->select('o.order_no, o.paid_total, o.created_at')->orderBy('o.id', 'DESC')->limit(self::RECENT_ORDERS)->get()->getResultArray();
-
-        // 원장: 새 줄부터. 어느 주문·상품 때문인지와 손으로 바꾼 관리자 이름을 함께 읽는다
+        $summary = $members->paidSummary($id);
+        $recent  = $members->recentOrders($id, self::RECENT_ORDERS);
         $page    = Pagination::page($this->request->getGet('page'));
-        $entries = $db->table('point_entries e')->where('e.member_id', $id);
-        $lines   = $entries->countAllResults(false);
-        $ledger  = $entries->select('e.id, e.type, e.amount, e.remaining, e.expires_at, e.reason, e.admin_id, e.created_at, a.name AS admin_name, oi.product_name, COALESCE(o.order_no, io.order_no) AS order_no')
-            ->join('admins a', 'a.id = e.admin_id', 'left')
-            ->join('order_items oi', 'oi.id = e.order_item_id', 'left')
-            ->join('orders io', 'io.id = oi.order_id', 'left')
-            ->join('orders o', 'o.id = e.order_id', 'left')
-            ->orderBy('e.created_at', 'DESC')->orderBy('e.id', 'DESC')
-            ->limit(self::LEDGER_LINES, ($page - 1) * self::LEDGER_LINES)
-            ->get()->getResultArray();
+        $ledger  = $members->ledger($id, self::LEDGER_LINES, ($page - 1) * self::LEDGER_LINES);
 
         return view('admin/members/show', [
             'pageTitle' => '회원',
             'admin'     => service('adminAuth')->current(),
             'member'    => $member,
-            'balance'   => (new PointLedger($db))->balance($id),
-            'summary'   => ['count' => (int) $summary['count'], 'total' => (int) $summary['total']],
+            'balance'   => service('pointLedger')->balance($id),
+            'summary'   => $summary,
             'recent'    => $recent,
-            'ledger'    => $ledger,
+            'ledger'    => $ledger['rows'],
             'now'       => date('Y-m-d H:i:s'),
             'form'      => $form,
             'canManage' => AdminPermissions::allows(service('adminAuth')->current()['role'], 'points.manage'),
             'result'    => session('admin_result'),
             'page'      => $page,
-            'pages'     => max(1, (int) ceil($lines / self::LEDGER_LINES)),
+            'pages'     => max(1, (int) ceil($ledger['total'] / self::LEDGER_LINES)),
         ]);
     }
 

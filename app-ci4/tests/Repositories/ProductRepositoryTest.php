@@ -98,4 +98,16 @@ final class ProductRepositoryTest extends CIUnitTestCase
         $this->assertSame(['cpu', 'gpu', 'ssd'], array_column($this->products->categories(), 'slug'));
         $this->assertSame(['id', 'slug', 'name'], array_keys($this->products->categories()[0]));
     }
+
+    /** 첫 화면 "재고 적음": 기준값까지 포함하고 숨긴 상품은 뺀다. 같은 조건의 목록과 수가 같아야 한다 */
+    public function test_low_stock_count_matches_the_low_stock_list(): void
+    {
+        $this->product('A', stock: ProductRepository::LOW_STOCK);
+        $this->product('B', stock: ProductRepository::LOW_STOCK + 1);
+        $this->product('C', stock: 0);
+        $this->product('D', stock: 0, status: 'hidden');
+
+        $this->assertSame(2, $this->products->lowStockCount());
+        $this->assertSame(2, $this->products->search(['category' => '', 'status' => '', 'q' => '', 'stock' => 'low'], 50, 0)['total']);
+    }
 }

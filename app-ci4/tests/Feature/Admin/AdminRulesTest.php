@@ -8,6 +8,7 @@ use App\Database\Seeds\SpecSeeder;
 use App\Services\Compatibility\RuleCatalog;
 use BuildMate\Shared\Db;
 use CodeIgniter\Exceptions\PageNotFoundException;
+use CodeIgniter\Events\Events;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
@@ -241,5 +242,35 @@ final class AdminRulesTest extends CIUnitTestCase
         $this->assertStringContainsString('호환성 규칙 수정', $body);
         $this->assertStringContainsString("규칙 #{$rule['id']} · 파워 정격 출력 ≥ 소비전력 합계", $body);
         $this->assertStringContainsString('여유율: 1.3 → 1.5', $body);
+    }
+
+    /** 규칙 이름은 한 번에 읽는다: 로그 줄마다 읽으면 한 쪽 50줄에 조회가 150번까지 는다 (13단계 Task 4) */
+    public function test_log_page_reads_rule_names_once_however_many_rows(): void
+    {
+        $this->loginAs('owner');
+        $rule  = $this->powerRule();
+        $count = function (): int {
+            $queries = 0;
+            $listen  = static function () use (&$queries): void {
+                $queries++;
+            };
+            Events::on('DBQuery', $listen);
+            try {
+                $this->get('/admin/logs')->assertOK();
+            } finally {
+                Events::removeListener('DBQuery', $listen);
+            }
+
+            return $queries;
+        };
+
+        $this->send("/admin/rules/{$rule['id']}", RuleCatalog::formValues($rule, ['margin' => '1.5']));
+        $one = $count();
+        foreach (['1.6', '1.7', '1.8'] as $margin) {
+            $this->send("/admin/rules/{$rule['id']}", RuleCatalog::formValues($rule, ['margin' => $margin]));
+        }
+
+        $this->assertSame($one, $count());
+        $this->assertSame(4, substr_count($this->body($this->get('/admin/logs')), "규칙 #{$rule['id']} · 파워 정격 출력 ≥ 소비전력 합계"));
     }
 }

@@ -16,22 +16,12 @@ use CodeIgniter\Test\CIUnitTestCase;
  */
 final class LayerTest extends CIUnitTestCase
 {
-    /** 아직 옮기지 않은 파일 (app/ 기준). 옮길 때마다 지운다: 목록과 실제가 다르면 양쪽 모두 실패한다 */
-    private const NOT_MOVED_YET = [
-        'Controllers/Admin/Admins.php',
-        'Controllers/Admin/Deals.php',
-        'Controllers/Admin/Home.php',
-        'Controllers/Admin/Logs.php',
-        'Controllers/Admin/Members.php',
-        'Controllers/Admin/Questions.php',
-    ];
-
     private const DB_CALL = '/\bdb_connect\s*\(|\bDatabase::connect\b|->(?:table|query|transStart|transBegin)\s*\(/';
     private const WRITE   = '/->(?:insert|insertBatch|update|updateBatch|delete|replace|upsert|truncate|transStart|transBegin)\s*\(/';
 
     public function test_controllers_and_views_do_not_touch_the_database(): void
     {
-        $this->assertSame(self::NOT_MOVED_YET, [...$this->matching('Controllers', self::DB_CALL), ...$this->matching('Views', self::DB_CALL)]);
+        $this->assertSame([], [...$this->matching('Controllers', self::DB_CALL), ...$this->matching('Views', self::DB_CALL)]);
     }
 
     public function test_repositories_only_read(): void

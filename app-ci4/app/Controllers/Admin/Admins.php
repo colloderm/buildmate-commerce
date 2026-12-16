@@ -73,10 +73,7 @@ class Admins extends BaseController
     /** @param array{email: string, name: string, role: string} $old 거부된 만들기 폼의 입력값 */
     private function listPage(?string $error = null, array $old = ['email' => '', 'name' => '', 'role' => 'operator']): string
     {
-        $admins = db_connect()->table('admins')
-            ->select('id, email, name, role, is_active, last_login_at, created_at')
-            ->orderBy('id')
-            ->get()->getResultArray();
+        $admins = service('adminRepository')->all();
 
         // 완료 안내: 방금 만들거나 바꾼 계정 이름. 목록에 없는 번호면 안내하지 않는다(주소를 손으로 바꾼 경우)
         $notice = null;
@@ -114,15 +111,7 @@ class Admins extends BaseController
 
     private function findOr404(int $id): array
     {
-        $row = db_connect()->table('admins')
-            ->select('id, email, name, role, is_active, last_login_at, created_at')
-            ->where('id', $id)->get()->getRowArray();
-
-        if ($row === null) {
-            throw PageNotFoundException::forPageNotFound('없는 관리자 계정입니다.');
-        }
-
-        return $row;
+        return service('adminRepository')->find($id) ?? throw PageNotFoundException::forPageNotFound('없는 관리자 계정입니다.');
     }
 
     /** 지금 로그인한 관리자 번호. 경로 필터(AdminFilter)가 로그인을 이미 확인했다 */
