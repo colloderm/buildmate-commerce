@@ -3,11 +3,9 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
-use App\Libraries\Like;
 use App\Libraries\Masking;
 use App\Libraries\Pagination;
 use App\Services\AdminActionRejected;
-use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\RedirectResponse;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -44,39 +42,12 @@ class Reviews extends BaseController
             'q'      => $get('q'),
         ];
         $page = Pagination::page($this->request->getGet('page'));
-        $db   = db_connect();
 
-        // 세기·건너뛰기는 리뷰 표만 보고 번호를 찾은 뒤, 보여 줄 50건만 상품·회원을 붙인다
-        // (6단계 Task 7: 처음부터 붙이면 리뷰 10만 건에서 0.3~0.7초, docs/results/2026-12-performance.md)
-        $find = $db->table('reviews r')->select('r.id');
-        if ($filters['state'] !== '') {
-            $find->where('r.is_hidden', $filters['state'] === 'hidden' ? 1 : 0);
-        }
-        if ($filters['reply'] === 'none') {
-            $find->where('r.reply', null);   // CI4: null → IS NULL
-        } elseif ($filters['reply'] === 'done') {
-            $find->where('r.reply IS NOT NULL', null, false);
-        }
-        if ($filters['rating'] > 0) {
-            $find->where('r.rating', $filters['rating']);
-        }
-        if ($filters['q'] !== '') {
-            // 상품 이름·브랜드 어디에 있어도 (상품 목록과 같다). %·_는 글자 그대로 (Like::literal).
-            // 맞는 상품 번호를 먼저 찾고(상품 인덱스만 읽음) 그 상품의 리뷰를 찾는다
-            $literal = Like::literal($filters['q']);
-            $find->whereIn('r.product_id', static fn (BaseBuilder $products): BaseBuilder => $products->select('p.id')->from('products p')
-                ->like('p.name', $literal)->orLike('p.brand', $literal));
-        }
-        $total = $find->countAllResults(false);
-        $ids   = array_column($find->orderBy('r.id', 'DESC')->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)->get()->getResultArray(), 'id');
+        $repository = service('reviewRepository');
+        $found      = $repository->search($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE);
+        $reviews    = $found['rows'];
 
-        $reviews = $ids === [] ? [] : $db->table('reviews r')
-            ->select('r.id, r.rating, r.content, r.is_hidden, r.hidden_reason, r.reply, r.created_at, p.id AS product_id, p.brand, p.name AS product_name, m.name AS author')
-            ->join('products p', 'p.id = r.product_id')
-            ->join('members m', 'm.id = r.member_id')
-            ->whereIn('r.id', $ids)->orderBy('r.id', 'DESC')->get()->getResultArray();
-
-        $photos = $this->photosOf(array_column($reviews, 'id'));
+        $photos = $repository->photos(array_column($reviews, 'id'));
         $masked = $this->masked();
         foreach ($reviews as &$review) {
             $review['photos'] = $photos[$review['id']] ?? [];
@@ -89,9 +60,9 @@ class Reviews extends BaseController
             'admin'     => service('adminAuth')->current(),
             'reviews'   => $reviews,
             'filters'   => $filters,
-            'total'     => $total,
+            'total'     => $found['total'],
             'page'      => $page,
-            'pages'     => max(1, (int) ceil($total / self::PER_PAGE)),
+            'pages'     => max(1, (int) ceil($found['total'] / self::PER_PAGE)),
         ]);
     }
 
@@ -119,7 +90,7 @@ class Reviews extends BaseController
     /** 숨긴 리뷰 사진도 내려 준다. 내려 주는 방식은 레거시 review_photo.php와 같다 (형식 고정 + nosniff + CSP) */
     public function photo(int $id): ResponseInterface
     {
-        $photo = db_connect()->table('review_photos')->select('file_name, mime')->where('id', $id)->get()->getRowArray();
+        $photo = service('reviewRepository')->photoFile($id);
         $path  = $photo === null ? null : self::PHOTO_DIR . '/' . basename($photo['file_name']);
         if ($path === null || ! in_array($photo['mime'], self::PHOTO_TYPES, true) || ! is_file($path)) {
             throw PageNotFoundException::forPageNotFound('사진을 찾을 수 없습니다.');
@@ -173,17 +144,7 @@ class Reviews extends BaseController
      */
     private function reviewPage(int $id, array $form = ['action' => null, 'value' => '', 'error' => null]): string
     {
-        $review = db_connect()->table('reviews r')
-            ->select('r.*, p.brand, p.name AS product_name, m.name AS author, m.email AS author_email, o.order_no, a.name AS replier')
-            ->join('products p', 'p.id = r.product_id')
-            ->join('members m', 'm.id = r.member_id')
-            ->join('order_items oi', 'oi.id = r.order_item_id')
-            ->join('orders o', 'o.id = oi.order_id')
-            ->join('admins a', 'a.id = r.replied_by', 'left')
-            ->where('r.id', $id)->get()->getRowArray();
-        if ($review === null) {
-            throw PageNotFoundException::forPageNotFound('없는 리뷰입니다.');
-        }
+        $review = service('reviewRepository')->find($id) ?? throw PageNotFoundException::forPageNotFound('없는 리뷰입니다.');
         if ($this->masked()) {
             $review['author']       = Masking::name($review['author']);
             $review['author_email'] = Masking::email($review['author_email']);
@@ -194,31 +155,11 @@ class Reviews extends BaseController
             'pageTitle' => '리뷰',
             'admin'     => service('adminAuth')->current(),
             'review'    => $review,
-            'photos'    => $this->photosOf([$id])[$id] ?? [],
+            'photos'    => service('reviewRepository')->photos([$id])[$id] ?? [],
             'form'      => $form,
             'canManage' => AdminPermissions::allows($role, 'reviews.manage'),
             'result'    => session('admin_result'),
         ]);
-    }
-
-    /**
-     * 리뷰 번호들 → 사진 번호 목록 (올린 순서). 한 번에 읽는다
-     *
-     * @param list<int|string> $reviewIds
-     * @return array<int, list<int>>
-     */
-    private function photosOf(array $reviewIds): array
-    {
-        if ($reviewIds === []) {
-            return [];
-        }
-        $photos = [];
-        foreach (db_connect()->table('review_photos')->select('id, review_id')->whereIn('review_id', $reviewIds)
-            ->orderBy('review_id')->orderBy('sort_order')->get()->getResultArray() as $photo) {
-            $photos[(int) $photo['review_id']][] = (int) $photo['id'];
-        }
-
-        return $photos;
     }
 
     /** 개인정보를 가릴지: 주문·회원 화면과 같은 기준 (주문 엑셀 권한 = 고객 연락처를 볼 수 있는 역할) */

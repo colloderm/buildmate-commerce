@@ -106,13 +106,8 @@ class Products extends BaseController
         $member    = current_member();
         $layout    = $this->shopLayoutData($member);
         $productId = self::productId($id);
-        $db        = db_connect();
 
-        $product = $productId === 0 ? null : $db->table('products p')
-            ->select('p.id, p.category_id, p.name, p.brand, p.price, p.stock, p.description, c.slug AS category_slug, c.name AS category_name')
-            ->join('categories c', 'c.id = p.category_id')
-            ->where(['p.id' => $productId, 'p.status' => 'on_sale'])
-            ->get()->getRowArray();
+        $product = $productId === 0 ? null : service('productRepository')->findOnSale($productId);
         if ($product === null) {
             return $this->shopNotFound('찾는 상품이 없습니다.', $layout);
         }
@@ -126,29 +121,12 @@ class Products extends BaseController
         $deal = service('specialDeals')->active([$productId])[$productId] ?? null;
 
         // 리뷰: 숨기지 않은 리뷰의 수·평균과 한 쪽(20건, 최근 순), 그 사진들, 관리자 답변 (레거시와 같은 규칙)
-        $stats   = $db->table('reviews')->select('COUNT(*) AS total, AVG(rating) AS average')
-            ->where(['product_id' => $productId, 'is_hidden' => 0])->get()->getRowArray();
+        $reviewRepository = service('reviewRepository');
+        $stats            = $reviewRepository->stats($productId);
         // 9단계 Task 3: 쪽 나누기 (?review_page=N, 이상한 값은 1쪽, 마지막보다 크면 마지막 쪽)
-        $reviewPages = max(1, (int) ceil((int) $stats['total'] / ProductQuestions::LIST_LIMIT));
+        $reviewPages = max(1, (int) ceil($stats['total'] / ProductQuestions::LIST_LIMIT));
         $reviewPage  = min(Pagination::page($this->request->getGet('review_page')), $reviewPages);
-        // 번호 먼저 찾기: (product_id, is_hidden, created_at) 인덱스만으로 그 쪽 번호 20개 → 그 20개만 회원 이름과 함께 읽는다
-        $reviewIds = array_column($db->table('reviews')->select('id')
-            ->where(['product_id' => $productId, 'is_hidden' => 0])
-            ->orderBy('created_at', 'DESC')->orderBy('id', 'DESC')
-            ->limit(ProductQuestions::LIST_LIMIT, ($reviewPage - 1) * ProductQuestions::LIST_LIMIT)->get()->getResultArray(), 'id');
-        $reviews = $reviewIds === [] ? [] : $db->table('reviews r')
-            ->select('r.id, r.rating, r.content, r.created_at, r.reply, r.replied_at, m.name')
-            ->join('members m', 'm.id = r.member_id')
-            ->whereIn('r.id', $reviewIds)
-            ->orderBy('r.created_at', 'DESC')->orderBy('r.id', 'DESC')->get()->getResultArray();
-        $photos = [];   // 리뷰 번호 → 사진 번호 목록
-        if ($reviews !== []) {
-            $rows = $db->table('review_photos')->select('id, review_id')->whereIn('review_id', array_column($reviews, 'id'))
-                ->orderBy('review_id')->orderBy('sort_order')->get()->getResultArray();
-            foreach ($rows as $photo) {
-                $photos[(int) $photo['review_id']][] = (int) $photo['id'];
-            }
-        }
+        $reviews     = $reviewRepository->shown($productId, ProductQuestions::LIST_LIMIT, ($reviewPage - 1) * ProductQuestions::LIST_LIMIT);
 
         // 8단계 Task 3: Q&A 한 쪽 (9단계 Task 3에서 ?qna_page=N)
         $qna = service('productQuestions')->forProduct($productId, $member === null ? null : (int) $member['id'], Pagination::page($this->request->getGet('qna_page')));
@@ -162,12 +140,12 @@ class Products extends BaseController
             'deal'            => $deal,
             'wished'          => $member !== null && service('wishlist')->among((int) $member['id'], [$productId]) !== [],
             'maxQuantity'     => Cart::limit((int) $product['stock'], $deal !== null),
-            'reviewTotal'     => (int) $stats['total'],
-            'reviewAverage'   => (float) $stats['average'],
+            'reviewTotal'     => $stats['total'],
+            'reviewAverage'   => $stats['average'],
             'reviews'         => $reviews,
             'reviewPage'      => $reviewPage,
             'reviewPages'     => $reviewPages,
-            'reviewPhotos'    => $photos,
+            'reviewPhotos'    => $reviewRepository->photos(array_column($reviews, 'id')),
             // 레거시 review_write.php가 등록 뒤 ?review=written#reviews로 보낸다 (10단계 Task 4)
             'reviewWritten'   => $this->getString('review') === 'written',
             'specs'           => $this->specRows((int) $product['category_id'], $productId),
@@ -277,7 +255,7 @@ class Products extends BaseController
         if ($member === null) {
             return redirect()->to('/login.php?return=' . rawurlencode("/products/{$productId}"), 303);
         }
-        $onSale = $productId > 0 && db_connect()->table('products')->where(['id' => $productId, 'status' => 'on_sale'])->countAllResults() > 0;
+        $onSale = $productId > 0 && service('productRepository')->isOnSale($productId);
         if (! $onSale) {
             return $this->shopNotFound('찾는 상품이 없습니다.', $this->shopLayoutData($member));
         }

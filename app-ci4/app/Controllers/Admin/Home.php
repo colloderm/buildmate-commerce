@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Repositories\ProductRepository;
 use App\Services\OrderStatus;
 use App\Services\Stats;
 use DateTimeImmutable;
@@ -21,9 +22,6 @@ use InvalidArgumentException;
  */
 class Home extends BaseController
 {
-    /** 재고가 이만큼 이하면 "곧 품절"로 보고 첫 화면에 센다 */
-    public const LOW_STOCK = 5;   // 상품 목록의 "재고 적음"(Task 5)도 이 값을 쓴다
-
     /**
      * 기간 바로 가기 [이름, 시작일(오늘 기준), 단위].
      * 1년·2년은 월별로 합친다(사용자 요청 2026-12-10). 첫 달이 잘리지 않게 1일에서 시작해 이번 달까지 12개월·24개월
@@ -69,9 +67,9 @@ class Home extends BaseController
                 ->countAllResults(),
             'lowStock' => $db->table('products')
                 ->where('status', 'on_sale')
-                ->where('stock <=', self::LOW_STOCK)
+                ->where('stock <=', ProductRepository::LOW_STOCK)
                 ->countAllResults(),
-            'lowStockLimit' => self::LOW_STOCK,
+            'lowStockLimit' => ProductRepository::LOW_STOCK,
             // 쇼핑몰에 보이는데 아직 답변이 없는 리뷰 (Task 10). 숨긴 리뷰는 고객이 보지 않으니 할 일에서 뺀다
             'unansweredReviews' => $db->table('reviews')->where('is_hidden', 0)->where('reply', null)->countAllResults(),
             // 답변 대기 상품 Q&A (8단계 Task 3). (answered_at, created_at) 인덱스만 읽는다

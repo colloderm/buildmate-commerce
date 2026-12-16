@@ -67,16 +67,14 @@ abstract class BaseController extends Controller
      */
     protected function shopLayoutData(?array $member): array
     {
-        $db = db_connect();
-
         // 로그인하면 지금 보던 주소로 돌아온다 (MemberFilter와 같은 방법으로 경로 + 쿼리를 만든다)
         $here  = '/' . ltrim($this->request->getPath(), '/');
         $query = $this->request->getUri()->getQuery();
 
         return [
             'member'     => $member,
-            'cartCount'  => $member === null ? 0 : $db->table('cart_items')->where('member_id', $member['id'])->countAllResults(),
-            'categories' => $db->table('categories')->select('id, slug, name')->orderBy('sort_order')->get()->getResultArray(),
+            'cartCount'  => $member === null ? 0 : service('memberRepository')->cartCount((int) $member['id']),
+            'categories' => service('productRepository')->categories(),
             'loginUrl'   => '/login.php?return=' . rawurlencode($query === '' ? $here : "{$here}?{$query}"),
         ];
     }
