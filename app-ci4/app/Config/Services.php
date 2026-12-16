@@ -7,13 +7,14 @@ use App\Repositories\MemberRepository;
 use App\Repositories\OrderRepository;
 use App\Repositories\ProductRepository;
 use App\Repositories\ReviewRepository;
+use App\Repositories\RuleRepository;
 use App\Services\AdminAccounts;
 use App\Services\AdminActivity;
 use App\Services\AdminAuth;
 use App\Services\Checkout;
 use App\Services\CompareList;
 use App\Services\Compatibility\CompatibilityChecker;
-use App\Services\Compatibility\RuleRepository;
+use App\Services\Compatibility\RuleCatalog;
 use App\Services\Builds;
 use App\Services\PcBuilder;
 use App\Services\DealCatalog;
@@ -21,7 +22,9 @@ use App\Services\EventLog;
 use App\Services\Stats;
 use App\Services\OrderCancellation;
 use App\Services\Payment\MockPaymentGateway;
+use App\Services\Payment\PaymentGateway;
 use App\Services\PointAdjustment;
+use App\Services\PointLedger;
 use App\Services\PriceHistory;
 use App\Services\ProductCatalog;
 use App\Services\ProductImport;
@@ -32,6 +35,7 @@ use App\Services\ProductQuestions;
 use App\Services\ProductSpecs;
 use App\Services\ReviewModeration;
 use App\Services\StockAdjustment;
+use App\Services\StockReservation;
 use App\Services\Wishlist;
 use BuildMate\Shared\Cart;
 use BuildMate\Shared\Db;
@@ -89,7 +93,7 @@ class Services extends BaseService
     /**
      * 주문 생성·결제 서비스 (3단계 Task 5). 사용: service('checkout')
      *
-     * 주문서 컨트롤러와 모의 결제창 컨트롤러가 같은 방법으로 꺼내 쓴다. PG는 모의 PG만 있다 (실제 PG 연동은 범위 밖).
+     * 주문서 컨트롤러와 모의 결제창 컨트롤러가 같은 방법으로 꺼내 쓴다.
      */
     public static function checkout(bool $getShared = true): Checkout
     {
@@ -97,12 +101,19 @@ class Services extends BaseService
             return static::getSharedInstance('checkout');
         }
 
-        return new Checkout(db_connect(), new MockPaymentGateway(), static::specialDeals());
+        return new Checkout(
+            db_connect(),
+            static::paymentGateway(),
+            static::specialDeals(),
+            static::stockReservation(),
+            static::pointLedger(),
+            static::eventLog(),
+        );
     }
 
     /**
      * 주문 상품 부분 취소·구매 확정 (3단계 Task 7). 사용: service('orders')
-     * 취소 환불은 결제를 승인한 것과 같은 모의 PG로 보낸다.
+     * 취소 환불은 결제를 승인한 것과 같은 PG(paymentGateway)로 보낸다.
      */
     public static function orders(bool $getShared = true): OrderCancellation
     {
@@ -110,7 +121,43 @@ class Services extends BaseService
             return static::getSharedInstance('orders');
         }
 
-        return new OrderCancellation(db_connect(), new MockPaymentGateway());
+        return new OrderCancellation(
+            db_connect(),
+            static::paymentGateway(),
+            static::pointLedger(),
+            static::stockReservation(),
+            static::adminActivity(),
+        );
+    }
+
+    /** 결제사(PG) 연결 (13단계 Task 3). 사용: service('paymentGateway'). 모의 PG만 있다(실제 연동은 범위 밖): PG를 바꾸면 여기 한 곳만 고친다 */
+    public static function paymentGateway(bool $getShared = true): PaymentGateway
+    {
+        if ($getShared) {
+            return static::getSharedInstance('paymentGateway');
+        }
+
+        return new MockPaymentGateway();
+    }
+
+    /** 재고 선점 (3단계 Task 2, 13단계 Task 3에서 서비스로). 사용: service('stockReservation') */
+    public static function stockReservation(bool $getShared = true): StockReservation
+    {
+        if ($getShared) {
+            return static::getSharedInstance('stockReservation');
+        }
+
+        return new StockReservation(db_connect());
+    }
+
+    /** 적립금 원장 (3단계 Task 3, 13단계 Task 3에서 서비스로). 사용: service('pointLedger') */
+    public static function pointLedger(bool $getShared = true): PointLedger
+    {
+        if ($getShared) {
+            return static::getSharedInstance('pointLedger');
+        }
+
+        return new PointLedger(db_connect());
     }
 
     /** 화면에 보여 줄 주문 읽기 (13단계 Task 1). 사용: service('orderRepository') */
@@ -263,7 +310,7 @@ class Services extends BaseService
             return static::getSharedInstance('pointAdjustment');
         }
 
-        return new PointAdjustment(db_connect(), static::adminActivity());
+        return new PointAdjustment(db_connect(), static::adminActivity(), static::pointLedger());
     }
 
     /** 관리자 리뷰 숨김·다시 보이기·답변 (4단계 Task 10): 리뷰 줄 잠금 + 작업 로그. 사용: service('reviewModeration') */
@@ -329,14 +376,24 @@ class Services extends BaseService
         return new CompareList(db_connect(), static::productSpecs());
     }
 
-    /** 호환성 규칙 읽기·추가·수정 + 작업 로그 (5단계 Task 8). 사용: service('ruleRepository') */
+    /** 호환성 규칙 읽기 (5단계 Task 8). 사용: service('ruleRepository') */
     public static function ruleRepository(bool $getShared = true): RuleRepository
     {
         if ($getShared) {
             return static::getSharedInstance('ruleRepository');
         }
 
-        return new RuleRepository(db_connect(), static::adminActivity());
+        return new RuleRepository(db_connect());
+    }
+
+    /** 호환성 규칙 추가·수정 + 작업 로그 (13단계 Task 3에서 읽기와 나눔). 사용: service('ruleCatalog') */
+    public static function ruleCatalog(bool $getShared = true): RuleCatalog
+    {
+        if ($getShared) {
+            return static::getSharedInstance('ruleCatalog');
+        }
+
+        return new RuleCatalog(db_connect(), static::adminActivity(), static::ruleRepository());
     }
 
     /** 견적 부품의 호환성 검사 (5단계 Task 8, 견적 화면은 Task 9). 사용: service('compatibilityChecker') */

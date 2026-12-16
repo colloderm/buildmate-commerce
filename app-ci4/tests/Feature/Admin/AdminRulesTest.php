@@ -5,7 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Database\Seeds\CatalogSeeder;
 use App\Database\Seeds\RuleSeeder;
 use App\Database\Seeds\SpecSeeder;
-use App\Services\Compatibility\RuleRepository;
+use App\Services\Compatibility\RuleCatalog;
 use BuildMate\Shared\Db;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Test\CIUnitTestCase;
@@ -132,7 +132,7 @@ final class AdminRulesTest extends CIUnitTestCase
         $this->loginAs('operator');
         $rule = $this->powerRule();
 
-        $result = $this->send("/admin/rules/{$rule['id']}", RuleRepository::formValues($rule, ['margin' => '1.5']));
+        $result = $this->send("/admin/rules/{$rule['id']}", RuleCatalog::formValues($rule, ['margin' => '1.5']));
 
         $result->assertStatus(303);
         $this->assertSame("/admin/rules/{$rule['id']}", parse_url($result->getRedirectUrl(), PHP_URL_PATH));
@@ -144,7 +144,7 @@ final class AdminRulesTest extends CIUnitTestCase
         $this->loginAs('operator');
         $rule = $this->powerRule();
 
-        $result = $this->send("/admin/rules/{$rule['id']}", RuleRepository::formValues($rule, ['margin' => '9']));
+        $result = $this->send("/admin/rules/{$rule['id']}", RuleCatalog::formValues($rule, ['margin' => '9']));
 
         $result->assertStatus(422);
         $body = $this->body($result);
@@ -162,7 +162,7 @@ final class AdminRulesTest extends CIUnitTestCase
         $this->assertStringContainsString('<fieldset disabled', $body);
         $this->assertStringNotContainsString('>저장</button>', $body);
 
-        $this->send("/admin/rules/{$rule['id']}", RuleRepository::formValues($rule, ['margin' => '1.5']))->assertStatus(403);
+        $this->send("/admin/rules/{$rule['id']}", RuleCatalog::formValues($rule, ['margin' => '1.5']))->assertStatus(403);
         $this->assertSame(130, $this->powerRule()['margin_percent']);
     }
 
@@ -234,7 +234,7 @@ final class AdminRulesTest extends CIUnitTestCase
     {
         $this->loginAs('owner');
         $rule = $this->powerRule();
-        $this->send("/admin/rules/{$rule['id']}", RuleRepository::formValues($rule, ['margin' => '1.5']));
+        $this->send("/admin/rules/{$rule['id']}", RuleCatalog::formValues($rule, ['margin' => '1.5']));
 
         $body = $this->body($this->get('/admin/logs'));
 

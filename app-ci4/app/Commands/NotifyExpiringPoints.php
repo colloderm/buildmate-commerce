@@ -2,7 +2,6 @@
 
 namespace App\Commands;
 
-use App\Services\Mail\FileMailer;
 use App\Services\PointExpiryNotice;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
@@ -23,7 +22,7 @@ class NotifyExpiringPoints extends BaseCommand
 
     public function run(array $params)
     {
-        $result = (new PointExpiryNotice(db_connect(), new FileMailer(WRITEPATH . 'mail')))->send();
+        $result = (new PointExpiryNotice(db_connect(), service('mailer')))->send();
 
         CLI::write("안내 메일: 회원 {$result['members']}명, 적립 {$result['lots']}건 (보관함: writable/mail/)");
     }

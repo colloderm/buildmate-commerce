@@ -3,8 +3,6 @@
 namespace App\Controllers;
 
 use App\Services\CheckoutRejected;
-use App\Services\PointLedger;
-use App\Services\StockReservation;
 use CodeIgniter\HTTP\RedirectResponse;
 
 /**
@@ -123,50 +121,24 @@ class Checkout extends BaseController
     {
         helper('member');
         $member = current_member();
-        $db     = db_connect();
 
-        // 장바구니 줄 + 판매 가격(특가 반영) + 주문할 수 없는 이유. placeOrder와 같은 계산을 쓴다 (화면 금액 = 결제 금액)
-        $cart = service('checkout')->cartLines((int) $member['id']);
+        // 재고를 잡고 살 수 있는 것과 없는 것을 나눈다. 가격은 placeOrder와 같은 계산 (화면 금액 = 결제 금액)
+        $sheet = service('checkout')->reserveCart((int) $member['id']);
 
-        if ($cart === []) {
+        if ($sheet['items'] === [] && $sheet['blocked'] === []) {
             // 주문할 것이 없다. 장바구니 화면이 "비어 있습니다" 안내를 보여 준다
             return redirect()->to('/cart.php');
         }
 
-        $reservations = new StockReservation($db);
-        $items        = [];   // 선점에 성공한 상품 = 이번 주문에 들어갈 상품
-        $blocked      = [];   // 주문할 수 없는 상품과 이유
-
-        foreach ($cart as $row) {
-            if ($row['issue'] !== null) {
-                $blocked[] = $row;
-
-                continue;
-            }
-
-            $reservationId = $reservations->reserve((int) $member['id'], $row['product_id'], $row['quantity'], $row['deal']['id'] ?? null);
-            if ($reservationId === null) {
-                // 위에서 판단한 뒤 이 순간에 다른 고객이 먼저 잡았거나 다른 탭에서 샀다: 다시 읽어 지금 이유를 보여 준다
-                $latest    = array_column(service('checkout')->cartLines((int) $member['id']), 'issue', 'product_id');
-                $blocked[] = ['issue' => $latest[$row['product_id']] ?? '재고를 확보하지 못했습니다. 주문서를 다시 열어 주세요.'] + $row;
-
-                continue;
-            }
-
-            $expiresAt = $db->table('stock_reservations')->select('expires_at')->where('id', $reservationId)->get()->getRow()->expires_at;
-            $items[]   = $row + ['line_total' => $row['unit_price'] * $row['quantity'], 'expires_at' => $expiresAt];
-        }
-
-        $phone = $db->table('members')->select('phone')->where('id', $member['id'])->get()->getRow()->phone;
+        $phone = service('memberRepository')->phone((int) $member['id']);
 
         return view('checkout/form', $this->shopLayoutData($member) + [
             'pageTitle'    => '주문서',
-            'items'        => $items,
-            'blocked'      => $blocked,
-            'itemsTotal'   => array_sum(array_column($items, 'line_total')),
-            // 가장 먼저 풀리는 선점 시각: 이때까지 결제해야 모든 상품이 확보된 채로 주문된다
-            'holdUntil'    => $items === [] ? null : min(array_column($items, 'expires_at')),
-            'pointBalance' => (new PointLedger($db))->balance((int) $member['id']),
+            'items'        => $sheet['items'],
+            'blocked'      => $sheet['blocked'],
+            'itemsTotal'   => array_sum(array_column($sheet['items'], 'line_total')),
+            'holdUntil'    => $sheet['hold_until'],
+            'pointBalance' => service('pointLedger')->balance((int) $member['id']),
             // 중복 결제 방지 키 (확정된 값: 무작위 32바이트). 같은 주문서에서 두 번 보내도 주문은 1건 (Task 5가 검사)
             'orderKey'     => bin2hex(random_bytes(32)),
             'receiver'     => ['name' => $member['name'], 'phone' => (string) $phone, 'address' => self::SAMPLE_ADDRESS],

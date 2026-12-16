@@ -248,6 +248,12 @@ final class StockReservation
         return array_map('intval', array_column($rows, 'held', 'product_id'));
     }
 
+    /** 선점이 풀리는 시각. reserve()가 준 번호로 부른다 (다시 쓴 선점이면 처음 잡은 시각 기준이라 지금 + 30분이 아니다) */
+    public function expiresAt(int $reservationId): string
+    {
+        return $this->db->table('stock_reservations')->select('expires_at')->where('id', $reservationId)->get()->getRow()->expires_at;
+    }
+
     /** 회원·상품의 잡는 중인 선점 (없으면 null) */
     private function activeReservation(int $memberId, int $productId): ?array
     {

@@ -24,13 +24,11 @@ final class PointAdjustment
     public const MAX_GRANT  = 100_000;   // "10000"을 "100000"으로 치는 실수 정도는 막는다. 더 큰 보상은 나눠서 (작업 로그에 각각 남음)
     public const MAX_REASON = 200;       // 재고 변경·주문 취소 사유와 같다
 
-    private readonly PointLedger $ledger;
-
     public function __construct(
         private readonly BaseConnection $db,
         private readonly AdminActivity $activity,
+        private readonly PointLedger $ledger,
     ) {
-        $this->ledger = new PointLedger($db);
     }
 
     /**
