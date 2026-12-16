@@ -79,21 +79,21 @@ PC 부품·IT·가전을 직접 판매하는 전문몰과 관리자 페이지입
 flowchart TD
     V["방문자"] -- "HTTPS 고정 주소" --> T
     DEV["개발자 PC"] -- "localhost" --> W2 & W3
-    DEV -- "PR" --> GA["GitHub Actions<br/>같은 구성을 빈 DB로 띄워<br/>테스트·검증·이관 비교"]
+    DEV -- "PR" --> GA["GitHub Actions<br/>같은 구성을<br/>빈 DB로 띄워<br/>테스트·검증<br/>이관 비교"]
 
     subgraph DC["Docker Compose · 내 PC"]
         T["Tailscale Funnel"] --> W1
         subgraph WEB["nginx 1.27 · 같은 코드, 문 3개"]
             W1["시연 8081<br/>운영 모드"]
             W2["개발 8080<br/>디버그 도구"]
-            W3["성능 측정 8082<br/>운영 모드, PC 안에서만"]
+            W3["성능 측정 8082<br/>운영 모드<br/>PC 안에서만"]
         end
-        P["PHP 8.4-FPM<br/>CodeIgniter 4 + 레거시 PHP"]
-        SC["scheduler<br/>재고 선점 풀기·적립금 소멸과 안내<br/>일별 집계·시연 초기화"]
+        P["PHP 8.4-FPM<br/>CodeIgniter 4<br/>레거시 PHP"]
+        SC["scheduler<br/>재고 선점 풀기<br/>적립금 소멸·안내<br/>일별 집계<br/>시연 DB 초기화"]
         subgraph DB["MySQL 8.4"]
-            D1[("시연 DB<br/>매일 다시 만듦")]
+            D1[("시연 DB<br/>매일 새로 만듦")]
             D2[("개발 DB")]
-            D3[("측정 DB<br/>측정할 때만 만듦")]
+            D3[("측정 DB<br/>필요할 때만")]
         end
         W1 & W2 & W3 --> P
         P -- "시연 문" --> D1
@@ -252,6 +252,7 @@ erDiagram
 
 ```mermaid
 erDiagram
+    direction LR
     categories ||--o{ products : "분류"
     categories ||--o{ spec_attributes : "분류마다 항목"
     spec_attributes ||--o{ spec_options : "고르는 값"
@@ -322,6 +323,7 @@ erDiagram
 
 ```mermaid
 erDiagram
+    direction LR
     members ||--o{ auth_tokens : "로그인"
     members ||--o{ cart_items : "장바구니"
     products ||--o{ cart_items : "담은 상품"
@@ -398,6 +400,7 @@ erDiagram
 
 ```mermaid
 erDiagram
+    direction LR
     admins |o--o{ admin_action_logs : "한 일"
     admins |o--o{ point_entries : "지급, 회수"
     admins |o--o{ reviews : "답변"
@@ -435,7 +438,7 @@ erDiagram
     }
 ```
 
-- 아래 세 표는 일부러 외래 키로 잇지 않았습니다. `events`는 기록이 회원·상품 정리를 막지 않게([결정 기록 007](docs/decisions/007-event-log.md)), `login_attempts`는 가입하지 않은 이메일도 똑같이 세어 가입 여부가 드러나지 않게, `stats_daily`는 다시 계산할 수 있는 날짜별 합계라서입니다.
+- `events`, `login_attempts`, `stats_daily`는 일부러 외래 키로 잇지 않았습니다. `events`는 기록이 회원·상품 정리를 막지 않게([결정 기록 007](docs/decisions/007-event-log.md)), `login_attempts`는 가입하지 않은 이메일도 똑같이 세어 가입 여부가 드러나지 않게, `stats_daily`는 다시 계산할 수 있는 날짜별 합계라서입니다.
 
 </details>
 
