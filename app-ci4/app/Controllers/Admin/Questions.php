@@ -3,11 +3,9 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
-use App\Libraries\Like;
 use App\Libraries\Masking;
 use App\Libraries\Pagination;
 use App\Services\AdminActionRejected;
-use CodeIgniter\Database\BaseBuilder;
 use CodeIgniter\HTTP\RedirectResponse;
 use Config\AdminPermissions;
 
@@ -76,42 +74,8 @@ class Questions extends BaseController
             'q'          => $get('q'),
         ];
         $page = Pagination::page($input['page'] ?? null);
-        $db   = db_connect();
 
-        // 세기·건너뛰기는 질문 표만 보고 번호를 찾은 뒤, 보여 줄 50건만 상품·회원을 붙인다 (리뷰 목록과 같은 방식)
-        $find = $db->table('product_questions q')->select('q.id');
-        if ($filters['state'] === 'waiting') {
-            $find->where('q.answered_at', null);
-        } elseif ($filters['state'] === 'done') {
-            $find->where('q.answered_at IS NOT NULL', null, false);
-        }
-        if ($filters['visibility'] !== '') {
-            $find->where('q.is_private', $filters['visibility'] === 'private' ? 1 : 0);
-        }
-        if ($filters['days'] > 0) {
-            $find->where('q.created_at >=', date('Y-m-d H:i:s', strtotime("-{$filters['days']} days")));
-        }
-        if ($filters['q'] !== '') {
-            // 상품 이름·브랜드 어디에나 / 질문 내용 어디에나 / 회원 이메일 앞부분. %·_는 글자 그대로 (Like::literal)
-            // shortcut: 질문 내용은 LIKE '%…%'로 훑는다. 기간·상태로 먼저 좁히고, 질문이 수십만 건이 되면 전문 검색을 붙인다
-            $literal = Like::literal($filters['q']);
-            $find->groupStart()
-                ->whereIn('q.product_id', static fn (BaseBuilder $products): BaseBuilder => $products->select('p.id')->from('products p')
-                    ->like('p.name', $literal)->orLike('p.brand', $literal))
-                ->orLike('q.content', $literal)
-                ->orWhereIn('q.member_id', static fn (BaseBuilder $members): BaseBuilder => $members->select('m.id')->from('members m')
-                    ->like('m.email', $literal, 'after'))
-                ->groupEnd();
-        }
-        $total = $find->countAllResults(false);
-        $ids   = array_column($find->orderBy('q.id', 'DESC')->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)->get()->getResultArray(), 'id');
-
-        $questions = $ids === [] ? [] : $db->table('product_questions q')
-            ->select('q.id, q.content, q.is_private, q.answer, q.answered_at, q.created_at, p.id AS product_id, p.brand, p.name AS product_name, m.name AS author, a.name AS answerer')
-            ->join('products p', 'p.id = q.product_id')
-            ->join('members m', 'm.id = q.member_id')
-            ->join('admins a', 'a.id = q.answered_by', 'left')
-            ->whereIn('q.id', $ids)->orderBy('q.id', 'DESC')->get()->getResultArray();
+        ['total' => $total, 'rows' => $questions] = service('questionRepository')->search($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE);
 
         $role = service('adminAuth')->current()['role'];
         if (! AdminPermissions::allows($role, 'orders.export')) {

@@ -129,4 +129,10 @@ final class ReviewRepository
     {
         return $this->db->table('review_photos')->select('file_name, mime')->where('id', $id)->get()->getRowArray();
     }
+
+    /** 쇼핑몰에 보이는데 아직 답변이 없는 리뷰 수 (관리자 첫 화면). 숨긴 리뷰는 고객이 보지 않으니 할 일에서 뺀다 */
+    public function unansweredCount(): int
+    {
+        return (int) $this->db->table('reviews')->where('is_hidden', 0)->where('reply', null)->countAllResults();
+    }
 }

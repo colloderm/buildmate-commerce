@@ -77,73 +77,25 @@ class Logs extends BaseController
         $action  = isset(self::ACTIONS[$action]) ? $action : '';
         $page    = Pagination::page($this->request->getGet('page'));
 
-        $db = db_connect();
+        $repository = service('adminRepository');
         // 관리자 수는 많지 않아 한 번에 읽는다: 필터 선택 상자 + 로그의 "누가"·"대상" 이름에 함께 쓴다
-        $admins = array_column(
-            $db->table('admins')->select('id, name, email')->orderBy('id')->get()->getResultArray(),
-            null,
-            'id',
+        $admins = array_column($repository->all(), null, 'id');
+
+        ['total' => $total, 'rows' => $rows] = $repository->logs(
+            ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d'), 'admin' => $adminId, 'action' => $action],
+            self::PER_PAGE,
+            ($page - 1) * self::PER_PAGE,
         );
-
-        $builder = $db->table('admin_action_logs')
-            ->where('created_at >=', $from->format('Y-m-d 00:00:00'))
-            ->where('created_at <', $to->modify('+1 day')->format('Y-m-d 00:00:00'));   // 끝 날짜 하루 전체 포함
-        if ($adminId > 0) {
-            $builder->where('admin_id', $adminId);
-        }
-        if ($action !== '') {
-            $builder->where('action', $action);
-        }
-
-        $total = $builder->countAllResults(false);   // false: 조건을 지우지 않고 아래 목록 조회에 그대로 쓴다
-        $rows  = $builder->orderBy('id', 'DESC')
-            ->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)
-            ->get()->getResultArray();
-
-        // 대상 이름은 이 페이지에 나온 것만 한 번에 읽는다: 주문 상품 "주문번호 · 상품명"(Task 4), 상품 "브랜드 이름"(Task 5)
-        $idsOf  = static fn (string $type): array => array_column(array_filter($rows, static fn (array $r): bool => $r['target_type'] === $type), 'target_id');
-        $labels = [];
-        if (($itemIds = $idsOf('order_item')) !== []) {
-            foreach ($db->table('order_items oi')->select('oi.id, o.order_no, oi.product_name')
-                ->join('orders o', 'o.id = oi.order_id')->whereIn('oi.id', $itemIds)->get()->getResultArray() as $item) {
-                $labels["order_item:{$item['id']}"] = "{$item['order_no']} · {$item['product_name']}";
-            }
-        }
-        if (($productIds = $idsOf('product')) !== []) {
-            foreach ($db->table('products')->select('id, brand, name')->whereIn('id', $productIds)->get()->getResultArray() as $product) {
-                $labels["product:{$product['id']}"] = "{$product['brand']} {$product['name']}";
-            }
-        }
-        if (($memberIds = $idsOf('member')) !== []) {   // 회원(Task 9 적립금): "회원 #번호 이름". 작업 로그는 대표만 보므로 가리지 않는다
-            foreach ($db->table('members')->select('id, name')->whereIn('id', $memberIds)->get()->getResultArray() as $member) {
-                $labels["member:{$member['id']}"] = "회원 #{$member['id']} {$member['name']}";
-            }
-        }
-        if (($reviewIds = $idsOf('review')) !== []) {   // 리뷰(Task 10) "리뷰 #번호 · 브랜드 이름"
-            foreach ($db->table('reviews r')->select('r.id, p.brand, p.name')->join('products p', 'p.id = r.product_id')
-                ->whereIn('r.id', $reviewIds)->get()->getResultArray() as $review) {
-                $labels["review:{$review['id']}"] = "리뷰 #{$review['id']} · {$review['brand']} {$review['name']}";
-            }
-        }
-        if (($questionIds = $idsOf('question')) !== []) {   // 상품 Q&A(8단계 Task 3) "질문 #번호 · 브랜드 이름"
-            foreach ($db->table('product_questions q')->select('q.id, p.brand, p.name')->join('products p', 'p.id = q.product_id')
-                ->whereIn('q.id', $questionIds)->get()->getResultArray() as $question) {
-                $labels["question:{$question['id']}"] = "질문 #{$question['id']} · {$question['brand']} {$question['name']}";
-            }
-        }
-        if (($dealIds = $idsOf('deal')) !== []) {   // 특가(Task 8) "특가 #번호 · 브랜드 이름". 취소해 지운 특가는 target()이 처리
-            foreach ($db->table('special_deals d')->select('d.id, p.brand, p.name')->join('products p', 'p.id = d.product_id')
-                ->whereIn('d.id', $dealIds)->get()->getResultArray() as $deal) {
-                $labels["deal:{$deal['id']}"] = "특가 #{$deal['id']} · {$deal['brand']} {$deal['name']}";
-            }
-        }
+        $labels = $repository->targetLabels($rows);
+        // 호환성 규칙(5단계 Task 8)의 이름은 스펙 항목으로 만드는 글자라 RuleRepository만 안다. 규칙 로그가 있을 때만, 모든 규칙을 한 번에
+        $rules = in_array('rule', array_column($rows, 'target_type'), true) ? array_column(service('ruleRepository')->all(), 'name', 'id') : [];
 
         $logs = array_map(static fn (array $row): array => [
             'id'      => (int) $row['id'],
             'at'      => substr($row['created_at'], 0, 16),
             'actor'   => $row['admin_id'] === null ? null : ($admins[$row['admin_id']]['name'] ?? '#' . $row['admin_id']),
             'action'  => self::ACTIONS[$row['action']] ?? $row['action'],
-            'target'  => $labels["{$row['target_type']}:{$row['target_id']}"] ?? self::target($row, $admins),
+            'target'  => $labels["{$row['target_type']}:{$row['target_id']}"] ?? self::target($row, $admins, $rules),
             'changes' => self::changes($row),
             'ip'      => $row['ip'],
         ], $rows);
@@ -174,17 +126,16 @@ class Logs extends BaseController
         return $date !== false && $date->format('Y-m-d') === $value ? $date : null;
     }
 
-    private static function target(array $row, array $admins): string
+    /** 이름표(targetLabels)가 없는 대상의 글자. $rules = 규칙 번호 → 이름 */
+    private static function target(array $row, array $admins, array $rules): string
     {
         if ($row['target_type'] === 'admin' && isset($admins[$row['target_id']])) {
             $target = $admins[$row['target_id']];
 
             return "{$target['name']} ({$target['email']})";
         }
-        if ($row['target_type'] === 'rule') {   // 호환성 규칙(5단계 Task 8): 규칙은 지우지 않으므로 지금 이름으로
-            $rule = service('ruleRepository')->find((int) $row['target_id']);
-
-            return '규칙 #' . $row['target_id'] . ($rule === null ? '' : ' · ' . $rule['name']);
+        if ($row['target_type'] === 'rule') {   // 규칙은 지우지 않으므로 지금 이름으로
+            return '규칙 #' . $row['target_id'] . (isset($rules[$row['target_id']]) ? ' · ' . $rules[$row['target_id']] : '');
         }
         if ($row['target_type'] === 'deal') {
             return '특가 #' . $row['target_id'] . ' (취소해 지움)';   // 위 이름 찾기에 없으면 지워진 특가뿐이다

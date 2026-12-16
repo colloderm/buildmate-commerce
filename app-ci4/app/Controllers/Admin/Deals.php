@@ -36,25 +36,7 @@ class Deals extends BaseController
         $page      = Pagination::page($this->request->getGet('page'));
         $now       = date('Y-m-d H:i:s');
 
-        // 팔린 수 = 이 특가로 결제까지 끝난 선점 수 (SpecialDeals::purchasedBy와 같은 기준: consumed)
-        $builder = db_connect()->table('special_deals d')
-            ->select('d.id, d.product_id, d.deal_price, d.starts_at, d.ends_at, p.brand, p.name, p.price')
-            ->select("(SELECT COUNT(*) FROM stock_reservations r WHERE r.deal_id = d.id AND r.status = 'consumed') AS sold", false)
-            ->join('products p', 'p.id = d.product_id');
-        match ($state) {   // 상태 경계는 DealCatalog::state·SpecialDeals::active와 같다 (시작 ≤ 지금 < 끝)
-            'upcoming' => $builder->where('d.starts_at >', $now),
-            'active'   => $builder->where('d.starts_at <=', $now)->where('d.ends_at >', $now),
-            'ended'    => $builder->where('d.ends_at <=', $now),
-            default    => null,
-        };
-        if ($productId > 0) {
-            $builder->where('d.product_id', $productId);
-        }
-
-        $total = $builder->countAllResults(false);
-        $deals = $builder->orderBy('d.starts_at', 'DESC')->orderBy('d.id', 'DESC')
-            ->limit(self::PER_PAGE, ($page - 1) * self::PER_PAGE)
-            ->get()->getResultArray();
+        ['total' => $total, 'rows' => $deals] = service('dealRepository')->search($state, $productId, $now, self::PER_PAGE, ($page - 1) * self::PER_PAGE);
         foreach ($deals as &$deal) {
             $deal['state'] = DealCatalog::state($deal, $now);
         }
@@ -160,9 +142,7 @@ class Deals extends BaseController
         $now = date('Y-m-d H:i:s');
 
         // 이 상품의 다른 특가 (진행 중·예정만): 기간을 겹치지 않게 고르도록 옆에 보여 준다
-        $others = db_connect()->table('special_deals')->select('id, deal_price, starts_at, ends_at')
-            ->where('product_id', $product['id'])->where('ends_at >', $now)
-            ->where('id !=', $deal['id'] ?? 0)->orderBy('starts_at')->get()->getResultArray();
+        $others = service('dealRepository')->openOf($product['id'], $now, (int) ($deal['id'] ?? 0));
 
         return view('admin/deals/form', [
             'pageTitle' => $deal === null ? '특가 만들기' : '특가',
@@ -227,19 +207,13 @@ class Deals extends BaseController
 
     private function findDeal(int $id): array
     {
-        $row = db_connect()->table('special_deals')->select('id, product_id, deal_price, starts_at, ends_at, created_at')
-            ->where('id', $id)->get()->getRowArray();
-        if ($row === null) {
-            throw PageNotFoundException::forPageNotFound('없는 특가입니다.');
-        }
-
-        return $row;
+        return service('dealRepository')->find($id) ?? throw PageNotFoundException::forPageNotFound('없는 특가입니다.');
     }
 
     /** @return array{id: int, label: string, price: int, status: string}|null 없으면 404 ($orFail=false면 null) */
     private function findProduct(int $id, bool $orFail = true): ?array
     {
-        $row = $id > 0 ? db_connect()->table('products')->select('id, brand, name, price, status')->where('id', $id)->get()->getRowArray() : null;
+        $row = $id > 0 ? service('productRepository')->find($id) : null;
         if ($row === null) {
             if ($orFail) {
                 throw PageNotFoundException::forPageNotFound('없는 상품입니다. 상품 번호를 확인하세요.');

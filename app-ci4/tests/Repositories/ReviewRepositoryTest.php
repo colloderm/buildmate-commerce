@@ -133,4 +133,14 @@ final class ReviewRepositoryTest extends CIUnitTestCase
         $this->assertSame(['BM-1', '홍길동'], [$this->reviews->find($hidden)['order_no'], $this->reviews->find($hidden)['author']]);
         $this->assertNull($this->reviews->find($hidden + 99));
     }
+
+    /** 첫 화면 "답변 없는 리뷰": 숨긴 리뷰는 할 일이 아니다 */
+    public function test_unanswered_count_skips_answered_and_hidden_reviews(): void
+    {
+        $this->review(5);
+        $this->review(1, hidden: true);
+        $this->database->table('reviews')->where('id', $this->review(4))->update(['reply' => '감사합니다']);
+
+        $this->assertSame(1, $this->reviews->unansweredCount());
+    }
 }

@@ -326,4 +326,10 @@ final class OrderRepository
 
         return $orders;
     }
+
+    /** 배송을 시작해야 하는 주문 상품 수 (관리자 첫 화면). 상태 검색의 AWAITING과 같은 기준 */
+    public function awaitingCount(): int
+    {
+        return (int) $this->db->table('order_items')->whereIn('status', [OrderStatus::PAID, OrderStatus::PREPARING])->countAllResults();
+    }
 }

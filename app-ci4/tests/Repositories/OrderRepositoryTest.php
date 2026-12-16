@@ -175,4 +175,12 @@ final class OrderRepositoryTest extends CIUnitTestCase
         $this->assertSame([], $this->orders->history([]));
         $this->assertSame([], $this->orders->reviewedItemIds([]));
     }
+
+    /** 첫 화면 "배송을 시작할 주문 상품": 결제완료 + 상품준비중, 주문이 아니라 상품 줄로 센다 */
+    public function test_awaiting_count_is_paid_and_preparing_items(): void
+    {
+        $this->order('BM-1', [['A', 'paid'], ['B', 'preparing'], ['C', 'shipping'], ['D', 'pending_payment'], ['E', 'cancelled']]);
+
+        $this->assertSame(2, $this->orders->awaitingCount());
+    }
 }
