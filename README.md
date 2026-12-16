@@ -57,6 +57,7 @@ PC 부품·IT·가전을 직접 판매하는 전문몰과 관리자 페이지입
 
 **동시성** ([측정 기록](docs/results/2026-12-concurrency.md)): 재고 100개 특가에 회원 1,000명이 동시에 주문서를 열고 끝까지 결제(앞의 50명은 두 탭에서 동시에)
 → 3회 모두 재고를 잡은 사람 정확히 100명, 한 회원 최대 승인 1건, 남은 재고 + 잡는 중 + 팔림 = 100, **규칙 위반 0건**.
+요청마다 여는 DB 연결을 3개에서 2개로 줄여, 이때 쓰는 최대 연결이 147개에서 100개가 됐습니다(MySQL 한도 151).
 
 **성능** ([측정 기록](docs/results/2026-12-performance.md)): 주문 100만 건·이벤트 912만 건 시뮬레이션 측정 DB에서 느린 곳을 재고 고쳤습니다.
 
@@ -68,7 +69,7 @@ PC 부품·IT·가전을 직접 판매하는 전문몰과 관리자 페이지입
 | PC 견적 빈 화면 | 0.73초 · 7,382KB | **0.09초 · 12KB** | 칸마다 4만 8천 개 선택 상자 → 검색해 고르는 목록 |
 | 관리자 리뷰 10만 건 1,500쪽 | 0.69초 | **0.10초** | 번호 먼저 찾기 |
 
-**검증**: 패키지 보안 권고 확인(composer audit), 정적 분석(PHPStan 5단계), phpunit 751개, 실제 HTTP로 흐름을 따라가는 검증 스크립트 6개, 이관 비교 3개를 PR마다 GitHub Actions가 빈 DB에서 돌립니다(6~8분).
+**검증**: 패키지 보안 권고 확인(composer audit), 정적 분석(PHPStan 5단계), phpunit 798개, 실제 HTTP로 흐름을 따라가는 검증 스크립트 6개, 이관 비교 3개를 PR마다 GitHub Actions가 빈 DB에서 돌립니다(6~8분).
 재고·적립금·주문 상태·결제·호환성 검사는 테스트를 먼저 쓰고 만들었습니다.
 
 ## 구조
@@ -123,6 +124,29 @@ flowchart TD
 
 - 두 시스템은 같은 DB를 쓰고, 스키마는 CI4 마이그레이션에서만 바꿉니다. 양쪽이 같아야 하는 규칙(로그인, 담기, 가격)은 프레임워크에 기대지 않는 `shared/src` 클래스 하나를 같이 씁니다.
 - 레거시는 일부러 절차형(include, 중복)으로 두었지만 보안 구멍은 만들지 않았습니다: SQL 바인딩, 출력 이스케이프, POST + CSRF, `password_hash`.
+
+### 코드 구조와 패턴
+
+```mermaid
+flowchart TD
+    R["요청"] --> F["필터<br/>로그인·권한·CSRF"]
+    F --> C["컨트롤러 25개<br/>입력 정리·화면 고르기"]
+    C -- "규칙이 있는 변경" --> S["서비스<br/>결제·재고·적립금<br/>트랜잭션·작업 로그"]
+    C -- "화면에 보여 줄 읽기" --> P["Repository 8개<br/>읽기만"]
+    S --> D[("MySQL 8.4")]
+    P --> D
+    C --> V["화면 파일<br/>이스케이프해 출력"]
+```
+
+| 쓴 것 | 어떻게 |
+|---|---|
+| MVC + Repository | 컨트롤러와 화면 파일의 DB 호출 0개. 화면용 읽기는 [Repository 8개](app-ci4/app/Repositories)로 옮겼습니다(전에는 컨트롤러 15개가 직접 조회). 예: [주문 조회](app-ci4/app/Repositories/OrderRepository.php) |
+| 의존성 주입 | 서비스는 필요한 객체를 생성자로 받고([주문·결제](app-ci4/app/Services/Checkout.php)), 조립은 [한 파일](app-ci4/app/Config/Services.php)에서 합니다 |
+| 인터페이스로 바꿔 끼우기 | 결제는 [PaymentGateway](app-ci4/app/Services/Payment/PaymentGateway.php), 메일은 [Mailer](app-ci4/app/Services/Mail/Mailer.php) 뒤에 있습니다. 지금은 모의 결제와 파일 보관함이 끼워져 있습니다 |
+| 상태 전이 표 | 주문 상품 상태 8개가 갈 수 있는 길을 [OrderStatus](app-ci4/app/Services/OrderStatus.php) 한 곳에 고정했고, 표에 없는 변경은 거부합니다 |
+| 규칙을 지키는 테스트 | [LayerTest](app-ci4/tests/unit/LayerTest.php)가 컨트롤러의 DB 호출, Repository의 쓰기, 서비스 안에서 다른 서비스를 만드는 코드를 찾으면 실패합니다 |
+
+- 레거시는 절차형 그대로이고, 상품 검색이나 통계처럼 계산이 섞인 읽기는 서비스에 남아 있습니다. 나눈 기준과 하지 않은 것은 [결정 기록 009](docs/decisions/009-layers.md)에 적었습니다.
 
 ### DB 구조 (ERD)
 
@@ -517,6 +541,6 @@ docker compose exec php bash /var/www/scripts/compare-migration.sh check /var/ww
 - [설계 문서](docs/design.md) · [로드맵](docs/plans/2026-10-20-roadmap.md) · [단계별 상세 계획서](docs/plans/) (각 Task의 "실제로 달라진 점" 포함)
 - 결정 기록: [001 로그인 공유](docs/decisions/001-shared-login.md) · [002 주문 경계](docs/decisions/002-checkout-boundary.md) · [003 관리자 로그인](docs/decisions/003-admin-auth.md) ·
   [004 개발 볼륨](docs/decisions/004-dev-volumes.md) · [005 상품 스펙](docs/decisions/005-product-specs.md) · [006 화면 이관](docs/decisions/006-product-migration.md) ·
-  [007 이벤트 기록](docs/decisions/007-event-log.md) · [008 배포 방식](docs/decisions/008-deployment.md)
+  [007 이벤트 기록](docs/decisions/007-event-log.md) · [008 배포 방식](docs/decisions/008-deployment.md) · [009 코드 계층](docs/decisions/009-layers.md)
 - 기록: [이관 기록](docs/migration.md) · [성능 측정](docs/results/2026-12-performance.md) · [동시성 측정](docs/results/2026-12-concurrency.md) · [스펙 필터 실행 계획](docs/results/2026-12-spec-filter-explain.md)
 - [운영·측정 안내](docs/operations.md): 외부 시연 켜기, 시연 DB 초기화, 성능 측정용 대량 데이터 만들기
