@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\Like;
 use App\Libraries\Masking;
 use App\Libraries\Pagination;
 use App\Services\AdminActionRejected;
@@ -91,9 +92,9 @@ class Questions extends BaseController
             $find->where('q.created_at >=', date('Y-m-d H:i:s', strtotime("-{$filters['days']} days")));
         }
         if ($filters['q'] !== '') {
-            // 상품 이름·브랜드 어디에나 / 질문 내용 어디에나 / 회원 이메일 앞부분. %·_는 글자 그대로 (likeLiteral)
+            // 상품 이름·브랜드 어디에나 / 질문 내용 어디에나 / 회원 이메일 앞부분. %·_는 글자 그대로 (Like::literal)
             // shortcut: 질문 내용은 LIKE '%…%'로 훑는다. 기간·상태로 먼저 좁히고, 질문이 수십만 건이 되면 전문 검색을 붙인다
-            $literal = self::likeLiteral($filters['q']);
+            $literal = Like::literal($filters['q']);
             $find->groupStart()
                 ->whereIn('q.product_id', static fn (BaseBuilder $products): BaseBuilder => $products->select('p.id')->from('products p')
                     ->like('p.name', $literal)->orLike('p.brand', $literal))

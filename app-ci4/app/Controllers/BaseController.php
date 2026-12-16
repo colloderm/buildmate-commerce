@@ -94,16 +94,6 @@ abstract class BaseController extends Controller
     }
 
     /**
-     * 검색어를 LIKE에 글자 그대로 넣을 수 있게 바꾼다 (4단계 Task 5, 관리자 상품·주문 검색 공용).
-     * CI4 like()는 값을 바인딩하고 "ESCAPE '!'"만 붙일 뿐 입력의 %·_를 그대로 둔다 → "%"를 찾으면 전체가, "a_b"를 찾으면 "axb"도 나온다.
-     * 그래서 CI4가 쓰는 이스케이프 문자 !로 직접 막는다 (! 자신을 먼저 바꿔야 두 번 바뀌지 않는다).
-     */
-    protected static function likeLiteral(string $value): string
-    {
-        return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
-    }
-
-    /**
      * 요청 값 하나를 글자로 (7단계 Task 3). 배열(?return[]=x, name[]=…)·없는 값은 빈 글자.
      * (string)으로 바꾸면 배열에서 "Array to string conversion" 오류가 나 운영 화면이 500이 된다 → 입력 값은 이것으로 읽는다.
      */

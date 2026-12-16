@@ -45,4 +45,15 @@ final class AdminActivity
             'created_at' => date('Y-m-d H:i:s'),
         ]);
     }
+
+    /**
+     * 다른 변경 없이 로그만 남길 때 (엑셀 내려받기처럼 읽기만 한 일). 스스로 트랜잭션을 열고 record()를 부른다.
+     * 변경이 함께 있으면 쓰지 않는다: 그때는 그 변경의 트랜잭션 안에서 record()를 불러야 둘이 어긋나지 않는다
+     */
+    public function recordAlone(?int $adminId, string $action, string $targetType, ?int $targetId, ?array $before, ?array $after): void
+    {
+        $this->db->transStart();
+        $this->record($adminId, $action, $targetType, $targetId, $before, $after);
+        $this->db->transComplete();
+    }
 }

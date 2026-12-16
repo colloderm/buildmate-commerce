@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\Like;
 use App\Libraries\Masking;
 use App\Libraries\Pagination;
 use App\Services\PointLedger;
@@ -37,10 +38,10 @@ class Members extends BaseController
 
         $builder = $db->table('members')->select('id, email, name, created_at');
         if ($q !== '') {
-            // %·_는 글자 그대로 (likeLiteral: CI4 like()는 이스케이프하지 않는다)
+            // %·_는 글자 그대로 (Like::literal: CI4 like()는 이스케이프하지 않는다)
             $builder->groupStart()
-                ->like('email', self::likeLiteral($q), 'after')
-                ->orLike('name', self::likeLiteral($q), 'after')
+                ->like('email', Like::literal($q), 'after')
+                ->orLike('name', Like::literal($q), 'after')
                 ->groupEnd();
         }
         $total   = $builder->countAllResults(false);
