@@ -3,7 +3,8 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
-use App\Services\Compatibility\RuleRepository;
+use App\Repositories\RuleRepository;
+use App\Services\Compatibility\RuleCatalog;
 use App\Services\ProductRejected;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\RedirectResponse;
@@ -13,14 +14,14 @@ use Config\AdminPermissions;
  * 관리자 호환성 규칙 화면 (5단계 Task 8).
  * 경로 필터: 목록·규칙 화면 admin:rules.view (viewer는 읽기 전용으로 그린다), 추가 화면·모든 POST admin:rules.manage
  *
- * 규칙(종류별 칸 검사, 로그)은 RuleRepository에 있다. 여기서는 화면만:
+ * 규칙(종류별 칸 검사, 로그)은 RuleCatalog에 있다. 여기서는 화면만:
  * 성공 → 303 + 결과 안내(세션 admin_result, 특가 화면과 같은 방식), 거부 → 422로 같은 화면에 칸별 이유와 입력값.
  * 추가는 종류를 먼저 고른다(/admin/rules/new?kind=…): 종류마다 받는 칸이 달라, 한 폼에 다 그리고 숨기는 것보다 단순하고 JS가 필요 없다.
  * 규칙은 지우지 않는다(끄기만): 작업 로그가 가리키는 규칙이 사라지지 않게.
  */
 class Rules extends BaseController
 {
-    /** 폼 칸 (RuleRepository가 받는 것). consumers만 배열 */
+    /** 폼 칸 (RuleCatalog가 받는 것). consumers만 배열 */
     private const FIELDS = ['left', 'right', 'base_watt', 'margin', 'suggest', 'enabled', 'message'];
 
     /** 규칙별 걸린 횟수를 셀 최근 저장 견적 수 (Task 10) */
@@ -75,7 +76,7 @@ class Rules extends BaseController
         $values = $this->posted();
 
         try {
-            $id = service('ruleRepository')->create($this->adminId(), $kind, $values);
+            $id = service('ruleCatalog')->create($this->adminId(), $kind, $values);
         } catch (ProductRejected $e) {
             if (! isset(RuleRepository::KINDS[$kind])) {
                 throw PageNotFoundException::forPageNotFound('없는 규칙 종류입니다.');
@@ -93,7 +94,7 @@ class Rules extends BaseController
     {
         $rule = $this->findRule($id);
 
-        return $this->formPage($rule, $rule['kind'], RuleRepository::formValues($rule));
+        return $this->formPage($rule, $rule['kind'], RuleCatalog::formValues($rule));
     }
 
     /** POST /admin/rules/{id}: 저장 */
@@ -103,7 +104,7 @@ class Rules extends BaseController
         $values = $this->posted();
 
         try {
-            $changed = service('ruleRepository')->update($this->adminId(), $id, $values);
+            $changed = service('ruleCatalog')->update($this->adminId(), $id, $values);
         } catch (ProductRejected $e) {
             $this->response->setStatusCode(422);
 

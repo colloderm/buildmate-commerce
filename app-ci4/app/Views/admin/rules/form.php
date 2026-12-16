@@ -7,12 +7,13 @@
  * 폼의 가운데는 "비교 식" 한 줄이다: [앞 항목] 기호 [뒤 항목]. 규칙 이름이 화면에서 읽히는 모양(CPU 소켓 ↔ 메인보드 소켓) 그대로
  * 칸을 늘어놓아, 무엇과 무엇을 비교하는지 칸 이름을 읽지 않아도 보이게 했다. 파워 규칙은 뒤 항목 대신 계산식이 온다.
  * 항목 선택 상자는 카테고리별 묶음(optgroup)이고, 종류에 맞는 항목만 보여 준다 (선택지 일치 = 선택지 항목, 크기 = 숫자 항목,
- * 파워 = W 단위 숫자 항목). 진짜 검사는 RuleRepository가 한다.
+ * 파워 = W 단위 숫자 항목). 진짜 검사는 RuleCatalog가 한다.
  *
  * @var \CodeIgniter\View\View $this
  */
 
-use App\Services\Compatibility\RuleRepository;
+use App\Repositories\RuleRepository;
+use App\Services\Compatibility\RuleCatalog;
 
 /** @var key-of<RuleRepository::KINDS> $kind */
 $this->extend('admin/layout');
@@ -95,7 +96,7 @@ $leftSlot = $attributes[(int) ($values['left'] ?? 0)]['slot'] ?? null;
 
             <?php if ($isPower): ?>
                 <fieldset class="spec-multi rule-consumers">
-                    <legend>소비전력 항목 <span class="muted">(1~<?= RuleRepository::CONSUMERS_MAX ?>개, 견적에 없는 부품은 0W로 셉니다)</span></legend>
+                    <legend>소비전력 항목 <span class="muted">(1~<?= RuleCatalog::CONSUMERS_MAX ?>개, 견적에 없는 부품은 0W로 셉니다)</span></legend>
                     <?php foreach ($attributes as $a): ?>
                         <?php if ($watt($a) && $a['slot'] !== $leftSlot): ?>
                             <label class="spec-pick"><input type="checkbox" name="consumers[]" value="<?= $a['id'] ?>"<?= in_array((string) $a['id'], $values['consumers'], true) ? ' checked' : '' ?>> <?= esc($a['label']) ?></label>
@@ -125,7 +126,7 @@ $leftSlot = $attributes[(int) ($values['left'] ?? 0)]['slot'] ?? null;
             <?php endif ?>
 
             <label>고객에게 보일 안내 문구
-                <textarea name="message" rows="2" maxlength="<?= RuleRepository::MESSAGE_MAX ?>"<?= $invalid('message') ?>><?= esc($values['message']) ?></textarea>
+                <textarea name="message" rows="2" maxlength="<?= RuleCatalog::MESSAGE_MAX ?>"<?= $invalid('message') ?>><?= esc($values['message']) ?></textarea>
                 <?= $why('message') ?>
             </label>
             <label class="check"><input type="checkbox" name="enabled" value="1"<?= $values['enabled'] === '1' ? ' checked' : '' ?>> 사용</label>

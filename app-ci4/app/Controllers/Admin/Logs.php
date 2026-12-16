@@ -53,7 +53,7 @@ class Logs extends BaseController
      * category·brand·price·description: 상품(Task 5. name·status는 위 칸을 같이 쓴다. status는 판매중/숨김), stock: 재고 증감(Task 6, 사유는 reason)
      * file·product_ids: 상품 엑셀 등록(Task 7. 줄 수는 rows를 같이 쓴다)
      * product·deal_price·starts_at·ends_at: 특가(Task 8. product는 그때의 "브랜드 이름": 취소한 특가는 줄이 지워져 여기서만 읽힌다)
-     * kind~message: 호환성 규칙(5단계 Task 8. 값은 RuleRepository가 이미 사람 말로 담았다: "CPU 소켓", "100W", "1.3", "켜짐")
+     * kind~message: 호환성 규칙(5단계 Task 8. 값은 RuleCatalog가 이미 사람 말로 담았다: "CPU 소켓", "100W", "1.3", "켜짐")
      */
     private const FIELDS = [
         'kind' => '종류', 'left' => '앞 항목', 'right' => '뒤 항목', 'consumers' => '소비전력 항목', 'base_watt' => '기본 전력',

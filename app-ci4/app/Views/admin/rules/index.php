@@ -11,7 +11,7 @@
  * @var \CodeIgniter\View\View $this
  */
 
-use App\Services\Compatibility\RuleRepository;
+use App\Repositories\RuleRepository;
 
 $this->extend('admin/layout');
 $this->section('content');

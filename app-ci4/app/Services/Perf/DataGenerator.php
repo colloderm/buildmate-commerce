@@ -2,10 +2,9 @@
 
 namespace App\Services\Perf;
 
-use App\Services\AdminActivity;
+use App\Repositories\RuleRepository;
 use App\Services\Checkout;
 use App\Services\Compatibility\CompatibilityChecker;
-use App\Services\Compatibility\RuleRepository;
 use App\Services\OrderCancellation;
 use App\Services\OrderStatus;
 use App\Services\PcBuilder;
@@ -719,7 +718,7 @@ final class DataGenerator
         }
         usort($this->plannedBuilds, static fn ($a, $b) => $a[0] <=> $b[0]);
 
-        $checker = new CompatibilityChecker($this->db, new ProductSpecs($this->db), new RuleRepository($this->db, new AdminActivity($this->db)));
+        $checker = new CompatibilityChecker($this->db, new ProductSpecs($this->db), new RuleRepository($this->db));
         foreach ($this->plannedBuilds as [$time, $memberId, $parts]) {
             $id = $this->nextId['builds']++;
             $at = date('Y-m-d H:i:s', $time);

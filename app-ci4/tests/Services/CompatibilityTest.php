@@ -5,8 +5,9 @@ namespace Tests\Services;
 use App\Database\Seeds\CatalogSeeder;
 use App\Database\Seeds\RuleSeeder;
 use App\Database\Seeds\SpecSeeder;
+use App\Repositories\RuleRepository;
 use App\Services\Compatibility\CompatibilityChecker;
-use App\Services\Compatibility\RuleRepository;
+use App\Services\Compatibility\RuleCatalog;
 use App\Services\ProductRejected;
 use BuildMate\Shared\Db;
 use CodeIgniter\Database\BaseConnection;
@@ -35,7 +36,8 @@ final class CompatibilityTest extends CIUnitTestCase
 
     private BaseConnection $database;
     private CompatibilityChecker $checker;
-    private RuleRepository $rules;
+    private RuleRepository $rules;   // 읽기
+    private RuleCatalog $catalog;    // 검사·저장·로그
     private int $adminId;
 
     protected function setUp(): void
@@ -51,6 +53,7 @@ final class CompatibilityTest extends CIUnitTestCase
         $this->database = db_connect();
         $this->checker  = Services::compatibilityChecker(false);
         $this->rules    = Services::ruleRepository(false);
+        $this->catalog  = Services::ruleCatalog(false);
         $this->adminId  = Services::adminAccounts(false)->create(null, 'rules@test.local', '규칙 관리자', 'operator', 'admin-pass-1234');
     }
 
@@ -292,7 +295,7 @@ final class CompatibilityTest extends CIUnitTestCase
     public function test_disabled_rule_is_not_checked(): void
     {
         $id = $this->ruleId('option_match', 'cpu.socket');
-        $this->rules->update($this->adminId, $id, RuleRepository::formValues($this->rules->find($id), ['enabled' => '']));
+        $this->catalog->update($this->adminId, $id, RuleCatalog::formValues($this->rules->find($id), ['enabled' => '']));
 
         $result = $this->checker->check($this->build(['mainboard' => $this->product('PRO B760M-A WIFI DDR5')]));
 
@@ -307,7 +310,7 @@ final class CompatibilityTest extends CIUnitTestCase
         $build = $this->build(['psu' => $this->psu(600)]);
         $this->assertSame([], $this->checker->check($build)['problems'], '1.3이면 572W 필요 → 600W 통과');
 
-        $changed = $this->rules->update($this->adminId, $id, RuleRepository::formValues($this->rules->find($id), ['margin' => '1.5']));
+        $changed = $this->catalog->update($this->adminId, $id, RuleCatalog::formValues($this->rules->find($id), ['margin' => '1.5']));
 
         $this->assertTrue($changed);
         // (120 + 220 + 100) × 1.5 = 660W > 600W
@@ -323,7 +326,7 @@ final class CompatibilityTest extends CIUnitTestCase
     {
         $id = $this->ruleId('size_fit', 'gpu.length');
 
-        $this->assertFalse($this->rules->update($this->adminId, $id, RuleRepository::formValues($this->rules->find($id))));
+        $this->assertFalse($this->catalog->update($this->adminId, $id, RuleCatalog::formValues($this->rules->find($id))));
         $this->assertSame([], $this->logs('rule.update'));
     }
 
@@ -331,18 +334,18 @@ final class CompatibilityTest extends CIUnitTestCase
     {
         $id = $this->ruleId('power_capacity', 'psu.watt');
         // (120 + 220 + 60) × 1.5 = 600W = 파워 600W → 통과, 기본 61W면 601.5W → 실패
-        $this->rules->update($this->adminId, $id, RuleRepository::formValues($this->rules->find($id), ['margin' => '1.5', 'base_watt' => '60']));
+        $this->catalog->update($this->adminId, $id, RuleCatalog::formValues($this->rules->find($id), ['margin' => '1.5', 'base_watt' => '60']));
         $build = $this->build(['psu' => $this->psu(600)]);
         $this->assertSame([], $this->checker->check($build)['problems']);
 
-        $this->rules->update($this->adminId, $id, RuleRepository::formValues($this->rules->find($id), ['base_watt' => '61']));
+        $this->catalog->update($this->adminId, $id, RuleCatalog::formValues($this->rules->find($id), ['base_watt' => '61']));
         $this->assertCount(1, $this->checker->check($build)['problems']);
     }
 
     public function test_admin_can_create_a_rule_and_it_is_checked(): void
     {
         // CPU 지원 메모리 ↔ 메모리 규격 (첫 규칙 5개에는 없음): 7800X3D는 DDR5만 → DDR4 메모리는 문제
-        $id = $this->rules->create($this->adminId, 'option_match', [
+        $id = $this->catalog->create($this->adminId, 'option_match', [
             'left'    => (string) $this->attributeId('cpu.memory'),
             'right'   => (string) $this->attributeId('memory.type'),
             'suggest' => 'right',
@@ -382,13 +385,13 @@ final class CompatibilityTest extends CIUnitTestCase
 
     public function test_option_rule_rejects_number_attributes_and_same_category(): void
     {
-        $errors = $this->rejected(fn () => $this->rules->create($this->adminId, 'option_match', [
+        $errors = $this->rejected(fn () => $this->catalog->create($this->adminId, 'option_match', [
             'left' => (string) $this->attributeId('gpu.length'), 'right' => (string) $this->attributeId('case.form_factor'),
             'suggest' => 'right', 'enabled' => '1', 'message' => '안내',
         ]));
         $this->assertArrayHasKey('left', $errors, '선택지 규칙에 숫자 항목');
 
-        $errors = $this->rejected(fn () => $this->rules->create($this->adminId, 'option_match', [
+        $errors = $this->rejected(fn () => $this->catalog->create($this->adminId, 'option_match', [
             'left' => (string) $this->attributeId('cpu.socket'), 'right' => (string) $this->attributeId('cpu.memory'),
             'suggest' => 'right', 'enabled' => '1', 'message' => '안내',
         ]));
@@ -398,7 +401,7 @@ final class CompatibilityTest extends CIUnitTestCase
     public function test_option_rule_rejects_attributes_without_a_common_option_name(): void
     {
         // 소켓(AM5…)과 메모리 규격(DDR4…)은 같은 이름의 선택지가 없어 항상 실패하는 규칙이 된다
-        $errors = $this->rejected(fn () => $this->rules->create($this->adminId, 'option_match', [
+        $errors = $this->rejected(fn () => $this->catalog->create($this->adminId, 'option_match', [
             'left' => (string) $this->attributeId('cpu.socket'), 'right' => (string) $this->attributeId('memory.type'),
             'suggest' => 'right', 'enabled' => '1', 'message' => '안내',
         ]));
@@ -409,7 +412,7 @@ final class CompatibilityTest extends CIUnitTestCase
     public function test_size_rule_rejects_option_attributes(): void
     {
         $id     = $this->ruleId('size_fit', 'gpu.length');
-        $errors = $this->rejected(fn () => $this->rules->update($this->adminId, $id, RuleRepository::formValues(
+        $errors = $this->rejected(fn () => $this->catalog->update($this->adminId, $id, RuleCatalog::formValues(
             $this->rules->find($id),
             ['right' => (string) $this->attributeId('case.form_factor')],
         )));
@@ -423,11 +426,11 @@ final class CompatibilityTest extends CIUnitTestCase
         $rule = $this->rules->find($id);
 
         foreach (['0.9', '3.01', '1.333', 'abc', ''] as $margin) {
-            $errors = $this->rejected(fn () => $this->rules->update($this->adminId, $id, RuleRepository::formValues($rule, ['margin' => $margin])));
+            $errors = $this->rejected(fn () => $this->catalog->update($this->adminId, $id, RuleCatalog::formValues($rule, ['margin' => $margin])));
             $this->assertArrayHasKey('margin', $errors, "여유율 {$margin}");
         }
         foreach (['-1', '1001', '1.5', ''] as $base) {
-            $errors = $this->rejected(fn () => $this->rules->update($this->adminId, $id, RuleRepository::formValues($rule, ['base_watt' => $base])));
+            $errors = $this->rejected(fn () => $this->catalog->update($this->adminId, $id, RuleCatalog::formValues($rule, ['base_watt' => $base])));
             $this->assertArrayHasKey('base_watt', $errors, "기본 W {$base}");
         }
         foreach ([
@@ -435,7 +438,7 @@ final class CompatibilityTest extends CIUnitTestCase
             '소비 항목에 선택지 항목'   => [(string) $this->attributeId('gpu.chipset')],
             '파워 자신을 소비 항목으로' => [(string) $this->attributeId('psu.watt')],
         ] as $label => $consumers) {
-            $errors = $this->rejected(fn () => $this->rules->update($this->adminId, $id, RuleRepository::formValues($rule, ['consumers' => $consumers])));
+            $errors = $this->rejected(fn () => $this->catalog->update($this->adminId, $id, RuleCatalog::formValues($rule, ['consumers' => $consumers])));
             $this->assertArrayHasKey('consumers', $errors, $label);
         }
     }
@@ -445,12 +448,12 @@ final class CompatibilityTest extends CIUnitTestCase
         $id   = $this->ruleId('size_fit', 'gpu.length');
         $rule = $this->rules->find($id);
 
-        $this->assertArrayHasKey('message', $this->rejected(fn () => $this->rules->update($this->adminId, $id, RuleRepository::formValues($rule, ['message' => '  ']))));
-        $this->assertArrayHasKey('message', $this->rejected(fn () => $this->rules->update($this->adminId, $id, RuleRepository::formValues($rule, ['message' => str_repeat('가', 201)]))));
+        $this->assertArrayHasKey('message', $this->rejected(fn () => $this->catalog->update($this->adminId, $id, RuleCatalog::formValues($rule, ['message' => '  ']))));
+        $this->assertArrayHasKey('message', $this->rejected(fn () => $this->catalog->update($this->adminId, $id, RuleCatalog::formValues($rule, ['message' => str_repeat('가', 201)]))));
     }
 
     public function test_unknown_kind_is_rejected(): void
     {
-        $this->assertArrayHasKey('kind', $this->rejected(fn () => $this->rules->create($this->adminId, 'cooler_height', ['message' => '안내'])));
+        $this->assertArrayHasKey('kind', $this->rejected(fn () => $this->catalog->create($this->adminId, 'cooler_height', ['message' => '안내'])));
     }
 }

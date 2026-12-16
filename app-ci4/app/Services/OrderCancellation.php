@@ -31,15 +31,13 @@ final class OrderCancellation
     /** 고객 본인 취소의 기록 사유. 고객 화면은 이것과 다른 사유(= 관리자가 적은 것)만 "사유:"로 보여 준다 */
     public const CUSTOMER_REASON = '고객 부분 취소';
 
-    private readonly PointLedger $points;
-    private readonly StockReservation $reservations;
-    private readonly AdminActivity $activity;   // 관리자 취소·환불의 작업 로그 (4단계 Task 4)
-
-    public function __construct(private readonly BaseConnection $db, private readonly PaymentGateway $gateway)
-    {
-        $this->points       = new PointLedger($db);
-        $this->reservations = new StockReservation($db);
-        $this->activity     = new AdminActivity($db);
+    public function __construct(
+        private readonly BaseConnection $db,
+        private readonly PaymentGateway $gateway,
+        private readonly PointLedger $points,
+        private readonly StockReservation $reservations,
+        private readonly AdminActivity $activity,   // 관리자 취소·환불의 작업 로그 (4단계 Task 4)
+    ) {
     }
 
     /**

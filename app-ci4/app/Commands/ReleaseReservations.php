@@ -2,7 +2,6 @@
 
 namespace App\Commands;
 
-use App\Services\StockReservation;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 
@@ -23,7 +22,7 @@ class ReleaseReservations extends BaseCommand
 
     public function run(array $params)
     {
-        $released = (new StockReservation(db_connect()))->releaseExpired();
+        $released = service('stockReservation')->releaseExpired();
 
         CLI::write("풀린 선점: {$released}건");
     }

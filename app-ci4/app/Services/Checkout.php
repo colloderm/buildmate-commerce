@@ -28,18 +28,49 @@ use RuntimeException;
  */
 final class Checkout
 {
-    private readonly StockReservation $reservations;
-    private readonly PointLedger $points;
-    private readonly EventLog $events;   // 결제 승인 이벤트 (6단계 Task 1): 같은 연결로 커밋 뒤에 기록
-
     public function __construct(
         private readonly BaseConnection $db,
         private readonly PaymentGateway $gateway,
         private readonly SpecialDeals $deals,
+        private readonly StockReservation $reservations,
+        private readonly PointLedger $points,
+        private readonly EventLog $events,   // 결제 승인 이벤트 (6단계 Task 1): 커밋 뒤에 기록
     ) {
-        $this->reservations = new StockReservation($db);
-        $this->points       = new PointLedger($db);
-        $this->events       = new EventLog($db);
+    }
+
+    /**
+     * 주문서를 열 때: 장바구니 상품마다 재고를 30분 잡고, 살 수 있는 것과 없는 것으로 나눈다 (13단계 Task 3, 컨트롤러에서 옮김).
+     * 다시 열어도 같은 선점을 쓴다 (StockReservation::reserve).
+     *
+     * @return array{items: list<array>, blocked: list<array>, hold_until: ?string}
+     *         items = cartLines 줄 + line_total, expires_at / blocked = issue에 이유가 적힌 줄 /
+     *         hold_until = 가장 먼저 풀리는 선점 시각: 이때까지 결제해야 모든 상품이 확보된 채로 주문된다
+     */
+    public function reserveCart(int $memberId): array
+    {
+        $items   = [];
+        $blocked = [];
+
+        foreach ($this->cartLines($memberId) as $line) {
+            if ($line['issue'] !== null) {
+                $blocked[] = $line;
+
+                continue;
+            }
+
+            $reservationId = $this->reservations->reserve($memberId, $line['product_id'], $line['quantity'], $line['deal']['id'] ?? null);
+            if ($reservationId === null) {
+                // 위에서 판단한 뒤 이 순간에 다른 고객이 먼저 잡았거나 다른 탭에서 샀다: 다시 읽어 지금 이유를 보여 준다
+                $latest    = array_column($this->cartLines($memberId), 'issue', 'product_id');
+                $blocked[] = ['issue' => $latest[$line['product_id']] ?? '재고를 확보하지 못했습니다. 주문서를 다시 열어 주세요.'] + $line;
+
+                continue;
+            }
+
+            $items[] = $line + ['line_total' => $line['unit_price'] * $line['quantity'], 'expires_at' => $this->reservations->expiresAt($reservationId)];
+        }
+
+        return ['items' => $items, 'blocked' => $blocked, 'hold_until' => $items === [] ? null : min(array_column($items, 'expires_at'))];
     }
 
     /**

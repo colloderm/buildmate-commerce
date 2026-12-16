@@ -22,4 +22,10 @@ final class MemberRepository
     {
         return (int) $this->db->table('cart_items')->where('member_id', $memberId)->countAllResults();
     }
+
+    /** 회원이 적어 둔 전화번호 (주문서 연락처 기본값). 없으면 null */
+    public function phone(int $memberId): ?string
+    {
+        return $this->db->table('members')->select('phone')->where('id', $memberId)->get()->getRow()?->phone;
+    }
 }

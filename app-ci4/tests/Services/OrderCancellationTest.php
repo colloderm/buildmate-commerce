@@ -2,18 +2,20 @@
 
 namespace Tests\Services;
 
-use App\Services\Checkout;
+use App\Services\AdminActivity;
 use App\Services\OrderActionRejected;
 use App\Services\OrderCancellation;
 use App\Services\OrderStatus;
 use App\Services\Payment\MockPaymentGateway;
+use App\Services\Payment\PaymentGateway;
+use App\Services\PointLedger;
 use App\Services\StockReservation;
 use BuildMate\Shared\Db;
-use BuildMate\Shared\SpecialDeals;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
+use Config\Services;
 use Tests\Support\ResetTables;
 
 /**
@@ -91,9 +93,15 @@ final class OrderCancellationTest extends CIUnitTestCase
 
     // ----- 도우미 -----
 
-    private function orders(): OrderCancellation
+    private function orders(?PaymentGateway $gateway = null): OrderCancellation
     {
-        return new OrderCancellation($this->database, $this->gateway);
+        return new OrderCancellation(
+            $this->database,
+            $gateway ?? $this->gateway,
+            new PointLedger($this->database),
+            new StockReservation($this->database),
+            new AdminActivity($this->database),
+        );
     }
 
     private function givePoints(int $amount): int
@@ -115,7 +123,7 @@ final class OrderCancellationTest extends CIUnitTestCase
                 'member_id' => $this->memberId, 'product_id' => $productId, 'quantity' => $quantity, 'created_at' => $now, 'updated_at' => $now,
             ]);
         }
-        $checkout = new Checkout($this->database, new MockPaymentGateway(), new SpecialDeals(Db::connect(getenv('DB_TEST_NAME'))));
+        $checkout = Services::checkout(false);
         $orderNo  = $checkout->placeOrder($this->memberId, bin2hex(random_bytes(32)), self::RECEIVER, $points, $total);
         $this->assertSame('approved', $checkout->approve($this->memberId, $orderNo));
 
@@ -497,7 +505,7 @@ final class OrderCancellationTest extends CIUnitTestCase
         };
 
         try {
-            (new OrderCancellation($this->database, $failing))->cancelByAdmin($adminId, $itemId, '고객 요청');
+            $this->orders($failing)->cancelByAdmin($adminId, $itemId, '고객 요청');
             $this->fail('PG 실패는 그대로 올라와야 함');
         } catch (\RuntimeException $e) {
             $this->assertSame('PG 점검 중', $e->getMessage());

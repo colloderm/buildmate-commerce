@@ -2,6 +2,7 @@
 
 namespace App\Services\Compatibility;
 
+use App\Repositories\RuleRepository;
 use App\Services\ProductSpecs;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\RawSql;

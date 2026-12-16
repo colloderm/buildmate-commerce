@@ -2,7 +2,6 @@
 
 namespace App\Commands;
 
-use App\Services\PointLedger;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 
@@ -22,7 +21,7 @@ class ExpirePoints extends BaseCommand
 
     public function run(array $params)
     {
-        $result = (new PointLedger(db_connect()))->expire();
+        $result = service('pointLedger')->expire();
 
         CLI::write("소멸: {$result['count']}건, " . number_format($result['amount']) . '원');
     }

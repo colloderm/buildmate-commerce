@@ -4,13 +4,17 @@ namespace Tests\Services;
 
 use App\Services\Checkout;
 use App\Services\CheckoutRejected;
+use App\Services\EventLog;
 use App\Services\Payment\MockPaymentGateway;
 use App\Services\Payment\PaymentDeclined;
 use App\Services\Payment\PaymentGateway;
+use App\Services\PointLedger;
+use App\Services\StockReservation;
 use BuildMate\Shared\Db;
 use BuildMate\Shared\SpecialDeals;
 use CodeIgniter\Database\BaseConnection;
 use CodeIgniter\Database\Exceptions\DatabaseException;
+use CodeIgniter\Events\Events;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
@@ -80,7 +84,14 @@ final class CheckoutServiceTest extends CIUnitTestCase
 
     private function checkout(?PaymentGateway $gateway = null): Checkout
     {
-        return new Checkout($this->database, $gateway ?? new MockPaymentGateway(), new SpecialDeals(Db::connect(getenv('DB_TEST_NAME'))));
+        return new Checkout(
+            $this->database,
+            $gateway ?? new MockPaymentGateway(),
+            new SpecialDeals(Db::connect(getenv('DB_TEST_NAME'))),
+            new StockReservation($this->database),
+            new PointLedger($this->database),
+            new EventLog($this->database),
+        );
     }
 
     private function addToCart(int $productId, int $quantity, ?int $memberId = null): void
@@ -144,6 +155,81 @@ final class CheckoutServiceTest extends CIUnitTestCase
         $this->addToCart($this->ssd, 2);
 
         return $this->checkout()->placeOrder($this->memberId, $this->key($key), self::RECEIVER, $points, 200000);
+    }
+
+    // ----- 주문서 열기: 재고 잡기 (13단계 Task 3, 주문서 컨트롤러에서 옮김) -----
+
+    public function test_reserve_cart_with_an_empty_cart_is_all_empty(): void
+    {
+        $this->assertSame(['items' => [], 'blocked' => [], 'hold_until' => null], $this->checkout()->reserveCart($this->memberId));
+    }
+
+    /** 살 수 있는 상품만 잡고, 못 사는 상품은 이유와 함께 따로 준다 */
+    public function test_reserve_cart_separates_items_that_cannot_be_ordered(): void
+    {
+        $this->addToCart($this->gpu, 2);
+        $this->addToCart($this->ssd, 1);
+        $this->database->table('products')->where('id', $this->ssd)->update(['stock' => 0]);
+
+        $sheet = $this->checkout()->reserveCart($this->memberId);
+
+        $this->assertSame([[$this->gpu, 200000]], array_map(static fn (array $i): array => [$i['product_id'], $i['line_total']], $sheet['items']));
+        $this->assertSame([[$this->ssd, '품절된 상품입니다.']], array_map(static fn (array $i): array => [$i['product_id'], $i['issue']], $sheet['blocked']));
+        $this->assertSame([3, 1], [$this->stock($this->gpu), $this->countRows('stock_reservations')]);
+    }
+
+    /** 다른 회원이 주문서를 먼저 열어 마지막 재고를 잡고 있으면 나는 살 수 없다 */
+    public function test_reserve_cart_is_blocked_when_another_member_holds_the_last_stock(): void
+    {
+        $this->database->table('products')->where('id', $this->gpu)->update(['stock' => 1]);
+        $this->addToCart($this->gpu, 1);
+        $this->addToCart($this->gpu, 1, $this->otherId);
+
+        $this->assertCount(1, $this->checkout()->reserveCart($this->otherId)['items']);
+        $mine = $this->checkout()->reserveCart($this->memberId);
+
+        $this->assertSame([[], '품절된 상품입니다.', null], [$mine['items'], $mine['blocked'][0]['issue'], $mine['hold_until']]);
+        $this->assertSame(0, $this->stock($this->gpu));
+    }
+
+    /** "살 수 있다"고 판단한 바로 다음 순간에 재고가 사라져도 지금 이유를 보여 준다: 판단 쿼리 직후에 재고를 없애 그 순간을 만든다 */
+    public function test_reserve_cart_rereads_the_reason_when_stock_is_taken_in_between(): void
+    {
+        $this->addToCart($this->gpu, 1);
+        $taken = false;
+        $steal = function ($query) use (&$taken): void {
+            if (! $taken && str_contains((string) $query, 'AS `held`')) {
+                $taken = true;
+                Db::connect(getenv('DB_TEST_NAME'))->prepare('UPDATE products SET stock = 0 WHERE id = ?')->execute([$this->gpu]);
+            }
+        };
+        Events::on('DBQuery', $steal);
+        try {
+            $sheet = $this->checkout()->reserveCart($this->memberId);
+        } finally {
+            Events::removeListener('DBQuery', $steal);
+        }
+
+        $this->assertTrue($taken, '판단 쿼리를 찾지 못함: 이 테스트가 아무것도 확인하지 않고 있다');
+        $this->assertSame([[], '품절된 상품입니다.'], [$sheet['items'], $sheet['blocked'][0]['issue']]);
+        $this->assertSame(0, $this->countRows('stock_reservations'));
+    }
+
+    /** 결제 기한은 가장 먼저 풀리는 선점의 시각. 다시 열어도 선점은 늘지 않고 시각도 그대로 */
+    public function test_reserve_cart_holds_until_the_earliest_expiry_and_reuses_holds(): void
+    {
+        $this->addToCart($this->gpu, 1);
+        $this->checkout()->reserveCart($this->memberId);
+        $early = date('Y-m-d H:i:s', time() + 600);
+        $this->database->table('stock_reservations')->update(['expires_at' => $early]);
+        $this->addToCart($this->ssd, 1);
+
+        $first  = $this->checkout()->reserveCart($this->memberId);
+        $second = $this->checkout()->reserveCart($this->memberId);
+
+        $this->assertCount(2, $first['items']);
+        $this->assertSame([$early, $early], [$first['hold_until'], $second['hold_until']]);
+        $this->assertSame([2, 4, 4], [$this->countRows('stock_reservations'), $this->stock($this->gpu), $this->stock($this->ssd)]);
     }
 
     // ----- 주문 생성 -----
