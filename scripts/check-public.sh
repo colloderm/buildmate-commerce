@@ -8,8 +8,9 @@
 #   2. 이상한 입력(값 자리에 배열, 아주 큰 번호 …)에도 500 없음, 응답에 서버 안 경로·SQL·PHP 오류 문구 없음
 #   3. 보안 머리글: nosniff, 프레임 막기, Referrer-Policy, 검색 노출 막기(noindex). 서버 머리글에 버전 없음
 #   4. 쿠키는 전부 Secure·HttpOnly (시연은 HTTPS)
+#   5. 화면·CSS·JS는 압축해서 보내고, 버전이 붙은 CSS·JS만 브라우저가 1년 보관 (14단계, 보안이 아니라 속도)
 #   [관리자, 개발 주소에서]
-#   5. 조회 전용 관리자로 관리자 POST 주소 전부(spark routes에서 뽑음) → 403. 비밀번호 변경은 허용된 화면이라 422(입력 거부)
+#   6~7. 조회 전용 관리자로 관리자 POST 주소 전부(spark routes에서 뽑음) → 403. 비밀번호 변경은 허용된 화면이라 422(입력 거부)
 #      권한 검사 코드는 시연 문과 같다. 로그인은 이 실행이 만든 임시 viewer로 하고, 끝나면 지운다
 # 왜:     개발 중에는 나만 봐서 드러나지 않던 것(서버 정보, 쿠키 설정, 권한 구멍)을 공개 전에 한 번에 확인한다.
 #         관리자 POST는 목록을 스크립트에 적지 않고 라우트에서 읽으므로, 새 관리자 기능이 생겨도 자동으로 검사된다.
@@ -67,7 +68,8 @@ req() {
     STATUS=$(curl -s -g --path-as-is -m 30 -o "$BODY" -D "$HDR" -w '%{http_code}' -b "$JAR" -c "$JAR" -X "$method" "$@" "$url")
 }
 header() { grep -i "^$1:" "$HDR" | head -n 1 | sed 's/^[^:]*: *//' | tr -d '\r'; }
-csrf_cookie() { awk '$6 == "csrf_cookie_name" { print $7 }' "$JAR" | tail -n 1; }   # CI4는 POST마다 새 값을 쿠키로 준다
+# CI4는 POST마다 새 값을 쿠키로 준다. 쿠키에는 가리지 않은 값이 있다. 폼 토큰은 "가린 값 + 무작위 값"이라(14단계), 무작위 값을 0 32개로 두면 쿠키 값 그대로 만들 수 있다
+csrf_cookie() { awk '$6 == "csrf_cookie_name" { v = $7 } END { printf "%s%032d", v, 0 }' "$JAR"; }
 
 # ---------- 공개 주소 ----------
 next
@@ -122,6 +124,32 @@ for path in / /products /products/1 /admin/login; do
 done
 [ "$cookies" -ge 3 ] || fail "검사한 쿠키가 ${cookies}개뿐 (레거시 세션·CI4 CSRF·방문자 쿠키가 나와야 함)"
 pass "공개 화면 쿠키 ${cookies}개 모두 Secure·HttpOnly"
+
+next
+assets=0
+for path in / /products "/products?category=gpu" /products/1 /builder /admin/login /login.php; do
+    req GET "${PUBLIC}${path}" --compressed   # gzip을 받을 수 있다고 알리고, 받은 뒤 풀어서 $BODY에 둔다
+    [ "$(header Content-Encoding)" = gzip ] || fail "${path} 가 압축되지 않음"
+    [[ "$(header Cache-Control)" == *no-store* ]] || fail "${path} 화면을 브라우저가 보관하면 안 됨 (로그인한 사람마다 다른 내용)"
+    # 화면이 부르는 우리 CSS·JS는 모두 버전이 붙어 있어야 한다: 없으면 고친 뒤에도 옛 파일이 쓰일 수 있다
+    while IFS= read -r asset; do
+        assets=$((assets + 1))
+        [[ "$asset" == *'?v='* ]] || fail "${path} 의 ${asset} 에 버전(?v=)이 없음"
+    done < <(grep -oE '(href|src)="/assets/[^"]+"' "$BODY" | sed 's/^[^"]*"//;s/"$//')
+done
+[ "$assets" -ge 10 ] || fail "화면에서 찾은 CSS·JS가 ${assets}개뿐"
+for path in /assets/css/shop.css /assets/js/admin-charts.js; do
+    req GET "${PUBLIC}${path}?v=1" --compressed
+    [ "$STATUS" = 200 ] && [ "$(header Content-Encoding)" = gzip ] || fail "${path} 가 압축되지 않음"
+    [ "$(header Cache-Control)" = max-age=31536000 ] || fail "${path}?v=1 은 1년 보관이어야 함"
+    [ "$(header X-Content-Type-Options)" = nosniff ] || fail "${path}?v=1 에 보안 머리글이 없음"
+    req GET "${PUBLIC}${path}"
+    [ -z "$(header Cache-Control)" ] || fail "버전 없는 ${path} 에 보관 기간이 붙음"
+    [ -z "$(header Content-Encoding)" ] || fail "압축을 못 받는 브라우저에 압축해서 보냄"
+done
+req GET "${PUBLIC}/products?v=1"
+[[ "$(header Cache-Control)" == *no-store* ]] || fail "화면 주소에 ?v=1을 붙이면 보관됨"
+pass "화면 7개와 CSS·JS 압축, 버전 붙은 CSS·JS만 1년 보관"
 
 # ---------- 관리자 권한 (개발 문) ----------
 next

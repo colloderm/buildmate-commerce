@@ -5,6 +5,12 @@
 # 같은 PHP 컨테이너를 쓰지만, 시연 문으로 들어온 요청만 운영 모드·시연 주소·에러 숨김으로 처리한다.
 # 그래서 시연이 켜져 있어도 로컬(8080)에서는 디버그 툴바와 확인 스크립트를 그대로 쓸 수 있다.
 
+# CSS·JS 보관 기간 (14단계, routes.conf의 /assets/): 주소에 버전(?v=)이 있으면 1년, 없으면 정하지 않음
+map $arg_v $bm_asset_expires {
+    ""      off;
+    default 1y;
+}
+
 # 로컬 개발: http://localhost:8080 (compose가 8080 → 80으로 연결)
 server {
     listen 80;

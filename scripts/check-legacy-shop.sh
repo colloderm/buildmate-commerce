@@ -146,7 +146,7 @@ pass "shop.css 200, text/css"
 # 10. 로그인 화면도 같은 레이아웃이고 로그인 폼이 그대로 있다
 next; get /login.php
 [ "$STATUS" = 200 ] && grep -q 'class="site-head"' "$BODY" || fail "로그인 화면에 공통 머리글이 없음"
-grep -qE 'name="_csrf" value="[0-9a-f]{64}"' "$BODY" && grep -q 'name="email"' "$BODY" && grep -q 'name="password"' "$BODY" || fail "로그인 폼(_csrf, email, password)이 없음"
+grep -qE 'name="_csrf" value="[0-9a-f]{128}"' "$BODY" && grep -q 'name="email"' "$BODY" && grep -q 'name="password"' "$BODY" || fail "로그인 폼(_csrf, email, password)이 없음"
 pass "로그인 화면 레이아웃·폼"
 
 # ===== Task 3: 상품 목록·검색 (/products) =====
@@ -283,7 +283,7 @@ pass "머리글: 회원가입 메뉴, 로그인 링크에 현재 주소"
 # 28. CSRF 토큰 없이 가입하면 거부, 회원도 생기지 않는다
 next; new_session; jreq GET /register.php
 CSRF=$(extract_csrf)
-[ "$STATUS" = 200 ] && [ ${#CSRF} -eq 64 ] || fail "가입 화면에서 _csrf를 찾지 못함"
+[ "$STATUS" = 200 ] && [ ${#CSRF} -eq 128 ] || fail "가입 화면에서 _csrf를 찾지 못함"
 jreq POST /register.php --data-urlencode "email=${TEST_EMAIL}" --data-urlencode "password=${TEST_PW}" \
     --data-urlencode "password_confirm=${TEST_PW}" --data-urlencode "name=${TEST_NAME}"
 [ "$STATUS" = 400 ] && [ "$(member_count "$TEST_EMAIL")" = 0 ] || fail "_csrf 없는 가입은 400이고 회원이 생기면 안 됨"
@@ -350,8 +350,9 @@ cart_qty()  { sql_one "SELECT ci.quantity FROM cart_items ci JOIN members m ON m
 cart_rows() { sql_one "SELECT COUNT(*) FROM cart_items ci JOIN members m ON m.id = ci.member_id WHERE m.email = ?" "$1"; }
 cart_item() { sql_one "SELECT ci.id FROM cart_items ci JOIN members m ON m.id = ci.member_id WHERE m.email = ? AND ci.product_id = ?" "$1" "$2"; }
 
-# CI4 CSRF는 쿠키 방식이라 지금 쿠키 값이 곧 토큰이다 (POST마다 새 토큰으로 바뀐다, check-checkout.sh와 같음)
-jar_csrf() { awk '$6 == "csrf_cookie_name" { v = $7 } END { print v }' "$JAR"; }
+# CI4 CSRF는 쿠키 방식이라 지금 쿠키 값으로 토큰을 만든다 (POST마다 새 토큰으로 바뀐다, check-checkout.sh와 같음)
+# 쿠키에는 가리지 않은 값이 있다. 폼 토큰은 "가린 값 + 무작위 값"이라(14단계), 무작위 값을 0 32개로 두면 쿠키 값 그대로 만들 수 있다
+jar_csrf() { awk '$6 == "csrf_cookie_name" { v = $7 } END { printf "%s%032d", v, 0 }' "$JAR"; }
 # 담기 요청 (5단계 Task 5부터 CI4 POST /products/{id}/cart, 레거시 cart_add.php는 삭제).
 # 사용: add_to_cart 상품번호 수량 [돌아갈주소]. CI4 토큰 쿠키가 있어야 하므로 먼저 CI4 화면(상품 상세)을 연다
 add_to_cart() {

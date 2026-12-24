@@ -72,16 +72,25 @@ next; req GET /api/me
 pass "비로그인 상태에서 /api/me → 401"
 
 # 2. 로그인 폼에서 CSRF 토큰 얻기 (이 요청으로 레거시 세션 쿠키 BMLEGACY도 생긴다)
+#    같은 세션이라도 화면을 열 때마다 모양이 다르고, 먼저 연 화면의 토큰도 계속 쓸 수 있다 (14단계. 아래 단계들은 첫 토큰을 쓴다)
 next; req GET /login.php
 CSRF=$(extract_csrf)
-[ "$STATUS" = 200 ] && [ ${#CSRF} -eq 64 ] || fail "/login.php에서 _csrf(64자)를 찾지 못함"
-pass "로그인 폼에서 _csrf 추출"
+[ "$STATUS" = 200 ] && [ ${#CSRF} -eq 128 ] || fail "/login.php에서 _csrf(128자)를 찾지 못함"
+req GET /login.php
+[ ${#CSRF} -eq "$(extract_csrf | tr -d '\n' | wc -c)" ] && [ "$CSRF" != "$(extract_csrf)" ] || fail "화면을 다시 열어도 _csrf가 같음"
+pass "로그인 폼에서 _csrf 추출, 화면마다 다른 값"
 
 # 3. CSRF 토큰 없이 로그인하면 거부 (다른 사이트가 몰래 로그인 요청을 보내는 공격 방지)
 next; req POST /login.php --data-urlencode "email=${EMAIL}" --data-urlencode "password=${PASSWORD}"
 [ "$STATUS" = 400 ] || fail "_csrf 없는 로그인은 400이어야 함"
 [ -z "$(auth_cookie)" ] || fail "_csrf 없는 로그인인데 bm_auth 쿠키가 생김"
-pass "_csrf 없이 로그인 → 400, 로그인 안 됨"
+# 틀린 토큰도 거부: 첫 글자만 다름 / 반쪽 / 끝에 더 붙음 / 16진수가 아님
+[ "${CSRF:0:1}" = 0 ] && OTHER=1 || OTHER=0
+for bad in "${OTHER}${CSRF:1}" "${CSRF:0:64}" "${CSRF}00" "$(printf 'zz%.0s' {1..64})"; do
+    req POST /login.php --data-urlencode "_csrf=${bad}" --data-urlencode "email=${EMAIL}" --data-urlencode "password=${PASSWORD}"
+    [ "$STATUS" = 400 ] && [ -z "$(auth_cookie)" ] || fail "틀린 _csrf(${#bad}자)로 로그인은 400이어야 함"
+done
+pass "_csrf가 없거나 틀리면 로그인 → 400, 로그인 안 됨"
 
 # 4. 틀린 비밀번호 → 고정 실패 메시지
 next; req POST /login.php --data-urlencode "_csrf=${CSRF}" --data-urlencode "email=${EMAIL}" --data-urlencode "password=wrong-password"

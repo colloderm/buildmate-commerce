@@ -112,8 +112,9 @@ location() { grep -i '^location:' "$HDR" | head -n 1 | tr -d '\r' | sed 's/^[Ll]
 member_id()   { sql_one "SELECT id FROM members WHERE email = ?" "$TEST_EMAIL"; }
 stock()       { sql_one "SELECT stock FROM products WHERE id = ?" "$1"; }
 active_res()  { sql_one "SELECT GROUP_CONCAT(id ORDER BY id) FROM stock_reservations WHERE member_id = ? AND status = 'active'" "$(member_id)"; }
-# CI4 CSRF는 쿠키 방식이라 지금 쿠키 값이 곧 토큰이다 (POST마다 새 토큰으로 바뀐다)
-jar_csrf()    { awk '$6 == "csrf_cookie_name" { v = $7 } END { print v }' "$JAR"; }
+# CI4 CSRF는 쿠키 방식이라 지금 쿠키 값으로 토큰을 만든다 (POST마다 새 토큰으로 바뀐다)
+# 쿠키에는 가리지 않은 값이 있다. 폼 토큰은 "가린 값 + 무작위 값"이라(14단계), 무작위 값을 0 32개로 두면 쿠키 값 그대로 만들 수 있다
+jar_csrf()    { awk '$6 == "csrf_cookie_name" { v = $7 } END { printf "%s%032d", v, 0 }' "$JAR"; }
 add_to_cart() {   # 상품 상세(5단계 Task 5부터 CI4)에서 담기. 상세를 열면 CI4 토큰 쿠키가 생긴다
     jreq GET "/products/$1"
     jreq POST "/products/$1/cart" --data-urlencode "csrf_test_name=$(jar_csrf)" --data-urlencode "quantity=$2"

@@ -120,7 +120,7 @@ $this->section('content');
                 <button class="btn small filter-apply" type="submit">적용</button>
             </form>
         </details>
-        <script src="/assets/js/filter-form.js" defer></script>
+        <script src="/assets/js/filter-form.js?v=<?= esc((string) filemtime(ROOTPATH . '../legacy/public/assets/js/filter-form.js'), 'attr') ?>" defer></script>
 
         <div class="list-main">
             <?php if ($chips !== []): ?>
