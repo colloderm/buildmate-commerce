@@ -483,7 +483,7 @@ erDiagram
 ```mermaid
 flowchart TD
     R["브라우저 요청<br/>HTTPS"] --> N["① nginx<br/>숨길 파일 차단<br/>보안 머리글"]
-    N --> I["② 입력 검사<br/>깨진 글자·NUL 문자"]
+    N --> I["② 입력 검사<br/>깨진 글자<br/>NUL 문자"]
     I --> T["③ CSRF 토큰<br/>우리 화면에서<br/>보낸 요청인지"]
     T --> A["④ 로그인·권한<br/>요청마다<br/>DB에서 다시 확인"]
     A --> S["⑤ 서비스 규칙<br/>내 것인지<br/>재고·한도"]
@@ -511,12 +511,12 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    L["로그인 시도"] --> K["같은 이메일·IP끼리<br/>한 줄로 세우기"]
+    L["로그인 시도"] --> K["같은 이메일<br/>같은 IP끼리<br/>한 줄로 세우기"]
     K --> Q{"최근 10분에<br/>이메일 5번 또는<br/>IP 20번?"}
-    Q -- "예" --> B["확인하지 않고 거절"]
+    Q -- "예" --> B["확인하지 않고<br/>거절"]
     Q -- "아니요" --> W["시도를 먼저 적음"]
     W --> C{"비밀번호 확인"}
-    C -- "틀림" --> F["적은 시도가<br/>실패 기록으로 남음"]
+    C -- "틀림" --> F["적은 시도가<br/>실패 기록이 됨"]
     C -- "맞음" --> O["실패 기록 지움<br/>새 로그인 발급"]
 
     classDef good fill:#E1F5EE,stroke:#0F6E56,color:#04342C
@@ -536,7 +536,7 @@ flowchart TD
 |---|---|---|
 | 🔑 비밀번호 대입 | 위 그림의 제한. 없는 이메일도 같은 문구로 답해 가입 여부가 드러나지 않음 | [로그인 스크립트](scripts/check-shared-login.sh): 동시 15번 |
 | 🍪 로그인 탈취 | 비밀번호와 로그인 토큰은 해시만 저장. 쿠키는 HttpOnly·SameSite, 시연은 HTTPS 전용. 비밀번호를 바꾸면 다른 기기는 로그아웃 | [SharedAuthTest](app-ci4/tests/Shared/SharedAuthTest.php) · [AdminAuthTest](app-ci4/tests/Services/AdminAuthTest.php) |
-| 💉 SQL 주입 | 값은 모두 바인딩, 문자열로 SQL을 만들지 않음 | [공개 점검](scripts/check-public.sh): 이상한 입력 24가지 |
+| 💉 SQL 주입 | 값은 모두 바인딩으로 넘기고, SQL 글자에 이어 붙이지 않음 | [공개 점검](scripts/check-public.sh): 이상한 입력 24가지 |
 | 📝 스크립트 삽입(XSS) | 출력할 때 이스케이프 (`esc()`, 레거시 `e()`) | [관리자 스크립트](scripts/check-admin.sh): 답변에 넣은 태그가 글자로 보임 |
 | 🎭 요청 위조(CSRF) | 바꾸는 요청은 POST + 토큰. 토큰의 모양은 화면마다 다름 | 스크립트들: 토큰 없이 보내면 거절 |
 | 🎣 피싱용 이동 주소 | 로그인 뒤에는 우리 사이트 안의 경로로만 이동 | [쇼핑몰 스크립트](scripts/check-legacy-shop.sh): 바깥 주소 4가지 |
