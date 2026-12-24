@@ -33,6 +33,7 @@ OWNER_EMAIL="check-owner-${RUN}@buildmate.test"
 VIEWER_EMAIL="check-viewer-${RUN}@buildmate.test"
 STAFF_EMAIL="check-staff-${RUN}@buildmate.test"   # Task 2: owner가 화면에서 만드는 계정
 CUSTOMER_EMAIL="check-customer-${RUN}@buildmate.test"
+BURST_EMAIL="check-burst-${RUN}@buildmate.test" # 38번: 동시 로그인 확인용 (없는 이메일)
 LOCK_EMAIL="check-lock-${RUN}@buildmate.test"   # 없는 관리자 이메일: 잠김 확인용 (진짜 계정을 잠그지 않으려고)
 PRODUCT_BRAND='검증브랜드'
 PRODUCT_NAME="검증 상품 ${RUN}"   # Task 5: 실행마다 다른 이름 (브랜드+이름 UNIQUE)
@@ -60,7 +61,7 @@ spark() { su -s /bin/sh www-data -c "cd /var/www/app-ci4 && php spark $*"; }
 cleanup() {
     rm -f "$JAR" "$STAFF_JAR" "$HDR" "$BODY"
     local email
-    for email in "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" "$LOCK_EMAIL" "$CUSTOMER_EMAIL"; do
+    for email in "$OWNER_EMAIL" "$VIEWER_EMAIL" "$STAFF_EMAIL" "$LOCK_EMAIL" "$BURST_EMAIL" "$CUSTOMER_EMAIL"; do
         sql_one "DELETE FROM login_attempts WHERE email_hash = SHA2(LOWER(?), 256)" "$email" >/dev/null 2>&1 || true
     done
     # 작업 로그가 관리자를 RESTRICT로 가리키므로 임시 관리자가 남긴·받은 로그를 먼저 지운다 (화면에는 로그 지우기가 없다, 검증용 정리만)
@@ -713,5 +714,42 @@ req GET "/admin/products/${PRODUCT_ID}"
 post_product "/admin/products/${PRODUCT_ID}" hidden 12000
 [ "$STATUS" = 303 ] && [ "$(price_rows)" = 2 ] || fail "정가가 그대로인 저장은 이력을 늘리면 안 됨 ($(price_rows)줄)"
 pass "등록 → 이력 1줄 / 정가 12,000원 저장 → 2줄 / 같은 값 저장 → 그대로"
+
+# ===== 14단계: 로그인 제한과 비밀번호 변경 =====
+
+# 38. 틀린 비밀번호를 동시에 15번 → 비밀번호 확인까지 간 것(= 실패 기록)은 5번뿐 (고객 쪽은 check-shared-login.sh 14번)
+next; SAVED_JAR="$JAR"; PAR="$(mktemp -d)"
+for i in $(seq 1 15); do
+    JAR="${PAR}/jar${i}"; : > "$JAR"
+    req GET /admin/login
+    csrf > "${PAR}/token${i}"
+done
+JAR="$SAVED_JAR"
+for i in $(seq 1 15); do
+    curl -s -o /dev/null -w '%{http_code}\n' -b "${PAR}/jar${i}" --data-urlencode "csrf_test_name=$(cat "${PAR}/token${i}")" \
+        --data-urlencode "email=${BURST_EMAIL}" --data-urlencode "password=wrong-password-1" "${BASE}/admin/login" > "${PAR}/code${i}" &
+done
+wait
+CODES=$(cat "${PAR}"/code* | sort | uniq -c | awk '{ print $2 "x" $1 }' | tr '\n' ' ')
+rm -rf "$PAR"
+[ "$CODES" = "422x15 " ] || fail "동시 로그인 15번은 모두 422여야 함: ${CODES}"
+CHECKED=$(sql_one "SELECT COUNT(*) FROM login_attempts WHERE scope = 'admin' AND email_hash = SHA2(LOWER(?), 256)" "$BURST_EMAIL")
+[ "$CHECKED" = 5 ] || fail "동시 15번 중 비밀번호를 확인한 것은 5번이어야 함: ${CHECKED}번"
+pass "틀린 비밀번호 동시 15번 → 확인은 5번만"
+
+# 39. 두 브라우저로 로그인한 관리자가 한쪽에서 비밀번호를 바꾸면, 바꾼 쪽은 그대로이고 다른 쪽은 로그인 화면으로 간다
+next; OTHER_JAR="$(mktemp)"; SAVED_JAR="$JAR"
+JAR="$OTHER_JAR"; login_as "$VIEWER_EMAIL"; req GET /admin
+[ "$STATUS" = 200 ] || { rm -f "$OTHER_JAR"; fail "두 번째 브라우저 로그인 실패"; }
+JAR="$SAVED_JAR"; : > "$JAR"; login_as "$VIEWER_EMAIL"; req GET /admin/password
+req POST /admin/password --data-urlencode "csrf_test_name=$(csrf)" --data-urlencode "current=${PASSWORD}" \
+    --data-urlencode "password=new-${PASSWORD}" --data-urlencode "password_confirm=new-${PASSWORD}"
+[ "$STATUS" = 303 ] || { rm -f "$OTHER_JAR"; fail "비밀번호 변경은 303이어야 함"; }
+req GET /admin; MINE=$STATUS
+JAR="$OTHER_JAR"; req GET /admin; OTHER="${STATUS} $(location)"
+JAR="$SAVED_JAR"; rm -f "$OTHER_JAR"
+[ "$MINE" = 200 ] || fail "비밀번호를 바꾼 브라우저는 로그인이 그대로여야 함: ${MINE}"
+[[ "$OTHER" == "302 /admin/login"* ]] || fail "다른 브라우저는 로그인 화면으로 가야 함: ${OTHER}"
+pass "관리자 비밀번호 변경 → 바꾼 브라우저는 그대로, 다른 브라우저는 로그아웃"
 
 echo "ALL CHECKS PASSED"

@@ -22,7 +22,21 @@ FAIL_MSG='이메일 또는 비밀번호가 올바르지 않습니다.'
 JAR="$(mktemp)"
 HDR="$(mktemp)"
 BODY="$(mktemp)"
-trap 'rm -f "$JAR" "$HDR" "$BODY"' EXIT
+BURST_EMAIL="check-burst-$$@buildmate.test"   # 14번: 없는 이메일이라 진짜 회원을 잠그지 않는다
+PAR="$(mktemp -d)"
+
+# DB 값 하나 조회·정리 (다른 검증 스크립트와 같은 방식: 공유 Db 클래스 + 바인딩)
+sql_one() {
+    php -r 'require "/var/www/shared/src/Db.php";
+        $stmt = BuildMate\Shared\Db::connect(getenv("DB_NAME"))->prepare($argv[1]);
+        $stmt->execute(array_slice($argv, 2));
+        echo $stmt->fetchColumn();' -- "$@"
+}
+cleanup() {
+    rm -rf "$JAR" "$HDR" "$BODY" "$PAR"
+    sql_one "DELETE FROM login_attempts WHERE email_hash = SHA2(?, 256)" "$BURST_EMAIL" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 
 STEP=0
 STATUS=''
@@ -124,5 +138,24 @@ pass "로그아웃한 예전 쿠키 재사용 → 401"
 next; req GET /inc/bootstrap.php
 [ "$STATUS" = 404 ] || fail "/inc/bootstrap.php는 404여야 함"
 pass "/inc/bootstrap.php → 404"
+
+# 14. 틀린 비밀번호를 동시에 15번 (14단계): 비밀번호 확인까지 간 것(= 실패 기록)은 5번뿐이고 나머지는 확인 없이 거절된다.
+#     비밀번호 확인은 0.2초쯤 걸려서, 끝난 뒤에만 세면 한꺼번에 온 요청이 모두 "아직 5번이 안 됨"으로 통과한다.
+#     요청마다 세션을 따로 쓴다: 한 세션이면 PHP가 요청을 차례로 처리해 동시 상황이 안 된다
+next
+for i in $(seq 1 15); do
+    curl -s -o "$BODY" -c "${PAR}/jar${i}" "${BASE}/login.php"
+    extract_csrf > "${PAR}/csrf${i}"
+done
+for i in $(seq 1 15); do
+    curl -s -o /dev/null -w '%{http_code}\n' -b "${PAR}/jar${i}" --data-urlencode "_csrf=$(cat "${PAR}/csrf${i}")" \
+        --data-urlencode "email=${BURST_EMAIL}" --data-urlencode "password=wrong-password" "${BASE}/login.php" > "${PAR}/code${i}" &
+done
+wait
+STATUS=$(cat "${PAR}"/code* | sort -u | paste -sd, -)
+[ "$STATUS" = 200 ] || fail "동시 로그인 15번이 모두 200(실패 안내)이어야 함: ${STATUS}"
+CHECKED=$(sql_one "SELECT COUNT(*) FROM login_attempts WHERE scope = 'member' AND email_hash = SHA2(?, 256)" "$BURST_EMAIL")
+[ "$CHECKED" = 5 ] || fail "동시 15번 중 비밀번호를 확인한 것은 5번이어야 함: ${CHECKED}번"
+pass "틀린 비밀번호 동시 15번 → 확인은 5번만"
 
 echo "ALL CHECKS PASSED"

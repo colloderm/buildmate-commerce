@@ -60,7 +60,8 @@ final class SharedAuth
     {
         // 잠긴 이메일은 비밀번호를 확인하지 않는다 (맞는 비밀번호여도 실패). 잠긴 동안의 시도는 기록하지 않으므로
         // 계속 두드려도 잠금이 늘어나지 않고, 첫 실패 후 10분이 지나면 풀린다.
-        if ($this->isLocked($email)) {
+        // 시도는 확인하기 전에 먼저 적힌다(begin): 틀리면 그대로 실패 기록이 되고, 맞으면 아래에서 지운다.
+        if ($this->throttle->begin($email) === null) {
             return null;
         }
 
@@ -71,15 +72,11 @@ final class SharedAuth
         if ($member === false) {
             // 결과는 버리지만, 가입된 이메일일 때와 같은 시간이 걸리게 검사를 한 번 실행한다
             password_verify($password, self::DUMMY_HASH); // @phpstan-ignore function.resultUnused (시간만 쓰려고 일부러 버림)
-            // 없는 이메일도 실패로 센다. 가입된 이메일만 잠기면 "잠김 문구가 나온다 = 가입됨"이 드러난다
-            $this->throttle->recordFailure($email);
-
+            // 없는 이메일도 실패로 남긴다. 가입된 이메일만 잠기면 "잠김 문구가 나온다 = 가입됨"이 드러난다
             return null;
         }
 
         if (! password_verify($password, $member['password_hash'])) {
-            $this->throttle->recordFailure($email);
-
             return null;
         }
 
@@ -171,12 +168,10 @@ final class SharedAuth
         if (strcasecmp($member['email'], self::DEMO_EMAIL) === 0) {
             return 'demo';
         }
-        if ($this->isLocked($member['email'])) {
+        if ($this->throttle->begin($member['email']) === null) {
             return 'locked';
         }
         if (! password_verify($currentPassword, $member['password_hash'])) {
-            $this->throttle->recordFailure($member['email']);
-
             return 'wrong';
         }
 

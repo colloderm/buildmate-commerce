@@ -11,6 +11,7 @@ use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\AdminPermissions;
 use Config\Services;
+use Tests\Support\AdminLogin;
 use Tests\Support\ResetTables;
 
 /**
@@ -62,7 +63,7 @@ final class AdminAccessTest extends CIUnitTestCase
     private function loginAs(string $role): void
     {
         $id = $this->createAdmin($role);
-        $this->withSession(['admin_id' => $id, 'admin_login_at' => time(), 'admin_seen_at' => time()]);
+        $this->withSession(AdminLogin::session($id));
     }
 
     private function postWithCsrf(string $path, array $fields = []): TestResponse

@@ -9,6 +9,7 @@ use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
+use Tests\Support\AdminLogin;
 use Tests\Support\ResetTables;
 
 /**
@@ -41,7 +42,7 @@ final class AdminStatsApiTest extends CIUnitTestCase
     private function loginAs(string $role): void
     {
         $id = Services::adminAccounts(false)->create(null, "{$role}@test.local", "{$role} 관리자", $role, 'admin-pass-1234');
-        $this->withSession(['admin_id' => $id, 'admin_login_at' => time(), 'admin_seen_at' => time()]);
+        $this->withSession(AdminLogin::session($id));
     }
 
     private function json(TestResponse $result): array

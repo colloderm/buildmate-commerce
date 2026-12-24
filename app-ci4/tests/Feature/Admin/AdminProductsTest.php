@@ -10,6 +10,7 @@ use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
+use Tests\Support\AdminLogin;
 use Tests\Support\ResetTables;
 
 /**
@@ -57,7 +58,7 @@ final class AdminProductsTest extends CIUnitTestCase
     private function loginAs(string $role, array $extraSession = []): int
     {
         $id = Services::adminAccounts(false)->create(null, "{$role}@test.local", "{$role} 관리자", $role, 'admin-pass-1234');
-        $this->withSession(['admin_id' => $id, 'admin_login_at' => time(), 'admin_seen_at' => time()] + $extraSession);
+        $this->withSession(AdminLogin::session($id) + $extraSession);
 
         return $id;
     }
