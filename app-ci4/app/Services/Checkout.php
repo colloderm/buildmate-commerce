@@ -22,12 +22,20 @@ use RuntimeException;
  *
  * 승인 뒤 우리 쪽 처리(재고 확정, 적립금 사용, 상태 변경, 장바구니 비우기)는 한 트랜잭션이다.
  * 하나라도 실패하면 전부 되돌리고, 이미 승인된 결제는 망취소해서 "돈은 나갔는데 주문은 없는" 상태를 남기지 않는다.
+ * PG 오류로 승인됐는지 모를 때도 망취소한다. 그것도 못 했거나 처리 중 서버가 꺼져 "승인 중"에 멈춘 결제는
+ * recoverStuckPayments()(spark payments:recover, 5분마다)가 마무리한다 (14단계).
  *
  * 특가(Task 6): 가격은 레거시 화면과 같은 SpecialDeals로 정한다. 1인 1개는 여기서 이유를 보여 주고,
  * 동시 요청은 선점의 deal_key 유일 제약이 막는다 (StockReservation).
  */
 final class Checkout
 {
+    /** 주문한 뒤 결제할 수 있는 시간 = 재고를 잡아 두는 시간. 가격은 주문할 때 정해지므로, 제한이 없으면 끝난 특가 가격이 계속 남는다 (14단계) */
+    public const PAYMENT_TTL_SECONDS = StockReservation::TTL_SECONDS;
+
+    /** 이보다 오래 "승인 중"이면 멈춘 결제로 본다. 정상 승인은 몇 초면 끝나고, 웹 요청은 길어야 1분(nginx)이라 넉넉하다 */
+    public const STUCK_SECONDS = 600;
+
     public function __construct(
         private readonly BaseConnection $db,
         private readonly PaymentGateway $gateway,
@@ -233,7 +241,7 @@ final class Checkout
     /**
      * 결제 승인. 고객이 모의 결제창에서 "결제"를 눌렀을 때.
      *
-     * @return string 결제 상태: approved | failed | processing(다른 요청이 처리 중)
+     * @return string 결제 상태: approved | failed | processing(다른 요청이 처리 중이거나, 망취소를 못 해 정리 명령을 기다림)
      *
      * @throws PageNotFoundException 없는 주문이거나 남의 주문
      */
@@ -247,6 +255,12 @@ final class Checkout
             ->update(['status' => 'processing', 'updated_at' => date('Y-m-d H:i:s')]);
         if ($this->db->affectedRows() !== 1) {
             return $this->paymentOf((int) $order['id'])['status'];
+        }
+
+        if ($order['created_at'] <= date('Y-m-d H:i:s', time() - self::PAYMENT_TTL_SECONDS)) {
+            $reason = '결제 시간이 지났습니다. 장바구니에서 다시 주문해 주세요.';
+
+            return $this->failPayment($order, (int) $payment['id'], 'processing', $reason, 'system', null);
         }
 
         $items = $this->db->table('order_items')->where('order_id', $order['id'])->orderBy('id')->get()->getResultArray();
@@ -267,12 +281,25 @@ final class Checkout
         } catch (PaymentDeclined $e) {
             // 거절: 돈이 빠져나가지 않았으니 취소 기록 없이 실패 처리만
             return $this->failPayment($order, (int) $payment['id'], 'processing', $e->getMessage(), 'system', null);
+        } catch (\Throwable $e) {
+            // 응답 시간 초과 같은 오류: 승인됐는지 알 수 없다. 돈이 나갔을 수 있으니 망취소한다
+            log_message('error', "결제 승인 결과를 모름, 망취소함 (주문 {$orderNo}): {$e->getMessage()}");
+
+            return $this->cancelUnfinished($order, '결제 대행사의 응답을 받지 못해 결제를 취소했습니다. 장바구니에서 다시 주문해 주세요.');
         }
 
         $now = date('Y-m-d H:i:s');
 
         $this->db->transBegin();
         try {
+            // 결제 줄을 먼저 바꾼다: 정리 명령(cancelUnfinished)과 같은 순서로 잠가야 서로 기다리다 막히지(교착) 않는다.
+            // 그사이 정리 명령이 취소했으면 여기서 0줄이라 아래 catch로 간다
+            $this->db->table('payments')->where('id', $payment['id'])->where('status', 'processing')
+                ->update(['status' => 'approved', 'approved_at' => $now, 'updated_at' => $now]);
+            if ($this->db->affectedRows() !== 1) {
+                throw new RuntimeException('승인을 기다리는 사이 결제가 이미 끝났습니다.');
+            }
+
             foreach ($items as $item) {
                 // 선점이 만료로 풀렸어도 재고가 남아 있으면 다시 잡아 확정한다. 재고가 없으면 여기서 실패
                 if ($item['reservation_id'] === null || ! $this->reservations->consume((int) $item['reservation_id'], (int) $order['id'])) {
@@ -288,8 +315,6 @@ final class Checkout
             // 산 상품만 장바구니에서 뺀다 (주문 뒤에 새로 담은 상품은 남긴다)
             $this->db->table('cart_items')->where('member_id', $memberId)
                 ->whereIn('product_id', array_column($items, 'product_id'))->delete();
-            $this->db->table('payments')->where('id', $payment['id'])->where('status', 'processing')
-                ->update(['status' => 'approved', 'approved_at' => $now, 'updated_at' => $now]);
 
             $this->db->transCommit();
 
@@ -303,15 +328,33 @@ final class Checkout
             $this->db->transRollback();
             log_message('error', "결제 승인 후 처리 실패, 망취소함 (주문 {$orderNo}): {$e->getMessage()}");
 
-            // 망취소: 돈은 이미 승인됐으므로 바로 취소하고 기록을 남긴다
-            $reason = '주문 처리 중 문제가 생겨 결제를 취소했습니다. 재고나 적립금을 확인한 뒤 다시 주문해 주세요.';
-            $this->gateway->cancel($payment['tid'], (int) $payment['amount'], $reason);
-            $this->db->table('payment_cancels')->insert([
-                'payment_id' => $payment['id'], 'amount' => $payment['amount'], 'reason' => $reason, 'created_at' => date('Y-m-d H:i:s'),
-            ]);
-
-            return $this->failPayment($order, (int) $payment['id'], 'processing', $reason, 'system', null);
+            return $this->cancelUnfinished($order, '주문 처리 중 문제가 생겨 결제를 취소했습니다. 재고나 적립금을 확인한 뒤 다시 주문해 주세요.');
         }
+    }
+
+    /**
+     * "승인 중"에 멈춘 결제를 망취소하고 실패로 끝낸다 (14단계, spark payments:recover).
+     * 멈추는 경우: 승인을 처리하던 서버가 꺼졌거나, PG 오류 뒤 망취소까지 실패했다.
+     *
+     * 결제가 많아도 (status, approved_at) 인덱스로 "승인 중"인 줄만 읽는다 (평소 0줄)
+     *
+     * @return int 이번에 마무리한 결제 수 (이번에도 취소하지 못한 결제는 남겨 두고 다음 실행 때 다시 한다)
+     */
+    public function recoverStuckPayments(): int
+    {
+        $orders = $this->db->table('payments p')->select('o.*')->join('orders o', 'o.id = p.order_id')
+            ->where('p.status', 'processing')
+            ->where('p.updated_at <=', date('Y-m-d H:i:s', time() - self::STUCK_SECONDS))
+            ->orderBy('p.id')->get()->getResultArray();
+
+        $recovered = 0;
+        foreach ($orders as $order) {
+            if ($this->cancelUnfinished($order, '결제가 끝까지 처리되지 않아 취소했습니다. 장바구니에서 다시 주문해 주세요.') === 'failed') {
+                $recovered++;
+            }
+        }
+
+        return $recovered;
     }
 
     /**
@@ -370,6 +413,44 @@ final class Checkout
         }
 
         return $shares;
+    }
+
+    /**
+     * 망취소: 승인됐거나 승인됐을지 모르는 결제를 PG에 전액 취소 요청하고, 기록을 남기고, 실패로 끝낸다.
+     *
+     * 결제 줄을 잠그고 "아직 승인 중"인지 다시 본다 → 승인 요청과 정리 명령이 겹쳐도 한쪽만 처리한다.
+     * PG 취소가 실패하면 아무것도 바꾸지 않고 "승인 중"으로 남긴다: 돈이 나갔을 수 있는데 실패로 끝내면 아무도 다시 취소하지 않는다.
+     *
+     * @return string 결제 상태: failed, 취소하지 못했으면 processing, 이미 끝난 결제면 그 상태
+     */
+    private function cancelUnfinished(array $order, string $reason): string
+    {
+        $payments = $this->db->prefixTable('payments');
+
+        $this->db->transBegin();
+        try {
+            $payment = $this->db->query("SELECT * FROM {$payments} WHERE order_id = ? FOR UPDATE", [$order['id']])->getRowArray();
+            if ($payment['status'] !== 'processing') {
+                $this->db->transRollback();
+
+                return $payment['status'];
+            }
+
+            $this->gateway->cancel($payment['tid'], (int) $payment['amount'], $reason);
+            $this->db->table('payment_cancels')->insert([
+                'payment_id' => $payment['id'], 'amount' => $payment['amount'], 'reason' => $reason, 'created_at' => date('Y-m-d H:i:s'),
+            ]);
+            $status = $this->failPayment($order, (int) $payment['id'], 'processing', $reason, 'system', null);
+
+            $this->db->transCommit();
+
+            return $status;
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            log_message('critical', "망취소 실패, 정리 명령이 다시 시도함 (주문 {$order['order_no']}): {$e->getMessage()}");
+
+            return 'processing';
+        }
     }
 
     /**

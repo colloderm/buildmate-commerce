@@ -17,10 +17,16 @@ interface PaymentGateway
     /**
      * 결제 승인 (고객 돈이 실제로 빠져나가는 단계).
      *
-     * @throws PaymentDeclined PG가 거절함 (한도 초과, 잔액 부족 등). 돈은 빠져나가지 않았다
+     * @throws PaymentDeclined PG가 거절함 (한도 초과, 잔액 부족 등). 돈은 빠져나가지 않았다.
+     *                         그 밖의 예외(응답 시간 초과 등)는 "승인됐는지 모름"으로 보고 부르는 쪽이 망취소한다
      */
     public function approve(string $tid, int $amount): void;
 
-    /** 승인된 결제 취소 (망취소, 부분 취소) */
+    /**
+     * 승인된 결제 취소 (망취소, 부분 취소). 취소하지 못했으면 예외를 던진다.
+     *
+     * 전액 취소(망취소)는 승인되지 않은 거래나 이미 취소한 거래에 다시 불러도 오류 없이 끝나야 한다:
+     * 승인 결과를 모를 때도 부르고, 실패하면 다시 부르기 때문이다 (14단계). 실제 PG를 붙일 때 맞춰야 할 약속
+     */
     public function cancel(string $tid, int $amount, string $reason): void;
 }

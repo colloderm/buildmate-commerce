@@ -8,6 +8,10 @@
 # 5분마다 = 만료된 선점이 길어야 5분만 남는다. 만료된 것만 풀므로 검증 스크립트가 함께 돌려도 결과는 같다
 */5 * * * * php /var/www/app-ci4/spark reservations:release
 
+# 멈춘 결제 마무리: 10분 넘게 "승인 중"인 결제를 PG에 취소 요청하고 실패로 끝낸다 (14단계).
+# 승인을 처리하던 서버가 꺼졌거나 망취소까지 실패한 경우다. 취소를 못 하면 그대로 두고 5분 뒤 다시 한다
+*/5 * * * * php /var/www/app-ci4/spark payments:recover
+
 # 적립금 소멸: 유효기간(1년)이 지난 적립금을 원장에 소멸로 기록 (3단계 Task 3). 사람이 적은 새벽에 하루 한 번
 10 3 * * * php /var/www/app-ci4/spark points:expire
 
@@ -26,3 +30,6 @@
 
 # 시연 방문자가 주문서를 열어 잡은 재고 선점도 5분마다 푼다 (위 개발 DB 줄과 같은 명령, 연결할 DB만 바꿈)
 */5 * * * * DB_NAME=buildmate_demo php /var/www/app-ci4/spark reservations:release
+
+# 시연 DB의 멈춘 결제도 같은 방법으로 마무리한다
+*/5 * * * * DB_NAME=buildmate_demo php /var/www/app-ci4/spark payments:recover
