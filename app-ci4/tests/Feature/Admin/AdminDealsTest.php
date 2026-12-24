@@ -10,6 +10,7 @@ use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
+use Tests\Support\AdminLogin;
 use Tests\Support\ResetTables;
 
 /**
@@ -57,7 +58,7 @@ final class AdminDealsTest extends CIUnitTestCase
     private function loginAs(string $role, array $extraSession = []): int
     {
         $id = Services::adminAccounts(false)->create(null, "{$role}@test.local", "{$role} 관리자", $role, 'admin-pass-1234');
-        $this->withSession(['admin_id' => $id, 'admin_login_at' => time(), 'admin_seen_at' => time()] + $extraSession);
+        $this->withSession(AdminLogin::session($id) + $extraSession);
 
         return $id;
     }
@@ -187,6 +188,16 @@ final class AdminDealsTest extends CIUnitTestCase
         $this->assertStringContainsString('정가(100,000원)보다 낮게', $body);
         $this->assertStringContainsString('value="120,000"', $body);
         $this->assertStringContainsString('테스트전자 테스트 RTX 5070', $body);
+        $this->assertSame(0, $this->database->table('special_deals')->countAllResults());
+    }
+
+    /** 칸 이름을 deal_price[]처럼 바꿔 보내도 서버 오류가 아니라 칸별 안내 (14단계) */
+    public function test_array_input_is_rejected_like_an_empty_value(): void
+    {
+        $this->loginAs('operator');
+
+        $this->postWithCsrf('/admin/deals', $this->form(['deal_price' => ['79000']]))->assertStatus(422);
+        $this->postWithCsrf('/admin/deals', $this->form(['ends_at' => ['x' => '2026-12-31T00:00']]))->assertStatus(422);
         $this->assertSame(0, $this->database->table('special_deals')->countAllResults());
     }
 

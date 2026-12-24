@@ -3,6 +3,7 @@
 namespace Tests\Shared;
 
 use BuildMate\Shared\Db;
+use BuildMate\Shared\LoginThrottle;
 use BuildMate\Shared\SharedAuth;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
@@ -220,6 +221,48 @@ final class SharedAuthThrottleTest extends CIUnitTestCase
         }
 
         $this->assertTrue($bad->isLocked(SharedAuth::DEMO_EMAIL));
+    }
+
+    // ---- 동시에 들어온 시도 (14단계) ----
+
+    /**
+     * 비밀번호 확인은 0.2초쯤 걸린다. 그 사이에 들어온 시도도 세지 않으면, 한꺼번에 보낸 요청이 모두 "아직 5번이 안 됨"으로 통과한다.
+     * 여기서는 다섯 개가 아직 확인 중인 상황을 만들고 여섯 번째를 본다 (실제 동시 요청은 check-shared-login.sh)
+     */
+    public function test_attempts_still_being_checked_count_toward_the_limit(): void
+    {
+        $throttle = new LoginThrottle($this->pdo, 'member');
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertNotNull($throttle->begin('a@test.local'));
+        }
+
+        $this->assertNull($throttle->begin('a@test.local'));
+        $this->assertNull($this->auth->attempt('a@test.local', 'pass1234!'));
+        $this->assertSame(5, (int) $this->pdo->query('SELECT COUNT(*) FROM login_attempts')->fetchColumn(), '거절된 시도는 기록하지 않아 잠금이 늘어나지 않는다');
+    }
+
+    /** IP 기준도 같다. 이메일을 바꿔 가며 한꺼번에 보내도 20개까지만 확인한다 */
+    public function test_attempts_still_being_checked_count_toward_the_ip_limit(): void
+    {
+        $throttle = new LoginThrottle($this->pdo, 'member', '203.0.113.7');
+        for ($i = 0; $i < 20; $i++) {
+            $this->assertNotNull($throttle->begin("victim{$i}@test.local"));
+        }
+
+        $this->assertNull($throttle->begin('a@test.local'));
+        $this->assertNotNull((new LoginThrottle($this->pdo, 'member', '203.0.113.8'))->begin('a@test.local'));
+    }
+
+    /** 실패로 세지 않을 시도(꺼진 관리자의 맞는 비밀번호)는 자기 기록만 지운다 */
+    public function test_forgetting_an_attempt_removes_only_that_one(): void
+    {
+        $throttle = new LoginThrottle($this->pdo, 'member');
+        $first    = $throttle->begin('a@test.local');
+        $second   = $throttle->begin('a@test.local');
+
+        $throttle->forget((int) $second);
+
+        $this->assertSame([$first], array_map('intval', $this->pdo->query('SELECT id FROM login_attempts')->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     /** IP는 개인정보라 판단에 필요한 10분만 둔다: 새 실패를 적을 때 10분 지난 기록을 지운다 */

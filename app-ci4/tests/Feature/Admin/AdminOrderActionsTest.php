@@ -10,6 +10,7 @@ use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
+use Tests\Support\AdminLogin;
 use Tests\Support\ResetTables;
 
 /**
@@ -63,7 +64,7 @@ final class AdminOrderActionsTest extends CIUnitTestCase
     private function loginAs(string $role, array $extraSession = []): int
     {
         $id = Services::adminAccounts(false)->create(null, "{$role}@test.local", "{$role} 관리자", $role, 'admin-pass-1234');
-        $this->withSession(['admin_id' => $id, 'admin_login_at' => time(), 'admin_seen_at' => time()] + $extraSession);
+        $this->withSession(AdminLogin::session($id) + $extraSession);
 
         return $id;
     }
@@ -103,6 +104,11 @@ final class AdminOrderActionsTest extends CIUnitTestCase
 
     private function postWithCsrf(string $path, array $fields = []): TestResponse
     {
+        // 실제 폼처럼 모든 값을 글자로 보낸다 (번호를 정수로 넘기는 테스트가 있다)
+        array_walk_recursive($fields, static function (mixed &$value): void {
+            $value = (string) $value;
+        });
+
         return $this->post($path, $fields + ['csrf_test_name' => service('security')->getHash()]);
     }
 

@@ -749,4 +749,19 @@ restore_best
 BEST_CHANGED=
 pass "메인 베스트 (많이 팔린 순 1~4위, 숨김 제외, 4개 미만이면 숨김)"
 
+# ===== 14단계: 글자가 아닌 입력 =====
+
+# 63. NUL이 든 비밀번호, UTF-8이 아닌 이름으로 가입 → 서버 오류가 아니라 칸별 안내, 회원은 안 생김
+next; new_session; BAD_EMAIL="bad-${TEST_EMAIL}"
+bad_register() {   # $1 비밀번호 $2 이름 (둘 다 주소 인코딩된 그대로 보낸다)
+    jreq GET /register.php
+    jreq POST /register.php --data "_csrf=$(extract_csrf)&password=$1&password_confirm=$1&name=$2" --data-urlencode "email=${BAD_EMAIL}"
+}
+bad_register 'abcd%00efgh1' 'a'
+grep -qF '비밀번호는 8자 이상' "$BODY" || fail "NUL이 든 비밀번호에 칸별 안내가 없음"
+bad_register 'abcdefgh1' '%ff%fe'
+grep -qF '이름을 입력' "$BODY" || fail "깨진 이름에 칸별 안내가 없음"
+[ "$(member_count "$BAD_EMAIL")" = 0 ] || fail "잘못된 입력으로 회원이 생김"
+pass "NUL·깨진 글자로 가입 → 칸별 안내, 회원 없음"
+
 echo "ALL CHECKS PASSED"

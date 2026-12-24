@@ -20,6 +20,7 @@ use Config\AdminPermissions;
  * 성공은 303 + 결과 안내(세션 admin_result), 거부는 422로 같은 화면에 칸별 이유와 입력값. 규칙은 PointAdjustment·PointLedger에만 있다.
  *
  * 개인정보: 주문 화면과 같은 기준으로, 주문 엑셀 권한이 없는 역할(조회 전용 = 배포 사이트 체험 계정)에게는 이메일·이름·전화를 가린다.
+ * 그 역할은 검색도 이메일·이름 전체를 적었을 때만 찾는다. 나머지 역할의
  * 검색은 앞부분만 찾는다(주문 검색과 같다): email은 UNIQUE 색인을 타고, 가운데 글자 검색은 대량 데이터 성능을 보는 6단계에서 정한다.
  */
 class Members extends BaseController
@@ -33,9 +34,10 @@ class Members extends BaseController
         $q    = trim(self::text($this->request->getGet('q')));
         $page = Pagination::page($this->request->getGet('page'));
 
-        ['total' => $total, 'rows' => $members] = service('memberRepository')->search($q, self::PER_PAGE, ($page - 1) * self::PER_PAGE);
-
         $masked = $this->masked();
+        // 가려서 보는 역할은 전체를 적었을 때만 찾는다: 앞부분으로 찾게 하면 한 글자씩 늘려 가며 가린 이메일을 알아낼 수 있다 (14단계)
+        ['total' => $total, 'rows' => $members] = service('memberRepository')->search($q, self::PER_PAGE, ($page - 1) * self::PER_PAGE, $masked);
+
         if ($masked) {
             foreach ($members as &$member) {
                 $member['email'] = Masking::email($member['email']);

@@ -10,6 +10,7 @@ use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
+use Tests\Support\AdminLogin;
 use Tests\Support\ResetTables;
 use ZipArchive;
 
@@ -65,7 +66,7 @@ final class AdminOrdersTest extends CIUnitTestCase
     private function loginAs(string $role): int
     {
         $id = Services::adminAccounts(false)->create(null, "{$role}@test.local", "{$role} 관리자", $role, self::PASSWORD);
-        $this->withSession(['admin_id' => $id, 'admin_login_at' => time(), 'admin_seen_at' => time()]);
+        $this->withSession(AdminLogin::session($id));
 
         return $id;
     }
@@ -174,7 +175,7 @@ final class AdminOrdersTest extends CIUnitTestCase
 
     public function test_search_by_status_order_number_email_and_product(): void
     {
-        $this->loginAs('viewer');
+        $this->loginAs('operator');
         $buyer = $this->member('buyer@test.local');
         $other = $this->member('other@test.local');
         $a = $this->order($buyer, $this->daysAgo(3), [['RTX 4060 Ti', 'paid'], ['DDR5 32GB', 'preparing']]);
@@ -191,10 +192,34 @@ final class AdminOrdersTest extends CIUnitTestCase
         $this->assertCount(3, $this->listed($this->get('/admin/orders?status=hacked')));
     }
 
+    /** 이메일을 가려서 보는 역할은 이메일 전체로만 찾는다 (앞부분 검색으로 가린 글자를 알아낼 수 없게, 14단계) */
+    public function test_viewer_finds_orders_only_by_the_whole_email(): void
+    {
+        $this->loginAs('viewer');
+        $order = $this->order($this->member('buyer@test.local'), $this->daysAgo(1), [['SSD 1TB', 'paid']]);
+
+        $this->assertSame([], $this->listed($this->get('/admin/orders?email=buyer@')));
+        $this->assertSame([], $this->listed($this->get('/admin/orders?email=' . rawurlencode('buyer@test.loca%'))));
+        $this->assertSame([$order['no']], $this->listed($this->get('/admin/orders?email=buyer@test.local')));
+        $this->assertStringContainsString('placeholder="전체 주소"', $this->body($this->get('/admin/orders')));
+    }
+
+    /** 화면이 만드는 주소에는 사람이 고른 조건만 담는다 (이메일 찾는 방식은 역할로 정하는 값이라 주소에 없다) */
+    public function test_links_carry_only_the_search_conditions(): void
+    {
+        $this->loginAs('operator');
+        $this->order($this->member('buyer@test.local'), $this->daysAgo(1), [['SSD 1TB', 'paid']]);
+
+        $body = $this->body($this->get('/admin/orders?product=SSD'));
+
+        $this->assertStringContainsString('product=SSD', $body);
+        $this->assertStringNotContainsString('whole_email', $body);
+    }
+
     /** 검색어의 %·_는 LIKE의 "아무 글자" 기호가 아니라 글자 그대로 (CI4 like()는 이스케이프하지 않는다, 상품 검색과 같은 문제) */
     public function test_search_treats_percent_and_underscore_as_plain_characters(): void
     {
-        $this->loginAs('viewer');
+        $this->loginAs('operator');
         $exact = $this->order($this->member('a_b@test.local'), $this->daysAgo(2), [['RTX 4060 Ti', 'paid']]);
         $this->order($this->member('axb@test.local'), $this->daysAgo(1), [['SSD 1TB', 'paid']]);
 
@@ -233,7 +258,7 @@ final class AdminOrdersTest extends CIUnitTestCase
     /** 순서는 번호(id)가 아니라 주문 시각. 상태·상품명 검색은 주문 상품 표에서 찾지만 순서는 같아야 한다 (6단계 Task 5) */
     public function test_order_is_by_time_then_id_in_every_kind_of_search(): void
     {
-        $this->loginAs('viewer');
+        $this->loginAs('operator');
         $buyer = $this->member('buyer@test.local');
         $same  = $this->daysAgo(2);
         $new   = $this->order($buyer, $this->daysAgo(1), [['SSD 1TB', 'paid']]);
@@ -252,7 +277,7 @@ final class AdminOrdersTest extends CIUnitTestCase
     /** 상태와 상품명을 함께 찾으면 "그 상태인 상품이 있고, 그 이름의 상품이 있는 주문": 서로 다른 줄이어도 된다 */
     public function test_combined_search_may_match_different_items_of_one_order(): void
     {
-        $this->loginAs('viewer');
+        $this->loginAs('operator');
         $buyer = $this->member('buyer@test.local');
         $hit   = $this->order($buyer, $this->daysAgo(2), [['RTX 4060 Ti', 'cancelled'], ['SSD 1TB', 'paid']]);
         $this->order($buyer, $this->daysAgo(2), [['케이스', 'cancelled']]);
@@ -265,7 +290,7 @@ final class AdminOrdersTest extends CIUnitTestCase
     /** 기간의 첫 순간과 마지막 순간은 들어가고, 앞뒤 1초는 빠진다. 어느 표에서 찾든 같다 */
     public function test_period_edges_are_the_same_in_every_kind_of_search(): void
     {
-        $this->loginAs('viewer');
+        $this->loginAs('operator');
         $buyer = $this->member('buyer@test.local');
         $this->order($buyer, '2026-10-31 23:59:59', [['SSD 1TB', 'paid']]);
         $first = $this->order($buyer, '2026-11-01 00:00:00', [['SSD 1TB', 'paid']]);

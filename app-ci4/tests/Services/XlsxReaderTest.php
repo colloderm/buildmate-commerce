@@ -102,9 +102,9 @@ final class XlsxReaderTest extends CIUnitTestCase
         $this->read($path);
     }
 
-    public function test_a_zip_that_unpacks_beyond_the_limit_is_rejected_before_reading(): void
+    /** 몇십 KB로 압축되지만 풀면 한도보다 큰 파일 (압축 폭탄 흉내). 진짜 시트가 아니어도 크기 검사에서 먼저 걸려야 한다 */
+    private function bomb(): string
     {
-        // 몇십 KB로 압축되지만 풀면 한도보다 큰 파일 (압축 폭탄 흉내). 진짜 시트가 아니어도 크기 검사에서 먼저 걸려야 한다
         // 50MB 글자를 메모리에 만들지 않고 디스크에 1MB씩 쓴 파일을 넣는다 (전체 테스트 실행 중 메모리 한도 128MB를 넘었던 일, Task 8)
         $big    = $this->path();
         $handle = fopen($big, 'wb');
@@ -121,12 +121,45 @@ final class XlsxReaderTest extends CIUnitTestCase
         $zip->close();
         $this->assertLessThan(1024 * 1024, filesize($path), '압축된 크기는 작아야 테스트 뜻이 맞음');
 
+        return $path;
+    }
+
+    public function test_a_zip_that_unpacks_beyond_the_limit_is_rejected_before_reading(): void
+    {
+        $path = $this->bomb();
+
         $this->expectException(UnreadableSpreadsheet::class);
         $this->expectExceptionMessage('너무 큽니다');
         $this->read($path);
     }
 
     // ----- 숫자를 거짓으로 적은 파일 (14단계) -----
+
+    /** zip 목록에 "풀면 1,000바이트"라고 적었지만 실제로는 50MB가 넘는 파일. 적힌 숫자를 믿으면 크기 검사를 지나간다 */
+    public function test_a_file_lying_about_its_unpacked_size_is_rejected_by_its_real_size(): void
+    {
+        $path = $this->bomb();
+        $zip  = new ZipArchive();
+        $zip->open($path);
+        $size = $zip->statName('xl/worksheets/sheet1.xml')['size'];
+        $zip->close();
+        file_put_contents($path, str_replace(pack('V', $size), pack('V', 1000), (string) file_get_contents($path), $count));
+        $this->assertGreaterThan(0, $count, '크기를 적은 자리를 찾아야 테스트 뜻이 맞음');
+
+        $this->expectException(UnreadableSpreadsheet::class);
+        $this->expectExceptionMessage('너무 큽니다');
+        $this->read($path);
+    }
+
+    /** XML 읽기 도구가 한 번에 못 읽는 큰 칸(10MB 초과). 한도 안의 크기여도 서버 오류가 아니라 안내로 끝나야 한다 */
+    public function test_a_cell_too_big_for_the_xml_parser_is_reported_as_unreadable(): void
+    {
+        $path = $this->craftSheet($this->xlsx([['값']]), ['/값/' => str_repeat('A', 12 * 1024 * 1024)]);
+
+        $this->expectException(UnreadableSpreadsheet::class);
+        $this->expectExceptionMessage('읽을 수 없습니다');
+        $this->read($path);
+    }
 
     /** 칸 수를 9억으로 적은 파일. openspout 5.16.0까지는 그만큼 자리를 잡다가 메모리 부족으로 PHP가 죽는다 (예외로 잡을 수 없음) */
     public function test_a_row_claiming_a_huge_number_of_columns_does_not_exhaust_memory(): void

@@ -3,6 +3,7 @@
 namespace Config;
 
 use App\Filters\AdminFilter;
+use App\Filters\CleanInputFilter;
 use App\Filters\MemberFilter;
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
@@ -10,7 +11,6 @@ use CodeIgniter\Filters\CSRF;
 use CodeIgniter\Filters\DebugToolbar;
 use CodeIgniter\Filters\ForceHTTPS;
 use CodeIgniter\Filters\Honeypot;
-use CodeIgniter\Filters\InvalidChars;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\PerformanceMetrics;
 use CodeIgniter\Filters\SecureHeaders;
@@ -30,7 +30,7 @@ class Filters extends BaseFilters
         'csrf'          => CSRF::class,
         'toolbar'       => DebugToolbar::class,
         'honeypot'      => Honeypot::class,
-        'invalidchars'  => InvalidChars::class,
+        'invalidchars'  => CleanInputFilter::class,   // CI4 기본 InvalidChars 대신 (14단계)
         'secureheaders' => SecureHeaders::class,
         'cors'          => Cors::class,
         'forcehttps'    => ForceHTTPS::class,
@@ -105,7 +105,8 @@ class Filters extends BaseFilters
         // 상태를 바꾸는 요청은 모두 CSRF 토큰 검사 (3단계 Task 4, 프로젝트 품질 규칙).
         // CI4 화면의 폼에는 csrf_field()로 토큰을 넣는다. 레거시 화면은 자기 _csrf로 검사하므로 겹치지 않는다(ADR 002).
         // 자동 라우팅은 꺼져 있어(Routes.php에 적은 경로만 열림) 다른 HTTP 메서드로 이 검사를 피할 수 없다.
-        'POST' => ['csrf'],
+        // invalidchars: UTF-8이 아닌 글자·제어 문자(NUL 등)가 든 요청은 400. 그대로 두면 DB 저장에서 500이 난다 (14단계)
+        'POST' => ['invalidchars', 'csrf'],
     ];
 
     /**

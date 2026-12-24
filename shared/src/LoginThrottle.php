@@ -13,18 +13,24 @@ use PDO;
  * - 이메일: 같은 이메일로 LOCK_WINDOW_SECONDS(10분) 안에 MAX_FAILURES(5)번 틀림
  * - 접속 주소(IP): 같은 IP에서 10분 안에 MAX_IP_FAILURES(20)번 틀림. 이메일을 바꿔 가며 시도하는 것을 막는다 (11단계 Task 1).
  *   회사·통신사처럼 여러 사람이 IP 하나를 함께 쓰기도 해서 이메일보다 넉넉하게 둔다
+ * 비밀번호를 확인하기 전에 begin()으로 시도를 먼저 적고, 맞았으면 clear()로 지운다. 확인이 끝난 뒤에 적으면
+ * 확인하는 0.2초 사이에 한꺼번에 들어온 요청이 모두 "아직 5번이 안 됨"으로 통과한다 (14단계, 15번 중 15번이 통과했음).
+ *
  * 잠금은 따로 저장하지 않고 "최근 10분 실패 수"로 판단하므로, 가장 오래된 실패가 10분을 넘기면 저절로 풀린다.
  *
  * scope: 'member'(고객, SharedAuth) / 'admin'(관리자, CI4 AdminAuth). 규칙은 이 클래스 하나지만 기록은 scope별로
  * 따로 세어, 관리자 화면에서 틀린 횟수가 같은 이메일의 고객 계정을 잠그지 않는다(반대도 같음).
  *
- * IP는 개인정보라 판단에 필요한 10분만 둔다: 새 실패를 적을 때마다 지난 기록을 지운다.
+ * IP는 개인정보라 판단에 필요한 10분만 둔다: 새 시도를 적을 때마다 지난 기록을 지운다.
  */
 final class LoginThrottle
 {
     public const MAX_FAILURES = 5;
     public const MAX_IP_FAILURES = 20;
     public const LOCK_WINDOW_SECONDS = 600;
+
+    /** 같은 이메일·IP의 다른 시도가 적히기를 기다리는 시간(초). 보통 몇 ms면 끝난다 */
+    private const WAIT_SECONDS = 5;
 
     /** 세는 단위로 바꾼 접속 주소. 모르면 null = IP 기준은 쓰지 않는다 */
     private readonly ?string $ip;
@@ -73,18 +79,65 @@ final class LoginThrottle
         return (int) $stmt->fetchColumn();
     }
 
-    /** 로그인 실패를 한 줄 남기고, 10분이 지난 기록을 지운다 */
-    public function recordFailure(string $email): void
+    /**
+     * 비밀번호를 확인해도 되는지 묻고, 되면 시도를 한 줄 적는다 (10분이 지난 기록도 이때 지운다).
+     * 비밀번호가 틀리면 이 줄이 그대로 실패 기록이 된다. 맞으면 clear(), 실패로 세지 않으려면 forget()을 부른다.
+     *
+     * "세기 → 적기"를 MySQL 이름 잠금(GET_LOCK) 안에서 해서, 같은 이메일·같은 IP의 시도는 한 줄로 선다.
+     * 비밀번호 확인은 잠금 밖이라 다른 사람의 로그인을 기다리게 하지 않는다.
+     * 잠금은 늘 이메일 → IP 순서로 잡는다: 순서가 같으면 서로 상대를 기다리며 멈추는 일(교착)이 없다.
+     *
+     * @return int|null 적은 줄의 번호. 잠겨 있으면 null (적지 않으므로 계속 두드려도 잠금이 늘어나지 않는다)
+     */
+    public function begin(string $email): ?int
     {
-        $this->purgeExpired();
-        $this->pdo->prepare(
-            'INSERT INTO login_attempts (scope, email_hash, ip, attempted_at) VALUES (:scope, :email_hash, :ip, :attempted_at)',
-        )->execute([
-            'scope'        => $this->scope,
-            'email_hash'   => $this->emailHash($email),
-            'ip'           => $this->ip,
-            'attempted_at' => date('Y-m-d H:i:s'),
-        ]);
+        $names = ["bm_login_{$this->scope}_" . substr($this->emailHash($email), 0, 40)];   // 잠금 이름은 64자까지
+        if ($this->ip !== null) {
+            $names[] = "bm_login_{$this->scope}_{$this->ip}";
+        }
+
+        $held = [];
+        try {
+            foreach ($names as $name) {
+                if (! $this->namedLock('SELECT GET_LOCK(?, ' . self::WAIT_SECONDS . ')', $name)) {
+                    return null;   // 5초 안에 차례가 안 옴 = 같은 곳에서 몰아치는 중. 확인 없이 통과시키지 않는다
+                }
+                $held[] = $name;
+            }
+            if ($this->isLocked($email)) {
+                return null;
+            }
+
+            $this->purgeExpired();
+            $this->pdo->prepare(
+                'INSERT INTO login_attempts (scope, email_hash, ip, attempted_at) VALUES (:scope, :email_hash, :ip, :attempted_at)',
+            )->execute([
+                'scope'        => $this->scope,
+                'email_hash'   => $this->emailHash($email),
+                'ip'           => $this->ip,
+                'attempted_at' => date('Y-m-d H:i:s'),
+            ]);
+
+            return (int) $this->pdo->lastInsertId();
+        } finally {
+            foreach ($held as $name) {
+                $this->namedLock('SELECT RELEASE_LOCK(?)', $name);
+            }
+        }
+    }
+
+    /** begin()으로 적은 시도 하나를 없던 일로 한다 (비밀번호는 맞았지만 꺼진 관리자처럼 실패로 세지 않을 때) */
+    public function forget(int $attemptId): void
+    {
+        $this->pdo->prepare('DELETE FROM login_attempts WHERE id = :id')->execute(['id' => $attemptId]);
+    }
+
+    private function namedLock(string $sql, string $name): bool
+    {
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$name]);
+
+        return (int) $stmt->fetchColumn() === 1;
     }
 
     /** 로그인 성공: 이 이메일의 실패 기록을 지운다 (몇 번 틀렸다가 맞혔으면 다시 처음부터 센다) */

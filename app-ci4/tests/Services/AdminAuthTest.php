@@ -92,6 +92,8 @@ final class AdminAuthTest extends CIUnitTestCase
 
         $this->assertNull($this->auth->attempt('boss@test.local', self::PASSWORD));
         $this->assertNull(session('admin_id'));
+        // 비밀번호는 맞았으므로 실패로 세지 않는다
+        $this->assertSame(0, $this->database->table('login_attempts')->countAllResults());
     }
 
     public function test_five_failures_lock_the_admin_even_with_the_right_password(): void
@@ -217,6 +219,42 @@ final class AdminAuthTest extends CIUnitTestCase
 
         $this->assertNull($this->auth->current());
         $this->assertNull(session('admin_id'));
+    }
+
+    /** 비밀번호를 바꾸는 흔한 이유는 "누가 내 계정을 쓰는 것 같아서"다. 예전 비밀번호로 연 다른 기기의 로그인은 끊겨야 한다 (14단계) */
+    public function test_a_session_opened_with_the_old_password_ends_after_a_change(): void
+    {
+        $id = $this->createAdmin('boss@test.local', '대표', 'owner', self::PASSWORD);
+        $this->auth->attempt('boss@test.local', self::PASSWORD);
+
+        Services::adminAccounts(false)->changePassword($id, self::PASSWORD, 'new-password-5678');
+
+        $this->assertNull($this->auth->current());
+        $this->assertNull(session('admin_id'));
+    }
+
+    /** 바꾼 본인의 기기는 로그인이 그대로다. 세션 번호는 새로 받는다 */
+    public function test_the_device_that_changed_the_password_stays_logged_in(): void
+    {
+        $id = $this->createAdmin('boss@test.local', '대표', 'owner', self::PASSWORD);
+        $this->auth->attempt('boss@test.local', self::PASSWORD);
+        Services::adminAccounts(false)->changePassword($id, self::PASSWORD, 'new-password-5678');
+        session()->didRegenerate = false;
+
+        $this->auth->keepAfterPasswordChange($id);
+
+        $this->assertSame($id, $this->auth->current()['id']);
+        $this->assertTrue(session()->didRegenerate);
+    }
+
+    /** 비밀번호 표시가 없는 세션(이 규칙이 생기기 전에 로그인한 것)은 다시 로그인해야 한다 */
+    public function test_a_session_without_the_password_mark_is_logged_out(): void
+    {
+        $this->createAdmin('boss@test.local', '대표', 'owner', self::PASSWORD);
+        $this->auth->attempt('boss@test.local', self::PASSWORD);
+        unset($_SESSION['admin_mark']);
+
+        $this->assertNull($this->auth->current());
     }
 
     public function test_logout_clears_the_session(): void

@@ -9,6 +9,7 @@ use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
+use Tests\Support\AdminLogin;
 use Tests\Support\QuestionFixture;
 use Tests\Support\ResetTables;
 use Tests\Support\ReviewFixture;
@@ -62,7 +63,7 @@ final class AdminQuestionsTest extends CIUnitTestCase
     private function loginAs(string $role): int
     {
         $id = Services::adminAccounts(false)->create(null, "{$role}@test.local", "{$role} 관리자", $role, 'admin-pass-1234');
-        $this->withSession(['admin_id' => $id, 'admin_login_at' => time(), 'admin_seen_at' => time()]);
+        $this->withSession(AdminLogin::session($id));
 
         return $id;
     }
@@ -120,6 +121,20 @@ final class AdminQuestionsTest extends CIUnitTestCase
         $this->assertSame([$public], $this->listed('?q=' . rawurlencode('소음')));        // 질문 내용
         $this->assertSame([$powerQ], $this->listed('?q=lee.power'));                       // 회원 이메일 앞부분
         $this->assertSame([], $this->listed('?q=power%40test'));                            // 이메일 중간은 아님
+    }
+
+    /** 조회 전용은 회원 이메일 전체로만 찾는다. 상품·질문 내용 검색은 그대로 (14단계) */
+    public function test_viewer_finds_questions_only_by_the_whole_email(): void
+    {
+        $this->loginAs('viewer');
+        $product  = $this->reviewProduct($this->database, '다른브랜드', '시뮬레이션 파워');
+        $buyer    = $this->purchase($this->database, $product, 'lee.power@test.local', 'paid', '이파워');
+        $question = $this->question($this->database, $product, $buyer, '케이블이 몇 개 들어 있나요?');
+
+        $this->assertSame([], $this->listed('?q=lee.power'));
+        $this->assertSame([$question], $this->listed('?q=lee.power@test.local'));
+        $this->assertSame([$question], $this->listed('?q=' . rawurlencode('케이블')));
+        $this->assertStringContainsString('이메일 전체', $this->body($this->get('/admin/questions')));
     }
 
     public function test_operator_answers_from_the_list_and_returns_to_the_same_filters(): void

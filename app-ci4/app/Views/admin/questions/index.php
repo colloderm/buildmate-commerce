@@ -2,7 +2,7 @@
 /**
  * 관리자 상품 Q&A 목록 (8단계 Task 3). 모든 역할이 들어온다(admin:questions.view), 답변 칸은 questions.manage만.
  * 받는 값: $questions(id, content, is_private, answer, answered_at, created_at, product_id, brand, product_name, author, answerer),
- *          $filters(state, visibility, days, q), $total, $page, $pages, $pageUrl, $return(답변 뒤 돌아올 이 목록 주소),
+ *          $filters(state, visibility, days, q, whole_email), $total, $page, $pages, $pageUrl, $return(답변 뒤 돌아올 이 목록 주소),
  *          $form(거부된 답변: id, value, error | null), $canManage, $result + 레이아웃 값
  *
  * 줄마다 [답변 상태·비공개 / 상품 / 쓴 사람·날짜] → 질문 전문 → 답변 칸. 질문마다 들어가는 화면 없이 위에서 아래로 차례로 답한다.
@@ -40,7 +40,7 @@ $this->section('content');
             <?php endforeach ?>
         </select>
     </label>
-    <label>검색 <input type="search" name="q" value="<?= esc($filters['q'], 'attr') ?>" placeholder="상품·질문 내용·이메일 앞부분"></label>
+    <label>검색 <input type="search" name="q" value="<?= esc($filters['q'], 'attr') ?>" placeholder="상품·질문 내용·이메일 <?= $filters['whole_email'] ? '전체' : '앞부분' ?>"></label>
     <button class="btn small" type="submit">찾기</button>
     <span class="filter-count"><?= number_format($total) ?>건</span>
 </form>

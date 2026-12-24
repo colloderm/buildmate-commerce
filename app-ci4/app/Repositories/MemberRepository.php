@@ -36,13 +36,16 @@ final class MemberRepository
     /**
      * 회원 목록, 새 회원부터 + 쓸 수 있는 적립금(balance)과 결제한 주문 수(orders)
      *
-     * @param string $query 이메일·이름의 앞부분. 빈 글자 = 모두
+     * @param string $query     이메일·이름의 앞부분. 빈 글자 = 모두
+     * @param bool   $wholeOnly 전체가 같을 때만 찾는다: 이메일·이름을 가려서 보는 역할이 앞부분 검색으로 가린 글자를 알아낼 수 없게
      * @return array{total: int, rows: list<array{id: string, email: string, name: string, created_at: string, balance: int, orders: int}>}
      */
-    public function search(string $query, int $limit, int $offset): array
+    public function search(string $query, int $limit, int $offset, bool $wholeOnly = false): array
     {
         $builder = $this->db->table('members')->select('id, email, name, created_at');
-        if ($query !== '') {
+        if ($query !== '' && $wholeOnly) {
+            $builder->groupStart()->where('email', $query)->orWhere('name', $query)->groupEnd();
+        } elseif ($query !== '') {
             // %·_는 글자 그대로 (Like::literal: CI4 like()는 이스케이프하지 않는다)
             $builder->groupStart()
                 ->like('email', Like::literal($query), 'after')

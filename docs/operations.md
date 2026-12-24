@@ -10,7 +10,7 @@ PC와 Docker가 켜져 있는 동안 고정 주소 `https://buildmate.<내 tailn
 nginx에 문이 셋 있습니다(`docker/nginx/templates/default.conf.template`). 같은 PHP 코드를 쓰지만 들어온 문에 따라 연결할 DB와 모드가 다릅니다.
 | 문 | 누가 | CI4 모드 | DB | 이동 주소 | 에러 화면 |
 |---|---|---|---|---|---|
-| 80 (`localhost:8080`) | 나(개발) | development (디버그 툴바) | 개발 DB `buildmate` | `APP_URL` | 표시 |
+| 80 (`localhost:8080`, 이 PC 안에서만) | 나(개발) | development (디버그 툴바) | 개발 DB `buildmate` | `APP_URL` | 표시 |
 | 8081 (PC 밖으로 안 열림) | Tailscale Funnel → 외부 방문자 | production | **시연 DB** `buildmate_demo` (매일 다시 만듦) | `DEMO_URL` | 숨김 |
 | 8082 (`127.0.0.1:8082`, 이 PC 안에서만) | 나(성능 측정) | production | **측정 DB** `buildmate_perf` | `http://127.0.0.1:8082` | 숨김 |
 

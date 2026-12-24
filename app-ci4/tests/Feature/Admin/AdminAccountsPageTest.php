@@ -10,6 +10,7 @@ use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
+use Tests\Support\AdminLogin;
 use Tests\Support\ResetTables;
 
 /**
@@ -56,7 +57,7 @@ final class AdminAccountsPageTest extends CIUnitTestCase
     private function loginAs(string $role): int
     {
         $id = $this->createAdmin($role);
-        $this->withSession(['admin_id' => $id, 'admin_login_at' => time(), 'admin_seen_at' => time()]);
+        $this->withSession(AdminLogin::session($id));
 
         return $id;
     }
@@ -242,6 +243,8 @@ final class AdminAccountsPageTest extends CIUnitTestCase
         $result->assertStatus(303);
         $this->assertSame('/admin/password', parse_url($result->getRedirectUrl(), PHP_URL_PATH));
         $this->assertTrue(password_verify('new-password-5678', $this->row($me)['password_hash']));
+        // 바꾼 화면은 로그인이 그대로 (다른 기기가 끊기는 것은 AdminAuthTest)
+        $this->withSession($_SESSION)->get('/admin/password?changed=1')->assertOK();
     }
 
     // ----- 작업 로그 화면 -----
