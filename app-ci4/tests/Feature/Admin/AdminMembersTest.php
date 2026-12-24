@@ -121,6 +121,24 @@ final class AdminMembersTest extends CIUnitTestCase
         $this->assertSame([], $this->listed('?q=%25'));     // %는 글자 그대로 (모든 회원이 나오면 안 됨)
     }
 
+    /**
+     * 조회 전용은 이메일·이름을 가려서 본다. 앞부분 검색이 되면 한 글자씩 늘려 가며 가린 글자를 알아낼 수 있으므로,
+     * 전체를 정확히 적었을 때만 찾는다 (14단계)
+     */
+    public function test_viewer_finds_a_member_only_by_the_whole_email_or_name(): void
+    {
+        $this->loginAs('viewer');
+        $this->member('lee@test.local', '이구매');
+
+        $this->assertSame([], $this->listed('?q=kim.s'));
+        $this->assertSame([], $this->listed('?q=kim.saver@test.loca'));
+        $this->assertSame([], $this->listed('?q=김적'));
+        $this->assertSame([], $this->listed('?q=%25'));
+        $this->assertSame([$this->memberId], $this->listed('?q=KIM.saver@test.local'));   // 대소문자는 DB처럼 구분하지 않는다
+        $this->assertSame([$this->memberId], $this->listed('?q=김적립'));
+        $this->assertStringContainsString('전체를 적어', $this->body($this->get('/admin/members')));
+    }
+
     public function test_list_shows_balance_and_paid_order_count(): void
     {
         $adminId = $this->loginAs('operator');

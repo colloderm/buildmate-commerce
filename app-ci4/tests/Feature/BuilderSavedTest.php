@@ -147,6 +147,17 @@ final class BuilderSavedTest extends CIUnitTestCase
         $this->assertSame(0, db_connect()->table('builds')->countAllResults());
     }
 
+    /** 글자가 아닌 바이트(깨진 UTF-8)나 NUL이 든 POST는 DB까지 가지 않고 400 (CleanInputFilter, 14단계) */
+    public function test_a_name_with_broken_characters_is_a_bad_request(): void
+    {
+        $this->login();
+
+        foreach (["\xff\xfe", "견적\0"] as $name) {
+            $this->send('/builder/save', $this->parts() + ['name' => $name])->assertStatus(400);
+        }
+        $this->assertSame(0, db_connect()->table('builds')->countAllResults());
+    }
+
     public function test_guest_save_goes_to_login(): void
     {
         $result = $this->send('/builder/save', $this->parts() + ['name' => '견적']);

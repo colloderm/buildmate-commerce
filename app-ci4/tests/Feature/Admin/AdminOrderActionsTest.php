@@ -104,6 +104,11 @@ final class AdminOrderActionsTest extends CIUnitTestCase
 
     private function postWithCsrf(string $path, array $fields = []): TestResponse
     {
+        // 실제 폼처럼 모든 값을 글자로 보낸다 (번호를 정수로 넘기는 테스트가 있다)
+        array_walk_recursive($fields, static function (mixed &$value): void {
+            $value = (string) $value;
+        });
+
         return $this->post($path, $fields + ['csrf_test_name' => service('security')->getHash()]);
     }
 

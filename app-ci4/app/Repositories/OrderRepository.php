@@ -33,7 +33,8 @@ final class OrderRepository
     /**
      * 조건에 맞는 주문 번호(id), 새 주문부터 (같은 초에 들어온 주문은 id가 큰 것부터)
      *
-     * @param array{from: string, to: string, status: string, order_no: string, email: string, product: string} $filters 빈 글자 = 조건 없음, 날짜는 YYYY-MM-DD
+     * @param array{from: string, to: string, status: string, order_no: string, email: string, product: string, whole_email?: bool} $filters
+     *        빈 글자 = 조건 없음, 날짜는 YYYY-MM-DD. email은 앞부분, whole_email이면 전체가 같을 때만(이메일을 가려서 보는 역할)
      * @return list<int>
      */
     public function ids(array $filters, int $limit, int $offset = 0): array
@@ -281,8 +282,9 @@ final class OrderRepository
                 $builder->like('t.order_no', Like::literal($f['order_no']), 'after');   // 앞부분 일치: UNIQUE 색인을 탄다
             }
             if ($f['email'] !== '') {
-                $builder->join('members m', 'm.id = t.member_id')
-                    ->like('m.email', Like::literal($f['email']), 'after');             // 앞부분 일치: UNIQUE 색인 → 회원마다 member_created
+                // 어느 쪽이든 UNIQUE 색인 → 회원마다 member_created
+                $builder->join('members m', 'm.id = t.member_id');
+                ($f['whole_email'] ?? false) ? $builder->where('m.email', $f['email']) : $builder->like('m.email', Like::literal($f['email']), 'after');
             }
             if ($statuses !== []) {
                 $builder->whereIn('t.id', $withStatus);

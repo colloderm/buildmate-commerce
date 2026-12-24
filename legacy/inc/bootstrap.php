@@ -83,12 +83,13 @@ function e(?string $s): string
 /**
  * POST로 받은 값을 문자열로만 꺼낸다. 없거나 배열(email[]=x)이면 null.
  * 배열이 그대로 흘러가면 문자열을 기대하는 함수에서 에러(500)가 나므로 입구에서 걸러 낸다.
+ * UTF-8이 아닌 글자와 NUL도 null로 본다: DB 저장과 password_hash가 에러를 낸다. 브라우저 폼은 이런 값을 보내지 않는다 (14단계).
  */
 function post_string(string $key): ?string
 {
     $value = $_POST[$key] ?? null;
 
-    return is_string($value) ? $value : null;
+    return is_string($value) && mb_check_encoding($value, 'UTF-8') && ! str_contains($value, "\0") ? $value : null;
 }
 
 /**

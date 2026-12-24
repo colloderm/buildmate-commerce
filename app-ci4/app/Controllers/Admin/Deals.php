@@ -189,7 +189,7 @@ class Deals extends BaseController
         $values = [];
         foreach (self::FIELDS as $field) {
             $value          = $this->request->getPost($field);
-            $values[$field] = $value === null ? null : (string) $value;
+            $values[$field] = $value === null ? null : self::text($value);
         }
 
         return $values;

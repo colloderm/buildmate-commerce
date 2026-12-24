@@ -73,12 +73,15 @@ class Questions extends BaseController
             'days'       => ctype_digit($days) && array_key_exists((int) $days, self::DAYS) ? (int) $days : self::DEFAULT_DAYS,
             'q'          => $get('q'),
         ];
-        $page = Pagination::page($input['page'] ?? null);
+        $page   = Pagination::page($input['page'] ?? null);
+        $role   = service('adminAuth')->current()['role'];
+        $masked = ! AdminPermissions::allows($role, 'orders.export');
+        // 회원을 가려서 보는 역할은 이메일 전체로만 찾는다: 앞부분 검색으로 이메일을 알아낼 수 없게 (14단계)
+        $filters['whole_email'] = $masked;
 
         ['total' => $total, 'rows' => $questions] = service('questionRepository')->search($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE);
 
-        $role = service('adminAuth')->current()['role'];
-        if (! AdminPermissions::allows($role, 'orders.export')) {
+        if ($masked) {
             foreach ($questions as &$question) {
                 $question['author'] = Masking::name($question['author']);
             }

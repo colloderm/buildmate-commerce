@@ -1,7 +1,7 @@
 <?php
 /**
  * 관리자 주문 목록 (4단계 Task 3). 모든 역할이 들어온다(admin:orders.view).
- * 받는 값: $orders(order_no, created_at, email, title, paid_total, summary, status_text …), $filters(from, to, status, order_no, email, product),
+ * 받는 값: $orders(order_no, created_at, email, title, paid_total, summary, status_text …), $filters(from, to, status, order_no, email, product, whole_email),
  *          $statuses(값 → 이름), $clamped(기간을 1년으로 줄였나), $canExport, $error(거절 이유|null), $total, $page, $pages + 레이아웃 값
  *          (Task 4) $canManage(일괄 진행 막대·체크 칸), $steps(단계 → "상품준비중으로"), $result(처리 결과 안내|null)
  *
@@ -16,7 +16,7 @@ use App\Services\OrderStatus;
 $this->extend('admin/layout');
 $this->section('content');
 
-$query   = array_filter($filters, static fn ($v) => $v !== '');
+$query   = array_filter(array_diff_key($filters, ['whole_email' => 0]), static fn ($v) => $v !== '');   // whole_email은 역할로 정하는 값이라 주소에 담지 않는다
 $pageUrl = static fn (int $n): string => '/admin/orders?' . http_build_query($query + ($n > 1 ? ['page' => $n] : []));
 $ended   = [OrderStatus::CANCELLED, OrderStatus::REFUNDED];
 // 일괄 진행의 기본 단계: 상태로 찾고 있으면 그 단계 (배송 대기 묶음은 결제완료부터)
@@ -36,7 +36,7 @@ $bulkFrom = $filters['status'] === 'awaiting' ? OrderStatus::PAID : $filters['st
         </select>
     </label>
     <label>주문 번호 <input type="search" name="order_no" value="<?= esc($filters['order_no'], 'attr') ?>" placeholder="앞부분"></label>
-    <label>회원 이메일 <input type="search" name="email" value="<?= esc($filters['email'], 'attr') ?>" placeholder="앞부분"></label>
+    <label>회원 이메일 <input type="search" name="email" value="<?= esc($filters['email'], 'attr') ?>" placeholder="<?= $filters['whole_email'] ? '전체 주소' : '앞부분' ?>"></label>
     <label>상품명 <input type="search" name="product" value="<?= esc($filters['product'], 'attr') ?>"></label>
     <button class="btn small" type="submit">찾기</button>
     <span class="filter-count"><?= number_format($total) ?>건</span>

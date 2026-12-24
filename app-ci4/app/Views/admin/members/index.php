@@ -17,13 +17,13 @@ $this->section('content');
 $pageUrl = static fn (int $n): string => '/admin/members?' . http_build_query(($q === '' ? [] : ['q' => $q]) + ($n > 1 ? ['page' => $n] : []));
 ?>
 <form class="filter-bar" method="get" action="/admin/members">
-    <label>이메일·이름 <input type="search" name="q" value="<?= esc($q, 'attr') ?>" placeholder="앞부분부터"></label>
+    <label>이메일·이름 <input type="search" name="q" value="<?= esc($q, 'attr') ?>" placeholder="<?= $masked ? '전체를 그대로' : '앞부분부터' ?>"></label>
     <button class="btn small" type="submit">찾기</button>
     <span class="filter-count"><?= number_format($total) ?>명</span>
 </form>
 
 <?php if ($members === []): ?>
-    <p class="admin-empty">이 조건에 맞는 회원이 없습니다. 이메일이나 이름의 앞부분으로 찾아 보세요.</p>
+    <p class="admin-empty">이 조건에 맞는 회원이 없습니다. <?= $masked ? '이메일이나 이름은 전체를 적어야 찾습니다.' : '이메일이나 이름의 앞부분으로 찾아 보세요.' ?></p>
 <?php else: ?>
     <table class="admin-table member-table">
         <thead>
@@ -48,6 +48,6 @@ $pageUrl = static fn (int $n): string => '/admin/members?' . http_build_query(($
 <?php endif ?>
 <p class="admin-note">
     적립금 잔액은 지금 쓸 수 있는 금액(소멸일이 지나지 않은 적립금)입니다. 결제한 주문은 결제가 승인된 주문만 셉니다.
-    <?= $masked ? '조회 전용 계정이라 이메일·이름을 가려서 보여 줍니다.' : '' ?>
+    <?= $masked ? '조회 전용 계정이라 이메일·이름을 가려서 보여 줍니다. 검색도 전체를 적어야 찾습니다.' : '' ?>
 </p>
 <?php $this->endSection() ?>

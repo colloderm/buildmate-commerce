@@ -302,7 +302,7 @@ class Orders extends BaseController
     /**
      * 주소의 검색 조건을 읽어 정리한다. 모르는 상태·틀린 날짜는 버리고, 기간이 1년을 넘으면 시작일을 당긴다.
      *
-     * @return array{values: array<string, string>, clamped: bool, text: string}
+     * @return array{values: array{from: string, to: string, status: string, order_no: string, email: string, product: string, whole_email: bool}, clamped: bool, text: string}
      */
     private function filters(): array
     {
@@ -324,6 +324,8 @@ class Orders extends BaseController
             'order_no' => trim(self::text($this->request->getGet('order_no'))),
             'email'    => trim(self::text($this->request->getGet('email'))),
             'product'  => trim(self::text($this->request->getGet('product'))),
+            // 이메일을 가려서 보는 역할은 전체를 적었을 때만 찾는다: 앞부분 검색으로 가린 글자를 알아낼 수 없게 (14단계)
+            'whole_email' => ! AdminPermissions::allows(service('adminAuth')->current()['role'], 'orders.export'),
         ];
 
         // 작업 로그에 남길 사람 말 조건: "기간 2026-11-04 ~ 2026-12-04, 상태 배송중"

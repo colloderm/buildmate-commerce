@@ -191,6 +191,16 @@ final class AdminDealsTest extends CIUnitTestCase
         $this->assertSame(0, $this->database->table('special_deals')->countAllResults());
     }
 
+    /** 칸 이름을 deal_price[]처럼 바꿔 보내도 서버 오류가 아니라 칸별 안내 (14단계) */
+    public function test_array_input_is_rejected_like_an_empty_value(): void
+    {
+        $this->loginAs('operator');
+
+        $this->postWithCsrf('/admin/deals', $this->form(['deal_price' => ['79000']]))->assertStatus(422);
+        $this->postWithCsrf('/admin/deals', $this->form(['ends_at' => ['x' => '2026-12-31T00:00']]))->assertStatus(422);
+        $this->assertSame(0, $this->database->table('special_deals')->countAllResults());
+    }
+
     public function test_create_form_for_a_missing_product_is_not_found(): void
     {
         $this->loginAs('operator');
