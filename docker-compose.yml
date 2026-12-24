@@ -43,7 +43,7 @@ services:
       MYSQL_USER: ${DB_USER}
       MYSQL_PASSWORD: ${DB_PASSWORD}
     ports:
-      - "3307:3306"
+      - "127.0.0.1:3307:3306"   # 이 PC 안에서만 (같은 네트워크의 다른 기기는 못 들어옴, 14단계)
     volumes:
       - mysql-data:/var/lib/mysql
       - ./docker/mysql/init:/docker-entrypoint-initdb.d
@@ -67,7 +67,7 @@ services:
     image: nginx:1.27-alpine
     restart: always
     ports:
-      - "8080:80"     # 로컬 개발. 시연 문 8081은 PC 밖으로 열지 않는다 (tailscale만 docker 안에서 들어옴)
+      - "127.0.0.1:8080:80"     # 로컬 개발. 이 PC 안에서만 열림. 시연 문 8081은 PC 밖으로 열지 않는다 (tailscale만 docker 안에서 들어옴)
       - "127.0.0.1:8082:8082"   # 성능 측정 문 (6단계): 이 PC 안에서만 열림, 측정 DB buildmate_perf
     environment:
       # templates/default.conf.template의 ${DEMO_URL} 자리에 들어간다 (비어 있어도 시작은 됨)
