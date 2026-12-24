@@ -52,10 +52,12 @@ get() { STATUS=$(curl -s -g -o "$BODY" -D "$HDR" -w '%{http_code}' "${BASE}$1");
 jreq() { STATUS=$(curl -s -g -o "$BODY" -D "$HDR" -w '%{http_code}' -b "$JAR" -c "$JAR" "$@"); }
 # 쿠키 파일의 값 (CI4 CSRF는 regenerate=true라 POST마다 바뀌므로 매번 쿠키에서 읽는다. 다른 검증 스크립트와 같은 방법)
 jar_cookie() { awk -v name="$1" '$6 == name { v = $7 } END { print v }' "$JAR"; }
+# 쿠키에는 가리지 않은 값이 있다. 폼 토큰은 "가린 값 + 무작위 값"이라(14단계), 무작위 값을 0 32개로 두면 쿠키 값 그대로 만들 수 있다
+jar_csrf() { printf '%s%032d' "$(jar_cookie csrf_cookie_name)" 0; }
 location() { grep -i '^location:' "$HDR" | tr -d '\r' | sed 's/^[Ll]ocation: //'; }
 # 비교함에 담기·빼기. 사용: compare_post add 상품번호 [돌아갈 주소]
 compare_post() {
-    jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" --data-urlencode "product=$2" \
+    jreq -X POST --data-urlencode "csrf_test_name=$(jar_csrf)" --data-urlencode "product=$2" \
         --data-urlencode "return=${3:-/products?category=gpu}" "${BASE}/compare/$1"
 }
 
@@ -260,7 +262,7 @@ next
 jreq "${BASE}/compare"
 compare_post remove "$G1" /compare
 [[ "$(location)" == *"/compare?compare=removed" ]] && [ "$(jar_cookie bm_compare)" = "${G2}.${G3}.${G4}" ] || fail "빼기 뒤 쿠키가 ${G2}.${G3}.${G4}가 아님"
-jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" "${BASE}/compare/clear"
+jreq -X POST --data-urlencode "csrf_test_name=$(jar_csrf)" "${BASE}/compare/clear"
 [[ "$(location)" == *"/compare?compare=cleared" ]] && [ -z "$(jar_cookie bm_compare)" ] || fail "비우기 뒤 쿠키가 남음"
 jreq "${BASE}/compare"
 grep -q '비교할 상품이 없습니다' "$BODY" || fail "비운 뒤 비교 화면이 비어 있지 않음"
@@ -333,7 +335,7 @@ pass "글자·배열·아주 큰 번호·모르는 칸은 무시, 판매 중지 
 # ==== 견적 전체 장바구니 담기 (Task 9, 사용자 요청): 비로그인 → 로그인 → 돌아오며 담김 ====
 extract_csrf() { sed -n 's/.*name="_csrf" value="\([0-9a-f]*\)".*/\1/p' "$BODY" | head -n 1; }   # 레거시 폼 토큰
 member_cart() { sql_one "SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(c.quantity), 0)) FROM cart_items c JOIN members m ON m.id = c.member_id WHERE m.email = ?" "$TEST_EMAIL"; }
-build_post() { jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" "$@" "${BASE}/builder/cart"; }
+build_post() { jreq -X POST --data-urlencode "csrf_test_name=$(jar_csrf)" "$@" "${BASE}/builder/cart"; }
 BUILD_FIELDS=(--data-urlencode "cpu=${B_CPU}" --data-urlencode "mainboard=${B_BOARD}" --data-urlencode "memory=${B_MEMORY}")
 
 # ---- 21. 비로그인 담기 → 로그인 화면(돌아올 곳 = 같은 견적 + resume), 담을 견적은 쿠키에. CSRF 없으면 403 ----
@@ -386,7 +388,7 @@ fi
 # ==== 견적 저장·공유·바로 주문 (Task 10). 22단계에서 로그인한 임시 회원 그대로 ====
 MEMBER_ID=$(sql_one "SELECT id FROM members WHERE email = ?" "$TEST_EMAIL")
 member_builds() { sql_one "SELECT COUNT(*) FROM builds WHERE member_id = ?" "$MEMBER_ID"; }
-save_post() { jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" "$@" "${BASE}/builder/save"; }
+save_post() { jreq -X POST --data-urlencode "csrf_test_name=$(jar_csrf)" "$@" "${BASE}/builder/save"; }
 
 # ---- 24. 저장 → 공유 화면, 공유 화면은 로그인 없이 열리고 이름은 이스케이프, 번호 주소·없는 토큰은 404, CSRF 없으면 403 ----
 next; jreq "${BASE}/builder?${BUILD}"
@@ -416,9 +418,9 @@ pass "바로 주문 → 3개 담김 → 303 /checkout (주문서는 열지 않�
 # ---- 26. 내 견적: 목록 1/50, 없는 번호 삭제 404, 내 견적 삭제 → 공유 주소 404 ----
 next; jreq "${BASE}/builder/saved"
 [ "$STATUS" = 200 ] && grep -q '1/50' "$BODY" && grep -q "/builder/s/${TOKEN}" "$BODY" || fail "내 견적 목록에 저장한 견적이 없음 (${STATUS})"
-jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" "${BASE}/builder/saved/999999999/delete"
+jreq -X POST --data-urlencode "csrf_test_name=$(jar_csrf)" "${BASE}/builder/saved/999999999/delete"
 [ "$STATUS" = 404 ] || fail "없는 견적 삭제가 404가 아님 (${STATUS})"
-jreq -X POST --data-urlencode "csrf_test_name=$(jar_cookie csrf_cookie_name)" "${BASE}/builder/saved/${BUILD_ID}/delete"
+jreq -X POST --data-urlencode "csrf_test_name=$(jar_csrf)" "${BASE}/builder/saved/${BUILD_ID}/delete"
 [ "$STATUS" = 303 ] && [[ "$(location)" == */builder/saved?deleted=1 ]] && [ "$(member_builds)" = 0 ] || fail "내 견적 삭제 실패 (${STATUS} $(location))"
 get "/builder/s/${TOKEN}"
 [ "$STATUS" = 404 ] || fail "지운 견적의 공유 주소가 아직 열림 (${STATUS})"
@@ -432,7 +434,7 @@ sql_one "INSERT INTO builds (member_id, name, share_token, created_at, updated_a
       CROSS JOIN (SELECT 1 m UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7) b" "$MEMBER_ID" "$NOW_AT" "$NOW_AT" >/dev/null
 [ "$(member_builds)" = 49 ] || fail "49개 채우기 실패 ($(member_builds))"
 jreq "${BASE}/builder?${BUILD}"   # CSRF 쿠키 새로 받기
-CSRF=$(jar_cookie csrf_cookie_name)
+CSRF=$(jar_csrf)
 BURST="$(mktemp -d)"
 for i in $(seq 1 10); do
     curl -s -o /dev/null -D "${BURST}/h${i}" -b "$JAR" -X POST --data-urlencode "csrf_test_name=${CSRF}" \

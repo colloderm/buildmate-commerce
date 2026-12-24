@@ -23,8 +23,11 @@ class Security extends BaseConfig
      * --------------------------------------------------------------------------
      *
      * Randomize the CSRF Token for added security.
+     *
+     * 켬 (14단계): 화면을 압축해서 보내므로(docker/nginx/routes.conf) 폼의 토큰을 화면마다 다른 모양으로 만든다.
+     * 늘 같은 비밀 값은 압축된 크기의 차이로 짐작할 수 있다(BREACH). 레거시 inc/csrf.php도 같은 방식.
      */
-    public bool $tokenRandomize = false;
+    public bool $tokenRandomize = true;
 
     /**
      * --------------------------------------------------------------------------

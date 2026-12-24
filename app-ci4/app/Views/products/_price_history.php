@@ -110,4 +110,4 @@ $label   = "최근 1년 판매가: 최저 {$won($low['price'])}, 최고 {$won($h
     </details>
     <p class="price-note">가격 이력은 시뮬레이션 값입니다.</p>
 </section>
-<script src="/assets/js/price-chart.js" defer></script>
+<script src="/assets/js/price-chart.js?v=<?= esc((string) filemtime(ROOTPATH . '../legacy/public/assets/js/price-chart.js'), 'attr') ?>" defer></script>

@@ -127,5 +127,5 @@ $this->section('content');
         </section>
     <?php endif; ?>
 </main>
-<script src="/assets/js/builds.js" defer></script>
+<script src="/assets/js/builds.js?v=<?= esc((string) filemtime(ROOTPATH . '../legacy/public/assets/js/builds.js'), 'attr') ?>" defer></script>
 <?php $this->endSection(); ?>
