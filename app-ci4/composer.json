@@ -6,7 +6,7 @@
     "require": {
         "php": "^8.2",
         "codeigniter4/framework": "^4.7",
-        "openspout/openspout": "^5.15"
+        "openspout/openspout": "^5.16.1"
     },
     "require-dev": {
         "codeigniter/phpstan-codeigniter": "^2.4",

@@ -15,6 +15,8 @@ use OpenSpout\Common\Entity\Cell\NumericCell;
 use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\CraftedXlsx;
 use Tests\Support\ResetTables;
 
 /**
@@ -28,6 +30,7 @@ use Tests\Support\ResetTables;
  */
 final class ProductImportTest extends CIUnitTestCase
 {
+    use CraftedXlsx;
     use DatabaseTestTrait;
 
     protected $namespace   = 'App';
@@ -283,6 +286,35 @@ final class ProductImportTest extends CIUnitTestCase
 
         $this->assertCount(1, $errors);
         $this->assertStringContainsString('1,000', $errors[0]['reason']);
+    }
+
+    /**
+     * 줄마다 칸이 16,384개인 파일 (14단계). 양식에 없는 칸까지 들고 있으면 한 줄이 약 256KB, 1,000줄이면 메모리 한도 128MB를 넘는다.
+     * 여기서는 200줄(다 들면 약 50MB)로 재서, 규칙이 깨져도 테스트 전체가 죽지 않고 이 테스트만 실패하게 한다.
+     */
+    #[DataProvider('wideRows')]
+    public function test_columns_outside_the_template_are_not_kept_in_memory(string $pattern, string $replacement): void
+    {
+        $rows = [];
+        for ($i = 1; $i <= 200; $i++) {
+            $rows[] = $this->row(['name' => "상품 {$i}"]);
+        }
+        $path = $this->craftSheet($this->file($rows), [$pattern => $replacement]);
+
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $this->assertCount(200, $this->import->inspect($path));
+
+        $this->assertLessThan(10 * 1024 * 1024, memory_get_peak_usage() - $before);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function wideRows(): array
+    {
+        return [
+            '빈 칸이 16,384개라고 적음'      => ['/spans="[^"]*"/', 'spans="1:16384"'],
+            '설명을 엑셀의 맨 끝 칸(XFD)에 적음' => ['/r="G([2-9]|\d{2,})"/', 'r="XFD$1"'],
+        ];
     }
 
     public function test_a_file_that_is_not_xlsx_is_rejected(): void
