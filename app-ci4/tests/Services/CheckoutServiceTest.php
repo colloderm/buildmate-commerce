@@ -29,6 +29,7 @@ use Tests\Support\ResetTables;
  * - 실패·망취소 뒤 재고·적립금·장바구니가 원래대로 돌아오지 않음
  * - 적립금 나누기에서 1원이라도 새거나 남음
  * - 남의 주문 번호로 결제
+ * - 오래된 주문이 옛 가격으로 결제됨, PG 오류 뒤 "승인 중"에 멈춤 (14단계)
  * 기대값(금액·재고)은 모두 손으로 계산한 숫자다.
  */
 final class CheckoutServiceTest extends CIUnitTestCase
@@ -484,6 +485,168 @@ final class CheckoutServiceTest extends CIUnitTestCase
         $this->assertSame(0, $this->countRows('payment_cancels'));
         $this->assertSame(['paid', 'paid'], array_column($this->items($first), 'status'));
         $this->assertSame([4, 3], [$this->stock($this->gpu), $this->stock($this->ssd)]);
+    }
+
+    // ----- 결제 시간 제한과 멈춘 결제 (14단계) -----
+
+    /** 승인·취소를 몇 번 불렀는지 세고, 시키면 오류를 내는 가짜 PG. 거절(PaymentDeclined)이 아니라 응답 시간 초과 같은 오류 */
+    private function brokenGateway(bool $approveFails = true, bool $cancelFails = false): MockPaymentGateway
+    {
+        return new class ($approveFails, $cancelFails) extends MockPaymentGateway {
+            public int $approvals = 0;
+            /** @var list<int> 취소를 요청한 금액 */
+            public array $cancels = [];
+
+            public function __construct(private readonly bool $approveFails, public bool $cancelFails)
+            {
+            }
+
+            public function approve(string $tid, int $amount): void
+            {
+                $this->approvals++;
+                if ($this->approveFails) {
+                    throw new \RuntimeException('응답 시간 초과');
+                }
+            }
+
+            public function cancel(string $tid, int $amount, string $reason): void
+            {
+                if ($this->cancelFails) {
+                    throw new \RuntimeException('취소 응답 없음');
+                }
+                $this->cancels[] = $amount;
+            }
+        };
+    }
+
+    /** 주문을 $ago 전에 만든 것으로 바꾼다 (재고 선점도 같은 때 잡은 것으로) */
+    private function ageOrder(string $orderNo, string $ago): void
+    {
+        $this->database->table('orders')->where('order_no', $orderNo)->update(['created_at' => date('Y-m-d H:i:s', strtotime("-{$ago}"))]);
+        $this->database->table('stock_reservations')->update(['expires_at' => date('Y-m-d H:i:s', strtotime("-{$ago} +30 minutes"))]);
+    }
+
+    /** 결제를 $ago 전부터 "승인 중"인 것으로 바꾼다 (승인하다가 서버가 꺼진 상태) */
+    private function stickPayment(string $orderNo, string $ago): void
+    {
+        $this->database->table('payments')->where('id', $this->payment($orderNo)['id'])
+            ->update(['status' => 'processing', 'updated_at' => date('Y-m-d H:i:s', strtotime("-{$ago}"))]);
+    }
+
+    /** 주문한 지 30분이 지나면 PG를 부르지 않고 거절한다. 재고는 돌아오고 장바구니는 그대로라 다시 주문할 수 있다 */
+    public function test_order_older_than_30_minutes_is_rejected_before_pg_approval(): void
+    {
+        $orderNo = $this->placeStandardOrder();
+        $this->ageOrder($orderNo, '31 minutes');
+        $gateway = $this->brokenGateway(approveFails: false);
+
+        $result = $this->checkout($gateway)->approve($this->memberId, $orderNo);
+
+        $this->assertSame('failed', $result);
+        $this->assertSame([0, []], [$gateway->approvals, $gateway->cancels]);
+        $this->assertStringContainsString('결제 시간이 지났습니다', $this->payment($orderNo)['fail_reason']);
+        $this->assertSame(['cancelled', 'cancelled'], array_column($this->items($orderNo), 'status'));
+        $this->assertSame([5, 5], [$this->stock($this->gpu), $this->stock($this->ssd)]);
+        $this->assertSame(2, $this->countRows('cart_items'));
+    }
+
+    /** 주문한 뒤 특가가 끝나도 30분 안이면 주문한 가격으로 결제된다 */
+    public function test_deal_that_ended_after_ordering_is_honored_within_30_minutes(): void
+    {
+        $dealId = $this->insertDeal();
+        $this->addToCart($this->gpu, 1);
+        $orderNo = $this->checkout()->placeOrder($this->memberId, $this->key(), self::RECEIVER, 0, 70000);
+        $this->ageOrder($orderNo, '29 minutes');
+        $this->database->table('special_deals')->where('id', $dealId)->update(['ends_at' => date('Y-m-d H:i:s', strtotime('-20 minutes'))]);
+
+        $this->assertSame('approved', $this->checkout()->approve($this->memberId, $orderNo));
+        $this->assertSame(70000, (int) $this->payment($orderNo)['amount']);
+    }
+
+    /** PG 오류로 승인 결과를 모르면: 승인됐을 수도 있으니 전액 취소를 요청하고 실패로 끝낸다 ("승인 중"에 멈추지 않는다) */
+    public function test_gateway_error_cancels_payment_and_fails(): void
+    {
+        $this->givePoints(5000);
+        $orderNo = $this->placeStandardOrder(3000);
+        $gateway = $this->brokenGateway();
+
+        $result = $this->checkout($gateway)->approve($this->memberId, $orderNo);
+
+        $this->assertSame('failed', $result);
+        $this->assertSame([197000], $gateway->cancels);
+        $this->assertSame(1, $this->countRows('payment_cancels'));
+        $this->assertSame('failed', $this->payment($orderNo)['status']);
+        $this->assertSame(['cancelled', 'cancelled'], array_column($this->items($orderNo), 'status'));
+        $this->assertSame([5, 5], [$this->stock($this->gpu), $this->stock($this->ssd)]);
+        $this->assertSame(5000, $this->balance());
+    }
+
+    /** 망취소까지 실패하면 "승인 중"으로 남기고(돈이 나갔을 수 있다), 10분 뒤 정리 명령이 다시 취소해 마무리한다 */
+    public function test_failed_cancel_is_left_for_recovery(): void
+    {
+        $orderNo = $this->placeStandardOrder();
+        $gateway = $this->brokenGateway(cancelFails: true);
+
+        $this->assertSame('processing', $this->checkout($gateway)->approve($this->memberId, $orderNo));
+        $this->assertSame('processing', $this->payment($orderNo)['status']);
+        $this->assertSame(0, $this->countRows('payment_cancels'), '취소하지 못했으면 취소 기록도 없어야 한다');
+
+        $this->stickPayment($orderNo, '11 minutes');
+        $this->assertSame(0, $this->checkout($gateway)->recoverStuckPayments(), '아직 취소가 안 되면 그대로 두고 다음에 다시');
+        $this->assertSame('processing', $this->payment($orderNo)['status']);
+
+        $gateway->cancelFails = false;
+        $this->assertSame(1, $this->checkout($gateway)->recoverStuckPayments());
+        $this->assertSame([200000], $gateway->cancels);
+        $this->assertSame('failed', $this->payment($orderNo)['status']);
+        $this->assertSame(1, $this->countRows('payment_cancels'));
+        $this->assertSame([5, 5], [$this->stock($this->gpu), $this->stock($this->ssd)]);
+
+        $this->assertSame(0, $this->checkout($gateway)->recoverStuckPayments(), '두 번 돌려도 한 번만 처리');
+    }
+
+    /** 정리 명령은 막 승인 중인 결제, 결제 전 주문, 끝난 결제를 건드리지 않는다 */
+    public function test_recovery_leaves_other_payments_alone(): void
+    {
+        $orderNo = $this->placeStandardOrder();
+        $gateway = $this->brokenGateway(approveFails: false);
+        $old     = date('Y-m-d H:i:s', strtotime('-1 day'));
+
+        $this->stickPayment($orderNo, '9 minutes');
+        $this->assertSame(0, $this->checkout($gateway)->recoverStuckPayments());
+
+        foreach (['ready', 'approved', 'failed'] as $status) {
+            $this->database->table('payments')->update(['status' => $status, 'updated_at' => $old]);
+            $this->assertSame(0, $this->checkout($gateway)->recoverStuckPayments());
+            $this->assertSame($status, $this->payment($orderNo)['status']);
+        }
+        $this->assertSame([], $gateway->cancels);
+    }
+
+    /** 승인이 아주 늦게 끝나 정리 명령이 먼저 취소했으면: 취소된 결제가 승인으로 바뀌지 않고, 재고·적립금도 그대로 */
+    public function test_late_approval_does_not_revive_a_recovered_payment(): void
+    {
+        $orderNo = $this->placeStandardOrder();
+        $recover = function () use ($orderNo): void {
+            $this->stickPayment($orderNo, '11 minutes');
+            $this->assertSame(1, $this->checkout()->recoverStuckPayments());
+        };
+        $slow = new class ($recover) extends MockPaymentGateway {
+            public function __construct(private readonly \Closure $meanwhile)
+            {
+            }
+
+            public function approve(string $tid, int $amount): void
+            {
+                ($this->meanwhile)();   // PG 응답을 기다리는 사이 정리 명령이 돌았다
+            }
+        };
+
+        $this->assertSame('failed', $this->checkout($slow)->approve($this->memberId, $orderNo));
+        $this->assertSame('failed', $this->payment($orderNo)['status']);
+        $this->assertSame(['cancelled', 'cancelled'], array_column($this->items($orderNo), 'status'));
+        $this->assertSame([5, 5], [$this->stock($this->gpu), $this->stock($this->ssd)]);
+        $this->assertSame(1, $this->countRows('payment_cancels'));
     }
 
     // ----- 결제창에서 실패 -----

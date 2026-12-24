@@ -69,7 +69,7 @@ PC 부품·IT·가전을 직접 판매하는 전문몰과 관리자 페이지입
 | PC 견적 빈 화면 | 0.73초 · 7,382KB | **0.09초 · 12KB** | 칸마다 4만 8천 개 선택 상자 → 검색해 고르는 목록 |
 | 관리자 리뷰 10만 건 1,500쪽 | 0.69초 | **0.10초** | 번호 먼저 찾기 |
 
-**검증**: 패키지 보안 권고 확인(composer audit), 정적 분석(PHPStan 5단계), phpunit 804개, 실제 HTTP로 흐름을 따라가는 검증 스크립트 6개, 이관 비교 3개를 PR마다 GitHub Actions가 빈 DB에서 돌립니다(6~8분).
+**검증**: 패키지 보안 권고 확인(composer audit), 정적 분석(PHPStan 5단계), phpunit 810개, 실제 HTTP로 흐름을 따라가는 검증 스크립트 6개, 이관 비교 3개를 PR마다 GitHub Actions가 빈 DB에서 돌립니다(6~8분).
 재고·적립금·주문 상태·결제·호환성 검사는 테스트를 먼저 쓰고 만들었습니다.
 
 ## 구조
@@ -496,11 +496,12 @@ erDiagram
   | 작업 | 언제 | 하는 일 |
   |---|---|---|
   | `reservations:release` | 5분마다 | 만료된 재고 선점(30분)을 풀어 재고를 되돌림 |
+  | `payments:recover` | 5분마다 | 10분 넘게 "승인 중"에 멈춘 결제를 취소하고 실패로 끝냄 |
   | `points:expire` | 매일 03:10 | 유효기간(1년)이 지난 적립금 소멸 |
   | `points:notify-expiring` | 매일 03:20 | 소멸 30일 전 안내 메일(`app-ci4/writable/mail/` 보관함, 시뮬레이션) |
   | `stats:rollup` | 매일 03:30 | 대시보드 일별 집계, 메인 베스트 순위 |
   | `demo:refresh` | 매시 정각 | 시연 DB: 새벽 4시 뒤 하루 한 번 처음 상태로 다시 만들기, 그 사이엔 오늘 데이터 더하기 ([운영·측정 안내](docs/operations.md)) |
-  | `reservations:release` (시연 DB) | 5분마다 | 시연 방문자의 만료된 재고 선점 풀기 |
+  | `reservations:release`, `payments:recover` (시연 DB) | 5분마다 | 시연 방문자의 만료된 재고 선점 풀기, 멈춘 결제 마무리 |
 
   실행 기록: `docker compose logs scheduler` (작업마다 시작·출력·`job succeeded`가 남습니다)
 - MySQL 변경 기록(binlog)은 3일만 보관합니다(기본 30일, 복제를 쓰지 않음).

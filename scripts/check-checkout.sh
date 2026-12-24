@@ -6,6 +6,7 @@
 #         로그인 공유(bm_auth), 재고 선점·재사용, 주문할 수 없는 상품 제외, CI4 공통 레이아웃 (Task 4)
 #         주문 거부, 같은 주문서 동시 제출 → 주문 1건, 동시 승인 → 한 번만 처리, 결제 실패 → 재고 반환 (Task 5)
 #         주문 내역, 부분 취소(환불·재고 반환, 연타해도 한 번), 배송 진행 → 구매 확정 → 적립, 마이페이지 적립금 (Task 7)
+#         오래된 주문의 결제 거절, 멈춘 결제 정리 (14단계)
 #         배송 진행은 임시 운영자가 관리자 주문 목록에서 일괄 진행 (4단계 Task 4, 끝나면 운영자·작업 로그 정리)
 # 전제:   CatalogSeeder 샘플 데이터 기준 (spark db:seed CatalogSeeder)
 # 실행:   docker compose exec php bash /var/www/scripts/check-checkout.sh
@@ -588,5 +589,41 @@ burst 10 "/products/${PID}/wish" --data-urlencode "csrf_test_name=$(jar_csrf)" -
 STATUS=$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' "${BASE}/wishlist")
 [[ "$STATUS" == 30[23] ]] && [[ "$(location)" == */login.php\?return=%2Fwishlist ]] || fail "비로그인 찜 목록은 로그인 화면으로: ${STATUS} $(location)"
 pass "동시 찜하기 10번 → 1줄, 찜 목록·마이페이지에 보임, 동시 빼기 10번 → 0줄, 토큰 없음 403, 비로그인은 로그인 화면"
+
+# ===== 14단계: 결제 시간 제한과 멈춘 결제 =====
+
+# 상품 1개를 담아 주문하고 결제창까지 연다. 결과: $NEW_NO. $1 = 주문 시각을 몇 분 전으로 바꿀지 (0이면 그대로)
+new_order() {
+    add_to_cart "$PID" 1
+    jreq GET /checkout; order_args
+    jreq POST /checkout "${ORDER_ARGS[@]}"
+    NEW_NO=$(last_order)
+    sql_one "UPDATE orders SET created_at = created_at - INTERVAL ? MINUTE WHERE order_no = ?" "$1" "$NEW_NO" >/dev/null
+    jreq GET "/checkout/pay/${NEW_NO}"
+}
+
+# 38. 주문한 지 30분이 지난 결제창에서 결제 → 거절, 재고 반환, 장바구니 그대로
+next; sql_one "DELETE FROM cart_items WHERE member_id = ?" "$(member_id)" >/dev/null
+new_order 31; HELD=$(stock "$PID")   # 결제창을 연 뒤 = 1개를 잡은 상태의 재고
+jreq POST "/checkout/pay/${NEW_NO}" --data-urlencode "csrf_test_name=$(field csrf_test_name)" --data-urlencode "outcome=approve"
+jreq GET "/checkout/complete/${NEW_NO}"
+grep -qF '결제 시간이 지났습니다' "$BODY" || fail "30분이 지난 결제는 이유와 함께 거절되어야 함"
+[ "$(pay_status "$NEW_NO")" = failed ] && [ "$(stock "$PID")" = $((HELD + 1)) ] && [ "$(cart_rows)" = 1 ] \
+    || fail "거절 뒤: failed, 재고 $((HELD + 1)), 장바구니 1줄이어야 함 ($(pay_status "$NEW_NO"), $(stock "$PID"), $(cart_rows))"
+pass "주문 31분 뒤 결제 → '결제 시간이 지났습니다', 재고 반환, 장바구니 그대로"
+
+# 39. "승인 중"에 멈춘 결제(처리 중 서버가 꺼진 상태를 DB로 만듦) → 정리 명령을 돌리면 실패로 끝나고 재고 반환·취소 기록 1건
+next; sql_one "DELETE FROM cart_items WHERE member_id = ?" "$(member_id)" >/dev/null
+new_order 0; HELD=$(stock "$PID")
+sql_one "UPDATE payments y JOIN orders o ON o.id = y.order_id SET y.status = 'processing', y.updated_at = y.updated_at - INTERVAL 11 MINUTE WHERE o.order_no = ?" "$NEW_NO" >/dev/null
+jreq GET "/checkout/complete/${NEW_NO}"
+grep -qF '결제를 처리하고 있습니다' "$BODY" || fail "멈춘 결제는 처리 중 화면이어야 함"
+spark payments:recover >/dev/null || fail "payments:recover 실행 실패"
+jreq GET "/checkout/complete/${NEW_NO}"
+grep -qF '결제가 끝까지 처리되지 않아 취소했습니다' "$BODY" || fail "정리 뒤 결과 화면에 이유가 없음"
+RECOVERED=$(sql_one "SELECT COUNT(*) FROM payment_cancels c JOIN payments y ON y.id = c.payment_id JOIN orders o ON o.id = y.order_id WHERE o.order_no = ?" "$NEW_NO")
+[ "$(pay_status "$NEW_NO")" = failed ] && [ "$(stock "$PID")" = $((HELD + 1)) ] && [ "$RECOVERED" = 1 ] \
+    || fail "정리 뒤: failed, 재고 $((HELD + 1)), 취소 기록 1건이어야 함 ($(pay_status "$NEW_NO"), $(stock "$PID"), ${RECOVERED})"
+pass "멈춘 결제 → payments:recover로 실패 처리, 재고 반환, 취소 기록 1건"
 
 echo "ALL CHECKS PASSED"
