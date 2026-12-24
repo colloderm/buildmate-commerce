@@ -497,11 +497,12 @@ pass "비로그인 마이페이지 → 로그인 화면, 화면별 안내 문구
 # 46. 로그인하면 마이페이지로 돌아오고, 본인 정보(이름은 이스케이프)와 가입일이 보인다
 next; [ "$(login_with_return /mypage.php)" = /mypage.php ] || fail "로그인 후 마이페이지로 돌아와야 함"
 jreq GET /mypage.php
-TODAY=$(php -r 'echo date("Y년 n월 j일");')   # php.ini의 Asia/Seoul 기준, 마이페이지와 같은 계산
+# 가입일은 "오늘"이 아니라 DB에 저장된 가입 시각과 비교한다: 가입(30단계)과 여기 사이에 자정이 지나면 날짜가 달라진다
+JOINED=$(php -r 'echo date("Y년 n월 j일", strtotime($argv[1]));' -- "$(sql_one "SELECT created_at FROM members WHERE email = ?" "$TEST_EMAIL")")
 [ "$STATUS" = 200 ] || fail "로그인 후 마이페이지는 200이어야 함"
 grep -qF "<dd>${TEST_EMAIL}</dd>" "$BODY" || fail "이메일이 없음"
 grep -qF '<dd>검증&lt;b&gt;회원&lt;/b&gt;</dd>' "$BODY" || fail "이름이 이스케이프되어 나와야 함"
-grep -qF "<dd>${TODAY}</dd>" "$BODY" || fail "가입일(${TODAY})이 없음"
+grep -qF "<dd>${JOINED}</dd>" "$BODY" || fail "가입일(${JOINED})이 없음"
 grep -q 'href="/mypage.php"' "$BODY" || fail "머리글에 마이페이지 링크가 없음"
 pass "로그인 → 마이페이지: 이름(이스케이프)·이메일·가입일, 머리글 링크"
 
