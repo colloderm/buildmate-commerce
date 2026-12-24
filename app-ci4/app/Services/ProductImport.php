@@ -155,7 +155,8 @@ final class ProductImport
                     throw new ImportRejected([['row' => null, 'column' => null,
                         'reason' => '한 번에 ' . number_format(self::MAX_ROWS) . '줄까지 올릴 수 있습니다. 파일을 나눠 올려 주세요.']]);
                 }
-                $lines[$number] = $cells;
+                // 양식의 칸만 남긴다. 한 줄에 16,384칸까지 올 수 있어, 다 들고 있으면 1,000줄에 메모리 한도를 넘는다 (14단계)
+                $lines[$number] = array_slice($cells, 0, count(self::COLUMNS));
             }
         } catch (UnreadableSpreadsheet $e) {
             throw new ImportRejected([['row' => null, 'column' => null,

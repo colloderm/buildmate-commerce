@@ -10,6 +10,7 @@ use OpenSpout\Common\Entity\Cell\FormulaCell;
 use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
+use Tests\Support\CraftedXlsx;
 use ZipArchive;
 
 /**
@@ -18,9 +19,12 @@ use ZipArchive;
  * - 칸 값은 전부 글자로: 숫자 129000 → "129000", 1.5 → "1.5", 빈 칸 → ""
  * - 수식 칸은 계산하지 않고 수식 글자 그대로 ("=1+2")
  * - xlsx가 아닌 파일, 압축을 풀면 너무 커지는 파일(압축 폭탄)은 열지 않고 거부
+ * - 칸 수·줄 번호를 거짓으로 적은 작은 파일에 메모리나 시간을 다 쓰지 않는다 (14단계, GHSA-84qc-g7hh-cwgg)
  */
 final class XlsxReaderTest extends CIUnitTestCase
 {
+    use CraftedXlsx;
+
     /** @var list<string> 테스트가 만든 파일 (끝나면 지움) */
     private array $paths = [];
 
@@ -120,5 +124,39 @@ final class XlsxReaderTest extends CIUnitTestCase
         $this->expectException(UnreadableSpreadsheet::class);
         $this->expectExceptionMessage('너무 큽니다');
         $this->read($path);
+    }
+
+    // ----- 숫자를 거짓으로 적은 파일 (14단계) -----
+
+    /** 칸 수를 9억으로 적은 파일. openspout 5.16.0까지는 그만큼 자리를 잡다가 메모리 부족으로 PHP가 죽는다 (예외로 잡을 수 없음) */
+    public function test_a_row_claiming_a_huge_number_of_columns_does_not_exhaust_memory(): void
+    {
+        $rows = $this->read($this->craftSheet($this->xlsx([['값']]), ['/spans="[^"]*"/' => 'spans="1:900000000"']));
+
+        $this->assertSame('값', $rows[1][0]);
+        $this->assertLessThanOrEqual(16384, count($rows[1]), '엑셀의 최대 칸 수까지만');
+    }
+
+    public function test_a_row_claiming_a_negative_number_of_columns_is_still_readable(): void
+    {
+        $rows = $this->read($this->craftSheet($this->xlsx([['값']]), ['/spans="[^"]*"/' => 'spans="1:-5"']));
+
+        $this->assertSame([1 => ['값']], $rows);
+    }
+
+    /** 빈 줄도 번호를 맞추려고 하나씩 세므로, 줄 번호가 9억이면 9억 번을 돈다. 엑셀에 없는 줄 번호에서 멈춰야 한다 */
+    public function test_a_row_number_beyond_the_excel_limit_is_rejected(): void
+    {
+        $path = $this->craftSheet($this->xlsx([['값'], ['값']]), ['/<row r="2"/' => '<row r="900000000"']);
+
+        $this->expectException(UnreadableSpreadsheet::class);
+        $this->read($path);
+    }
+
+    public function test_the_last_row_excel_allows_is_still_read(): void
+    {
+        $path = $this->craftSheet($this->xlsx([['값'], ['끝']]), ['/<row r="2"/' => '<row r="' . XlsxReader::MAX_ROW_NUMBER . '"']);
+
+        $this->assertSame([1 => ['값'], 1_048_576 => ['끝']], $this->read($path));
     }
 }

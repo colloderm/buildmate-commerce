@@ -20,6 +20,8 @@ use ZipArchive;
  *   (만든 프로그램에 따라 결과가 없거나 다를 수 있고, 가격 같은 칸이 수식이면 숫자 검사에서 거부되는 편이 안전하다).
  * - 줄 번호는 엑셀 화면의 줄 번호 그대로. OpenSpout 기본값은 빈 줄을 건너뛰며 번호를 당겨서, "몇 번째 줄이 틀렸다"는 안내가 어긋난다.
  * - 열기 전에 압축 크기를 본다. xlsx는 zip이라 작은 파일이 풀면 수 GB가 될 수 있다(압축 폭탄).
+ * - 엑셀에 없는 줄 번호는 거부한다. 줄 번호를 맞추려고 빈 줄도 하나씩 세므로, 줄 번호를 9억으로 적은 1.5KB 파일이
+ *   요청 하나를 시간 제한(30초)까지 붙잡을 수 있다 (14단계).
  *
  * 첫 번째 시트만 읽는다. OpenSpout은 한 줄씩 읽어서 줄이 많아도 메모리를 거의 쓰지 않는다.
  * 쓰는 곳: ProductImport::inspect.
@@ -29,13 +31,16 @@ final class XlsxReader
     /** 압축을 풀었을 때 모든 파일 크기 합의 한도. 1,000줄 상품 양식은 1MB 안팎이라 넉넉하다 */
     public const MAX_UNPACKED_BYTES = 50 * 1024 * 1024;
 
+    /** 엑셀 시트의 마지막 줄 번호 (xlsx 형식의 한도). 정상 파일에는 이보다 큰 줄 번호가 없다 */
+    public const MAX_ROW_NUMBER = 1_048_576;
+
     /**
      * 첫 시트의 줄을 하나씩 돌려준다. 키 = 엑셀 줄 번호(1부터), 값 = 칸 글자 목록. 모든 칸이 빈 줄은 건너뛴다.
      * 다 읽기 전에 멈춰도(줄 수 한도) 파일은 닫힌다 (finally).
      *
      * @return Generator<int, list<string>>
      *
-     * @throws UnreadableSpreadsheet xlsx가 아니거나, 깨졌거나, 풀면 너무 큼
+     * @throws UnreadableSpreadsheet xlsx가 아니거나, 깨졌거나, 풀면 너무 크거나, 엑셀에 없는 줄 번호가 있음
      */
     public static function rows(string $path): Generator
     {
@@ -46,6 +51,9 @@ final class XlsxReader
             $reader->open($path);
             foreach ($reader->getSheetIterator() as $sheet) {
                 foreach ($sheet->getRowIterator() as $number => $row) {
+                    if ($number > self::MAX_ROW_NUMBER) {
+                        throw new UnreadableSpreadsheet('엑셀에 없는 줄 번호가 있어 읽을 수 없습니다.');
+                    }
                     $cells = array_map(static fn ($cell): string => self::text($cell->getValue()), $row->cells);
                     if (implode('', array_map('trim', $cells)) !== '') {
                         yield $number => $cells;
